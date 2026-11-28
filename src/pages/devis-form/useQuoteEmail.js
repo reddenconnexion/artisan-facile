@@ -6,6 +6,7 @@ import { translateQuoteContent } from '../../utils/aiService';
 import { clientGreetingName } from '../../utils/clientGreeting';
 import { isOffline } from '../../utils/offlineSave';
 import { blobToBase64 } from '../../utils/mediaConverters';
+import { trackEvent } from '../../utils/analytics';
 import { formatDate } from '../../utils/format';
 import { buildInvoiceEmailIntro, invoiceEmailKind, invoiceEmailProjectName, invoiceEmailSubjectPrefix } from '../../utils/invoiceEmail';
 import { buildDocumentEmailHtml } from './quoteEmailHtml';
@@ -513,6 +514,7 @@ export const useQuoteEmail = ({
             if (navigator.share) {
                 try {
                     await navigator.share({ title: subject, text: shareText });
+                    trackEvent('document_envoye', { channel: 'share', type: formData.type });
                 } catch (err) {
                     if (err?.name === 'AbortError') return; // partage annulé : rien n'est envoyé
                     console.error('Share failed:', err);
@@ -522,6 +524,7 @@ export const useQuoteEmail = ({
             } else {
                 try {
                     await navigator.clipboard.writeText(shareText);
+                    trackEvent('document_envoye', { channel: 'copie', type: formData.type });
                     toast.success('Message copié : collez-le dans un SMS ou WhatsApp');
                 } catch {
                     toast.error("Impossible de copier le message");
@@ -600,6 +603,7 @@ export const useQuoteEmail = ({
                 ...(attachmentsPayload.length > 0 ? { attachments: attachmentsPayload } : {}),
             });
             toast.dismiss(sendingToast);
+            trackEvent('document_envoye', { channel: 'email', type: formData.type, outcome: status });
             if (status === 'sent') {
                 toast.success(`Email envoyé à ${recipientEmail}`);
             } else if (status === 'probably_sent') {

@@ -7,6 +7,7 @@ import { processAssistantIntent } from '../utils/aiService';
 import { executePipelineActions, cancelPipelineActions } from '../utils/voicePipelineExecutor';
 import { sendPipelineNotification } from '../utils/notifications';
 import { canUseAutoPipeline } from '../utils/planLimits';
+import { trackEvent } from '../utils/analytics';
 
 // Pipeline status values
 // 'idle' | 'recording' | 'uploading' | 'transcribing' | 'analyzing' | 'executing' | 'done' | 'error'
@@ -153,6 +154,7 @@ export const useVoicePipeline = ({ userId, plan = 'free', onMemoCreated, onActio
         } catch (err) {
             console.error('Voice pipeline error:', err);
             toast.error(err.message || 'Erreur lors du traitement vocal');
+            trackEvent('memo_vocal_erreur', { plan, reason: err.message || 'inconnue' });
             setStatus('error');
             setTimeout(() => setStatus('idle'), 3000);
         }
