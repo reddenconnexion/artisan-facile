@@ -10,7 +10,8 @@ import TestModePanel from '../components/TestModePanel';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTestMode } from '../context/TestModeContext';
-import { setAnalyticsUser, trackPageView } from '../utils/analytics';
+import { setAnalyticsUser, trackEvent, trackPageView } from '../utils/analytics';
+import { HELP_EVENT, helpMessageFor } from '../utils/weakSignals';
 import { usePlanLimits } from '../hooks/usePlanLimits';
 import { isAdmin } from '../constants/admin';
 
@@ -138,6 +139,23 @@ const Layout = () => {
   // à l'utilisateur connecté (rien pour un visiteur anonyme en démo).
   React.useEffect(() => { setAnalyticsUser(user); }, [user]);
   React.useEffect(() => { trackPageView(location.pathname); }, [location.pathname]);
+
+  // Signaux faibles : deux dictées en erreur, deux brouillons recréés… On
+  // propose le formulaire de retour à ce moment-là, pas dans un menu.
+  React.useEffect(() => {
+    const onOfferHelp = (event) => {
+      const kind = event?.detail?.kind || 'inconnu';
+      toast(helpMessageFor(kind), {
+        duration: 15000,
+        action: {
+          label: 'Nous le dire',
+          onClick: () => { trackEvent('aide_acceptee', { kind }); setShowFeedback(true); },
+        },
+      });
+    };
+    window.addEventListener(HELP_EVENT, onOfferHelp);
+    return () => window.removeEventListener(HELP_EVENT, onOfferHelp);
+  }, []);
 
   // Job Library Hydration Logic
   React.useEffect(() => {

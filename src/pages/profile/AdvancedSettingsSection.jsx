@@ -4,6 +4,7 @@ import { usePlanLimits } from '../../hooks/usePlanLimits';
 import { DEFAULT_QUOTE_PROMPT } from '../../utils/aiService';
 import { coefficientFromCatalog } from '../../utils/priceLibraryCsv';
 import { PLAN_LIMITS } from '../../utils/planLimits';
+import { getTradeAiExample } from '../../constants/aiExamples';
 
 /**
  * Réglages avancés du profil, en deux cartes bien séparées :
@@ -44,6 +45,7 @@ const AdvancedSettingsSection = ({
     const isOpenAi = !formData.ai_provider || formData.ai_provider === 'openai';
     const suggestedCoef = coefficientFromCatalog(calcCatalog, calcDiscount);
     const freeLimits = PLAN_LIMITS.free;
+    const aiExample = getTradeAiExample(formData.trade);
 
     const saveButton = (
         <div className="px-6 sm:px-8 pb-6 sm:pb-8 flex justify-end">
@@ -221,6 +223,23 @@ const AdvancedSettingsSection = ({
                             L'assistant rédige vos devis, transcrit vos dictées et mémos vocaux et vous fait gagner du temps sur la paperasse.
                             <strong> Rien à installer ni à configurer : l'IA fonctionne dès maintenant.</strong>
                         </p>
+
+                        {/* Exemple concret pour le métier de l'artisan : ce que
+                            l'IA produit, avant tout réglage. */}
+                        <div className="max-w-md mb-6 p-4 rounded-xl bg-white dark:bg-gray-900 border border-purple-200 dark:border-purple-800/50">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-purple-700 dark:text-purple-300 mb-2">Exemple pour votre métier</p>
+                            <p className="text-sm text-gray-700 dark:text-gray-300 italic">« {aiExample.prompt} »</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 mb-1">L'IA propose, vous ajustez :</p>
+                            <ul className="text-sm text-gray-800 dark:text-gray-200 space-y-0.5">
+                                {aiExample.items.map((line) => (
+                                    <li key={line} className="flex items-start gap-2">
+                                        <Check className="w-3.5 h-3.5 text-green-600 dark:text-green-400 mt-1 shrink-0" />
+                                        <span>{line}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-2">Total indicatif : {aiExample.total}</p>
+                        </div>
 
                         {!planLoading && (isPro ? (
                             <div className="max-w-md mb-6 flex items-start gap-3 p-4 rounded-xl bg-white dark:bg-gray-900 border border-green-200 dark:border-green-800/50">
