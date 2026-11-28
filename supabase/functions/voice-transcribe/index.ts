@@ -51,6 +51,11 @@ const DICTATION_ATTEMPTS: GeminiAttempt[] = [
   { model: 'gemini-2.5-pro', temperature: 0.4, prompt: DICTATION_RETRY_PROMPT },
 ];
 
+// Quota mensuel de dictées servies avec la clé du serveur pour le plan
+// gratuit. Doit rester aligné sur PLAN_LIMITS.free.voice_memos
+// (src/utils/planLimits.js), qui pilote l'affichage « Mémo vocal (x/10) ».
+const FREE_VOICE_LIMIT = 10;
+
 // La passerelle Supabase coupe à 150 s : toutes les tentatives tiennent dans
 // ce budget, et une tentative qui traîne ne mange pas celui des suivantes.
 const TRANSCRIBE_BUDGET_MS = 135_000;
@@ -153,27 +158,50 @@ Deno.serve(async (req) => {
     // Determine provider and API key
     const userPlan = profile.plan || 'free';
     const isPrivileged = userPlan === 'pro' || userPlan === 'owner';
-    const aiProvider = profile.ai_preferences?.ai_provider || 'openai';
     const userApiKey = await readSecret(profile.ai_preferences?.openai_api_key_secret_id);
 
-    let apiKey = null;
+    let apiKey: string | null = null;
+    let aiProvider = profile.ai_preferences?.ai_provider || 'openai';
     if (isPrivileged) {
       if (aiProvider === 'gemini') {
         apiKey = Deno.env.get('GEMINI_API_KEY') || userApiKey;
       } else {
         apiKey = Deno.env.get('OPENAI_API_KEY') || userApiKey;
       }
-    } else {
+    } else if (userApiKey) {
       apiKey = userApiKey;
+    } else {
+      // Plan gratuit sans clé personnelle : la dictée échouait à 100 % chez
+      // les artisans (aucun n'avait de clé API). On sert la clé du serveur
+      // dans la limite du quota mensuel gratuit, comme le fait ai-proxy pour
+      // les textes IA. Le compteur n'est incrémenté qu'en cas de succès.
+      const currentMonth = new Date().toISOString().slice(0, 7);
+      const { data: usage } = await supabase
+        .from('usage_tracking')
+        .select('voice_memos_count')
+        .eq('user_id', user.id)
+        .eq('month', currentMonth)
+        .maybeSingle();
+      const used = usage?.voice_memos_count ?? 0;
+      if (used >= FREE_VOICE_LIMIT) {
+        return json({
+          error: `Vous avez utilisé vos ${FREE_VOICE_LIMIT} dictées gratuites du mois. Avec le Pro, c'est sans limite.`,
+          quota_exceeded: true,
+        }, 403);
+      }
+      const serverGemini = Deno.env.get('GEMINI_API_KEY');
+      const serverOpenai = Deno.env.get('OPENAI_API_KEY');
+      if (serverGemini) {
+        apiKey = serverGemini;
+        aiProvider = 'gemini';
+      } else if (serverOpenai) {
+        apiKey = serverOpenai;
+        aiProvider = 'openai';
+      }
     }
 
     if (!apiKey) {
-      const providerLabel = aiProvider === 'gemini' ? 'Gemini' : 'OpenAI';
-      return json({
-        error: isPrivileged
-          ? 'Service de transcription temporairement indisponible.'
-          : `Clé API ${providerLabel} non configurée. Ajoutez-la dans votre profil pour utiliser la transcription vocale.`
-      }, 400);
+      return json({ error: 'Service de transcription temporairement indisponible. Réessayez dans quelques minutes.' }, 503);
     }
 
     let body;

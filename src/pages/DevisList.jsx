@@ -10,6 +10,7 @@ import { useQuotes } from '../hooks/useDataCache';
 import { idsBilledByChildren, invoiceReminderStatus } from '../utils/unpaidInvoices';
 import DevisKanban from '../components/DevisKanban';
 import { useDebounce } from '../hooks/useDebounce';
+import { trackEvent } from '../utils/analytics';
 import { useProgressiveList } from '../hooks/useProgressiveList';
 import { useTestMode } from '../context/TestModeContext';
 import { useAuth } from '../context/AuthContext';
@@ -180,6 +181,25 @@ const DevisList = () => {
     const { data: emailStats } = useEmailSendStats();
     const { isTestMode, testClient } = useTestMode();
     const [openHistoryModal, setOpenHistoryModal] = useState(null);
+
+    // « Reprendre le brouillon » : le dernier document laissé en brouillon
+    // (moins de 30 jours), pour ne pas le recréer faute de le retrouver.
+    const [resumeDismissed, setResumeDismissed] = useState(false);
+    const [openedAt] = useState(() => Date.now());
+    const latestDraft = React.useMemo(() => {
+        const limit = openedAt - 30 * 24 * 3600 * 1000;
+        return devisList
+            .filter(d => d.status === 'draft' && !d.archived_at && (d.title || '').trim())
+            .filter(d => isTestMode || !(d.client_name?.includes('⚗️') || (testClient?.id && d.client_id === testClient.id)))
+            .filter(d => new Date(d.updated_at || d.created_at).getTime() > limit)
+            .sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at))[0] || null;
+    }, [devisList, isTestMode, testClient, openedAt]);
+    const resumeDraftLabel = (d) => {
+        const when = new Date(d.updated_at || d.created_at);
+        const sameDay = when.toDateString() === new Date().toDateString();
+        const time = when.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        return sameDay ? `aujourd'hui à ${time}` : `le ${when.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${time}`;
+    };
 
     const handleShowHistory = async (stats) => {
         if (!stats?.email_send_id) return;
@@ -398,6 +418,34 @@ const DevisList = () => {
         <div className="space-y-6">
             {paymentPrompt}
             {paymentEmailModal}
+            {latestDraft && !resumeDismissed && !isArchivedTab && (
+                <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-3 sm:p-4 flex items-center gap-3">
+                    <div className="p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded-full text-amber-600 shrink-0">
+                        <Clock className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-amber-800 dark:text-amber-300 truncate">
+                            Reprendre {latestDraft.type === 'invoice' ? 'la facture' : 'le devis'} « {latestDraft.title} »
+                        </p>
+                        <p className="text-xs text-amber-700 dark:text-amber-400">
+                            Brouillon enregistré {resumeDraftLabel(latestDraft)}{latestDraft.client_name ? ` pour ${latestDraft.client_name}` : ''}.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            trackEvent('brouillon_repris', { source: 'liste', type: latestDraft.type || 'quote' });
+                            navigate(`/app/devis/${latestDraft.id}`);
+                        }}
+                        className="px-3 py-1.5 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors shrink-0"
+                    >
+                        Reprendre
+                    </button>
+                    <button type="button" onClick={() => setResumeDismissed(true)} aria-label="Fermer" className="text-amber-500 hover:text-amber-700 shrink-0">
+                        <X className="w-4 h-4" />
+                    </button>
+                </div>
+            )}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <h1 className="ios-title">
                     Devis &amp; Factures

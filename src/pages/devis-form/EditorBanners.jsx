@@ -184,3 +184,53 @@ export const FirstDevisTip = ({
         </div>
     );
 };
+
+/**
+ * Bandeau « un brouillon existe déjà » — affiché sur un nouveau document
+ * quand un brouillon du même type porte le même intitulé pour le même
+ * client. On observait des artisans recréer cinq fois la même facture
+ * faute de retrouver leur brouillon : ici, un geste pour le reprendre.
+ */
+export const DuplicateDraftBanner = ({ duplicate, onResume, onDismiss }) => {
+    if (!duplicate) return null;
+    const when = duplicate.updated_at || duplicate.created_at;
+    const whenLabel = when
+        ? new Date(when).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+        : '';
+    const typeLabel = duplicate.type === 'invoice' ? 'Une facture brouillon' : 'Un devis brouillon';
+    return (
+        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-4 mb-6 flex items-start gap-3">
+            <div className="p-1 bg-amber-100 dark:bg-amber-900/40 rounded-full text-amber-600 shrink-0">
+                <Layers className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+                <h4 className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                    {typeLabel} porte déjà cet intitulé pour ce client
+                </h4>
+                <p className="text-sm text-amber-700 dark:text-amber-400 mt-1">
+                    « {duplicate.title} »{whenLabel ? `, modifié le ${whenLabel}` : ''}. Le reprendre évite un doublon.
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={onResume}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors"
+                    >
+                        <ExternalLink className="w-4 h-4" />
+                        Reprendre ce brouillon
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onDismiss}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-semibold text-amber-800 dark:text-amber-300 bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/30 rounded-lg transition-colors"
+                    >
+                        Continuer celui-ci
+                    </button>
+                </div>
+            </div>
+            <button type="button" onClick={onDismiss} aria-label="Fermer" className="text-amber-500 hover:text-amber-700 shrink-0">
+                <X className="w-4 h-4" />
+            </button>
+        </div>
+    );
+};

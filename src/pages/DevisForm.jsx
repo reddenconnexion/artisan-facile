@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Loader2, Sparkles, Info } from 'lucide-react';
@@ -31,7 +31,8 @@ import { quoteDraftKey } from '../utils/localData';
 import { useOfflinePendingSave } from '../hooks/useOfflinePendingSave';
 import { isOffline, isNetworkError, offlineSaveMessage } from '../utils/offlineSave';
 import DevisProgress from '../components/DevisProgress';
-import { useInvalidateCache } from '../hooks/useDataCache';
+import { useInvalidateCache, useQuotes } from '../hooks/useDataCache';
+import { trackEvent } from '../utils/analytics';
 import { usePaymentMethodPrompt } from '../hooks/usePaymentMethodPrompt';
 import { useQuoteMargin } from '../hooks/useQuoteMargin';
 import { useAvenantLogic } from '../hooks/useAvenantLogic';
@@ -56,7 +57,7 @@ import { formatDate, formatCurrency } from '../utils/format';
 import ClientDisplayModeBar from './devis-form/ClientDisplayModeBar';
 import DocumentActionModals from './devis-form/DocumentActionModals';
 import DocumentActionsMenuItems from './devis-form/DocumentActionsMenuItems';
-import { CompetitorImportBanner, FirstDevisTip, LockedDocumentBanner, SuspendedSignatureBanner } from './devis-form/EditorBanners';
+import { CompetitorImportBanner, DuplicateDraftBanner, FirstDevisTip, LockedDocumentBanner, SuspendedSignatureBanner } from './devis-form/EditorBanners';
 import { FullScreenItemEditor, MobileActionBar, SendSuccessOverlay } from './devis-form/EditorOverlays';
 import EditorToolbar from './devis-form/EditorToolbar';
 import ExternalDocumentPanel from './devis-form/ExternalDocumentPanel';
@@ -114,6 +115,37 @@ const DevisForm = () => {
     };
     const [userProfile, setUserProfile] = useState(null);
     const { invalidateQuotes, invalidateQuote, invalidateClients } = useInvalidateCache();
+
+    // Doublon de brouillon : sur un nouveau document, même intitulé (et même
+    // client) qu'un brouillon existant du même type → proposer de le reprendre.
+    const { data: cachedQuotes = [] } = useQuotes();
+    const [duplicateDismissed, setDuplicateDismissed] = useState(false);
+    const duplicateDraft = useMemo(() => {
+        if (isEditing || duplicateDismissed) return null;
+        const title = (formData.title || '').trim().toLowerCase();
+        if (title.length < 3 || !formData.client_id) return null;
+        const matches = cachedQuotes.filter(q =>
+            q.status === 'draft'
+            && !q.archived_at
+            && (q.type || 'quote') === (formData.type || 'quote')
+            && String(q.client_id) === String(formData.client_id)
+            && (q.title || '').trim().toLowerCase() === title
+        );
+        if (matches.length === 0) return null;
+        return matches.sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at))[0];
+    }, [cachedQuotes, isEditing, duplicateDismissed, formData.title, formData.client_id, formData.type]);
+    const duplicateSignaledRef = useRef(null);
+    useEffect(() => {
+        if (duplicateDraft && duplicateSignaledRef.current !== duplicateDraft.id) {
+            duplicateSignaledRef.current = duplicateDraft.id;
+            trackEvent('doublon_brouillon_detecte', { type: duplicateDraft.type || 'quote' });
+        }
+    }, [duplicateDraft]);
+    const resumeDuplicateDraft = () => {
+        if (!duplicateDraft) return;
+        trackEvent('brouillon_repris', { source: 'doublon', type: duplicateDraft.type || 'quote' });
+        navigate(`/app/devis/${duplicateDraft.id}`, { replace: true });
+    };
     const { isSupported: isPushSupported, isSubscribed: isPushSubscribed, subscribe: subscribePush } = usePushNotifications();
 
     const [showSmartVoice, setShowSmartVoice] = useState(false); // New Smart Voice State
@@ -1351,6 +1383,13 @@ const DevisForm = () => {
             }
 
             toast.success(isEditing ? 'Devis modifié avec succès' : 'Devis créé avec succès');
+            trackEvent('document_enregistre', {
+                type: formData.type,
+                status: formData.status,
+                is_new: !isEditing,
+                items: formData.items.length,
+                used_ai: usedAiInSession,
+            });
             clearAutoSave();
             clearPending();
             invalidateQuotes();
@@ -1607,6 +1646,7 @@ const DevisForm = () => {
             // Devis en brouillon téléchargé : l'artisan va sans doute l'envoyer
             // lui-même. Tant qu'il reste « brouillon », aucune relance (manuelle
             // ou automatique) ne le suit : on propose de le marquer envoyé.
+            trackEvent('pdf_telecharge', { type: isInvoice ? 'invoice' : formData.type, status: formData.status, detailed, is_new: !isEditing });
             if (!detailed && !isInvoice && formData.status === 'draft' && isEditing && id && id !== 'new') {
                 toast.success('PDF généré', {
                     description: 'Vous l\'envoyez au client vous-même ? Marquez-le « envoyé » pour que l\'appli suive la réponse et relance.',
@@ -1614,6 +1654,7 @@ const DevisForm = () => {
                     action: {
                         label: 'Marquer envoyé',
                         onClick: () => {
+                            trackEvent('devis_marque_envoye_apres_pdf');
                             markQuoteSent()
                                 .then(() => toast.success('Devis marqué comme envoyé'))
                                 .catch((err) => {
@@ -2082,6 +2123,12 @@ const DevisForm = () => {
                     <span className="text-indigo-200">— Le temps de création est mesuré. Enregistrez quand votre devis est prêt.</span>
                 </div>
             )}
+
+            <DuplicateDraftBanner
+                duplicate={duplicateDraft}
+                onResume={resumeDuplicateDraft}
+                onDismiss={() => setDuplicateDismissed(true)}
+            />
 
             {/* Bandeau premier devis — masquable, localStorage */}
             {showFirstDevisTip && (

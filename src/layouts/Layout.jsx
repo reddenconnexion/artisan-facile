@@ -10,6 +10,7 @@ import TestModePanel from '../components/TestModePanel';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTestMode } from '../context/TestModeContext';
+import { setAnalyticsUser, trackPageView } from '../utils/analytics';
 import { usePlanLimits } from '../hooks/usePlanLimits';
 import { isAdmin } from '../constants/admin';
 
@@ -132,6 +133,11 @@ const Layout = () => {
       localStorage.setItem('theme', 'light');
     }
   }, [isDarkMode]);
+
+  // Suivi de navigation : une page vue par changement de route, rattachée
+  // à l'utilisateur connecté (rien pour un visiteur anonyme en démo).
+  React.useEffect(() => { setAnalyticsUser(user); }, [user]);
+  React.useEffect(() => { trackPageView(location.pathname); }, [location.pathname]);
 
   // Job Library Hydration Logic
   React.useEffect(() => {
