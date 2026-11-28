@@ -7,6 +7,9 @@ on:
       - main
     paths:
       - 'supabase/functions/**'
+      # verify_jwt et autres réglages par fonction vivent dans config.toml :
+      # un changement là-bas doit aussi redéployer.
+      - 'supabase/config.toml'
 
 jobs:
   deploy:

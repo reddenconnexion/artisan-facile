@@ -41,3 +41,8 @@ verify_jwt = true
 # appelé chaque heure par pg_cron avec x-cron-secret, sans JWT.
 [functions.autopilot-run]
 verify_jwt = false
+
+# Relance d'accueil à J+2 : appelée chaque jour par pg_cron avec
+# x-cron-secret, sans JWT (le secret est vérifié par la fonction).
+[functions.onboarding-nudge]
+verify_jwt = false

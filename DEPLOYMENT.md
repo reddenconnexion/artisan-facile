@@ -112,3 +112,35 @@ Garde-fous : rien ne part tant que l'artisan n'a pas activé le pilote ; un mail
 par client et par jour, 15 au plus par artisan et par jour ; pas de relance d'un
 devis expiré ou de plus de 60 jours ; la mise en demeure et les retards de plus
 de 90 jours restent à l'artisan ; un client peut être exclu depuis sa fiche.
+
+## 6. Relance d'accueil à J+2 (`onboarding-nudge`)
+
+Un e-mail unique aux artisans inscrits depuis 2 à 7 jours qui n'ont encore
+créé aucun devis, avec un exemple de leur métier et un lien vers le premier
+devis. La fonction se déploie avec les autres ; la migration
+`20261128120000_onboarding_nudge.sql` ajoute `profiles.onboarding_nudge_sent_at`
+et la sélection `onboarding_nudge_candidates()`.
+
+1. Secrets d'Edge Function : `RESEND_API_KEY` (déjà en place pour le pilote
+   automatique). `ONBOARDING_REPLY_TO` est facultatif : adresse qui reçoit les
+   réponses des artisans (par défaut, l'adresse de la plateforme).
+
+2. Planification, dans l'éditeur SQL de Supabase (une seule fois), avec le même
+   secret que le pilote automatique :
+
+```sql
+select cron.schedule('onboarding-nudge-daily', '40 9 * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/onboarding-nudge',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'autopilot_cron_secret')
+    ),
+    body := '{}'::jsonb
+  );
+$$);
+```
+
+3. Vérifier sans rien envoyer : même appel avec `body := '{"dry_run": true}'::jsonb`,
+   puis lire la réponse dans `net._http_response` (liste des comptes qui
+   recevraient le mail, identifiants tronqués).

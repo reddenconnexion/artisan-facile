@@ -1,8 +1,41 @@
-import { Building, CheckCircle, XCircle } from 'lucide-react';
+import { useState } from 'react';
+import { Building, CheckCircle, XCircle, Search, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { TRADE_CONFIG } from '../../constants/trades';
 import B2BReceiverStatus from './B2BReceiverStatus';
+import { isCompleteSiret, lookupSiret } from '../../utils/sireneLookup';
+import { trackEvent } from '../../utils/analytics';
 
-const CompanyIdentitySection = ({ formData, handleChange, siretCheck, b2bReceiverStatus, b2bReceiverError, registerB2BReceiver }) => {
+const CompanyIdentitySection = ({ formData, setFormData, handleChange, siretCheck, b2bReceiverStatus, b2bReceiverError, registerB2BReceiver }) => {
+    const [lookingUp, setLookingUp] = useState(false);
+    const canLookup = isCompleteSiret(formData.siret) && siretCheck.level !== 'error' && !!setFormData;
+
+    // Préremplissage depuis l'annuaire des entreprises : raison sociale,
+    // adresse, code postal, ville. L'artisan vérifie, il ne retape pas.
+    const handleLookup = async () => {
+        setLookingUp(true);
+        try {
+            const fields = await lookupSiret(formData.siret);
+            if (!fields) {
+                toast.info('Aucune entreprise trouvée pour ce SIRET dans l\'annuaire.');
+                trackEvent('siret_annuaire_vide');
+                return;
+            }
+            // On ne remplace pas une valeur déjà saisie par l'artisan.
+            const applied = Object.fromEntries(Object.entries(fields).filter(([key]) => !formData[key]));
+            setFormData(prev => ({ ...prev, ...applied }));
+            trackEvent('siret_annuaire_rempli', { fields: Object.keys(applied).length });
+            toast.success(Object.keys(applied).length > 0
+                ? 'Coordonnées remplies depuis l\'annuaire des entreprises. Vérifiez puis enregistrez.'
+                : 'Vos coordonnées correspondent déjà à l\'annuaire.');
+        } catch (err) {
+            console.error('SIRET lookup failed:', err);
+            toast.error('L\'annuaire des entreprises ne répond pas. Vous pouvez saisir les champs à la main.');
+        } finally {
+            setLookingUp(false);
+        }
+    };
+
     return (
         <div>
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center">
@@ -55,6 +88,18 @@ const CompanyIdentitySection = ({ formData, handleChange, siretCheck, b2bReceive
                                     : 'border-gray-300 dark:border-gray-600'
                         }`}
                     />
+                    {canLookup && (
+                        <button
+                            type="button"
+                            onClick={handleLookup}
+                            disabled={lookingUp}
+                            className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 rounded-lg disabled:opacity-60"
+                            title="Récupère raison sociale, adresse et ville depuis l'annuaire officiel des entreprises"
+                        >
+                            {lookingUp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                            {lookingUp ? 'Recherche…' : 'Remplir depuis l\'annuaire des entreprises'}
+                        </button>
+                    )}
                     {/* Le numéro finit imprimé sur un document légal : on nomme
                         l'erreur (SIREN saisi à la place du SIRET, chiffre manquant,
                         clé fausse) plutôt que de dire « invalide ». */}

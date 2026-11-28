@@ -38,6 +38,7 @@ const CompanyForm = ({
                 {/* Identité */}
                 <CompanyIdentitySection
                     formData={formData}
+                    setFormData={setFormData}
                     handleChange={handleChange}
                     siretCheck={siretCheck}
                     b2bReceiverStatus={b2bReceiverStatus}
