@@ -49,6 +49,7 @@ import StorageUsageWidget from '../components/StorageUsageWidget';
 import QuickActions from '../components/QuickActions';
 import TodayPanel from '../components/TodayPanel';
 import OnboardingChecklist from '../components/OnboardingChecklist';
+import DemoDataBanner from '../components/DemoDataBanner';
 import FounderOfferBanner from '../components/FounderOfferBanner';
 import AutopilotCard from '../components/AutopilotCard';
 import FinancialHealthCard from '../components/FinancialHealthCard';
@@ -1386,6 +1387,10 @@ const Dashboard = () => {
             {/* Gestes du chantier, outils terrain et RDV du jour : l'ancien
                 « Mode terrain » est désormais le haut de l'accueil. */}
             <TodayPanel />
+
+            {/* Exemples hérités de la démo (clients, devis, coordonnées fictives) :
+                proposés à la suppression en un geste. */}
+            <DemoDataBanner />
 
             {/* Checklist d'onboarding — affichée tant que les étapes essentielles
                 ne sont pas validées (ou jusqu'à dismiss explicite) */}

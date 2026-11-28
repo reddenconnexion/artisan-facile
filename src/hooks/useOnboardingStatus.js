@@ -39,7 +39,18 @@ export function useOnboardingStatus() {
         const hasQuote        = quotes.length > 0;
         const hasLibrary      = library.length > 0;
 
+        // Le premier devis d'abord : c'est la récompense qui donne envie de
+        // revenir (71 % des inscrits ne revenaient pas après le premier jour).
+        // Le client se crée depuis le formulaire de devis ; le profil est
+        // réclamé au moment du PDF, quand il devient nécessaire.
         return [
+            {
+                id: 'quote',
+                label: 'Créer votre premier devis',
+                description: 'Le cœur de votre activité — moins de 2 minutes avec l\'IA, le client se crée au passage',
+                done: hasQuote,
+                action: '/app/devis/new',
+            },
             {
                 id: 'profile',
                 label: 'Compléter votre profil',
@@ -53,13 +64,6 @@ export function useOnboardingStatus() {
                 description: 'Coordonnées et adresse pour pouvoir lui faire un devis',
                 done: hasClient,
                 action: '/app/clients/new',
-            },
-            {
-                id: 'quote',
-                label: 'Créer votre premier devis',
-                description: 'Le cœur de votre activité — moins de 2 minutes avec l\'IA',
-                done: hasQuote,
-                action: '/app/devis/new',
             },
             {
                 id: 'library',

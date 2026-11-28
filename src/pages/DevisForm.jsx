@@ -1611,6 +1611,21 @@ const DevisForm = () => {
                 return;
             }
 
+            // Raison sociale et SIRET sont obligatoires sur un devis : on le dit
+            // au moment où ça compte (le PDF), sans bloquer la génération.
+            if (!userProfile?.company_name || !userProfile?.siret) {
+                const missing = [!userProfile?.company_name && 'le nom de votre entreprise', !userProfile?.siret && 'votre SIRET'].filter(Boolean).join(' et ');
+                trackEvent('pdf_profil_incomplet', { company: !!userProfile?.company_name, siret: !!userProfile?.siret });
+                toast.warning(`Il manque ${missing} sur ce document.`, {
+                    description: 'Mentions obligatoires sur un devis ou une facture. Deux minutes dans votre profil, puis le PDF se met à jour.',
+                    duration: 8000,
+                    action: {
+                        label: 'Compléter mon profil',
+                        onClick: () => navigate('/app/profile'),
+                    },
+                });
+            }
+
             if (isInvoice && (!userProfile?.iban || userProfile.iban.length < 5)) {
                 toast.warning("Attention : Votre IBAN n'est pas renseigné dans votre profil.", {
                     description: "La facture sera générée sans coordonnées bancaires.",
