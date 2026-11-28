@@ -117,36 +117,6 @@ const DevisForm = () => {
     const [userProfile, setUserProfile] = useState(null);
     const { invalidateQuotes, invalidateQuote, invalidateClients } = useInvalidateCache();
 
-    // Doublon de brouillon : sur un nouveau document, même intitulé (et même
-    // client) qu'un brouillon existant du même type → proposer de le reprendre.
-    const { data: cachedQuotes = [] } = useQuotes();
-    const [duplicateDismissed, setDuplicateDismissed] = useState(false);
-    const duplicateDraft = useMemo(() => {
-        if (isEditing || duplicateDismissed) return null;
-        const title = (formData.title || '').trim().toLowerCase();
-        if (title.length < 3 || !formData.client_id) return null;
-        const matches = cachedQuotes.filter(q =>
-            q.status === 'draft'
-            && !q.archived_at
-            && (q.type || 'quote') === (formData.type || 'quote')
-            && String(q.client_id) === String(formData.client_id)
-            && (q.title || '').trim().toLowerCase() === title
-        );
-        if (matches.length === 0) return null;
-        return matches.sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at))[0];
-    }, [cachedQuotes, isEditing, duplicateDismissed, formData.title, formData.client_id, formData.type]);
-    const duplicateSignaledRef = useRef(null);
-    useEffect(() => {
-        if (duplicateDraft && duplicateSignaledRef.current !== duplicateDraft.id) {
-            duplicateSignaledRef.current = duplicateDraft.id;
-            trackEvent('doublon_brouillon_detecte', { type: duplicateDraft.type || 'quote' });
-        }
-    }, [duplicateDraft]);
-    const resumeDuplicateDraft = () => {
-        if (!duplicateDraft) return;
-        trackEvent('brouillon_repris', { source: 'doublon', type: duplicateDraft.type || 'quote' });
-        navigate(`/app/devis/${duplicateDraft.id}`, { replace: true });
-    };
     const { isSupported: isPushSupported, isSubscribed: isPushSubscribed, subscribe: subscribePush } = usePushNotifications();
 
     const [showSmartVoice, setShowSmartVoice] = useState(false); // New Smart Voice State
@@ -496,6 +466,37 @@ const DevisForm = () => {
     };
 
     const [formData, setFormData] = useState(createInitialFormData());
+
+    // Doublon de brouillon : sur un nouveau document, même intitulé (et même
+    // client) qu'un brouillon existant du même type → proposer de le reprendre.
+    const { data: cachedQuotes = [] } = useQuotes();
+    const [duplicateDismissed, setDuplicateDismissed] = useState(false);
+    const duplicateDraft = useMemo(() => {
+        if (isEditing || duplicateDismissed) return null;
+        const title = (formData.title || '').trim().toLowerCase();
+        if (title.length < 3 || !formData.client_id) return null;
+        const matches = cachedQuotes.filter(q =>
+            q.status === 'draft'
+            && !q.archived_at
+            && (q.type || 'quote') === (formData.type || 'quote')
+            && String(q.client_id) === String(formData.client_id)
+            && (q.title || '').trim().toLowerCase() === title
+        );
+        if (matches.length === 0) return null;
+        return matches.sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at))[0];
+    }, [cachedQuotes, isEditing, duplicateDismissed, formData.title, formData.client_id, formData.type]);
+    const duplicateSignaledRef = useRef(null);
+    useEffect(() => {
+        if (duplicateDraft && duplicateSignaledRef.current !== duplicateDraft.id) {
+            duplicateSignaledRef.current = duplicateDraft.id;
+            trackEvent('doublon_brouillon_detecte', { type: duplicateDraft.type || 'quote' });
+        }
+    }, [duplicateDraft]);
+    const resumeDuplicateDraft = () => {
+        if (!duplicateDraft) return;
+        trackEvent('brouillon_repris', { source: 'doublon', type: duplicateDraft.type || 'quote' });
+        navigate(`/app/devis/${duplicateDraft.id}`, { replace: true });
+    };
 
     const [showSituationModal, setShowSituationModal] = useState(false);
     const {
@@ -1273,16 +1274,18 @@ const DevisForm = () => {
                         .select('id')
                         .eq('name', quoteData.title)
                         .eq('client_id', formData.client_id)
-                        .single();
+                        .maybeSingle();
 
                     if (!existingProject) {
-                        await supabase.from('projects').insert([{
+                        // La table « projects » n'a que user_id, client_id et name :
+                        // envoyer d'autres colonnes faisait échouer l'insertion (400)
+                        // et aucun dossier chantier n'était créé.
+                        const { error: projInsertError } = await supabase.from('projects').insert([{
                             user_id: user.id,
                             client_id: formData.client_id,
                             name: quoteData.title,
-                            status: 'in_progress',
-                            description: `Chantier généré depuis le devis: ${quoteData.title}`
                         }]);
+                        if (projInsertError) throw projInsertError;
                         // Silent success, no toast needed for background automation
                     }
                 } catch (projErr) {
@@ -1924,9 +1927,14 @@ const DevisForm = () => {
             // Le trigger set_invoice_number attribue le numéro légal (FAC-AAAA-NNNN)
             // au moment de l'émission : on le récupère pour l'afficher et le
             // reporter sur le PDF généré dans la foulée.
+            // Une facture est datée du jour de son émission, pas de la date du
+            // devis d'origine (numérotation FAC-AAAA-NNNN chronologique) ; son
+            // échéance de paiement repart de cette date (30 jours par défaut).
+            const today = new Date().toISOString().split('T')[0];
+            const dueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
             const { data: converted, error } = await supabase
                 .from('quotes')
-                .update({ status: 'accepted', type: 'invoice' })
+                .update({ status: 'accepted', type: 'invoice', date: today, valid_until: dueDate })
                 .eq('id', id)
                 .select('invoice_number')
                 .single();
@@ -1934,7 +1942,7 @@ const DevisForm = () => {
             if (error) throw error;
 
             const invoiceNumber = converted?.invoice_number || null;
-            setFormData(prev => ({ ...prev, status: 'accepted', type: 'invoice', invoice_number: invoiceNumber }));
+            setFormData(prev => ({ ...prev, status: 'accepted', type: 'invoice', invoice_number: invoiceNumber, date: today, valid_until: dueDate }));
             setInitialStatus('accepted');
             toast.success(`Facture${invoiceNumber ? ` ${invoiceNumber}` : ''} créée`);
             invalidateQuotes();
