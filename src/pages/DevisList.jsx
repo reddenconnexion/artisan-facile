@@ -6,7 +6,7 @@ import { exportToCSV } from '../utils/csvExport';
 import { buildLineItemRows, LINE_ITEM_COLUMNS, STATUS_LABELS } from '../utils/quoteLineExport';
 import { documentRef } from '../utils/documentNumber';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useQuotes } from '../hooks/useDataCache';
+import { useQuotes, useInvalidateCache } from '../hooks/useDataCache';
 import { idsBilledByChildren, invoiceReminderStatus } from '../utils/unpaidInvoices';
 import DevisKanban from '../components/DevisKanban';
 import { useDebounce } from '../hooks/useDebounce';
@@ -194,6 +194,36 @@ const DevisList = () => {
             .filter(d => new Date(d.updated_at || d.created_at).getTime() > limit)
             .sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at))[0] || null;
     }, [devisList, isTestMode, testClient, openedAt]);
+    // Brouillons vides (aucune ligne ou 0 €) de plus de 30 jours : des essais
+    // ou des doublons abandonnés qui encombrent la liste. Suppression groupée.
+    const { invalidateQuotes } = useInvalidateCache();
+    const [staleDismissed, setStaleDismissed] = useState(false);
+    const [purging, setPurging] = useState(false);
+    const staleEmptyDrafts = React.useMemo(() => {
+        const limit = openedAt - 30 * 24 * 3600 * 1000;
+        return devisList.filter(d =>
+            d.status === 'draft'
+            && !d.archived_at
+            && (!Array.isArray(d.items) || d.items.length === 0 || !(Number(d.total_ttc) > 0))
+            && new Date(d.updated_at || d.created_at).getTime() < limit
+        );
+    }, [devisList, openedAt]);
+    const purgeStaleDrafts = async () => {
+        if (staleEmptyDrafts.length === 0) return;
+        setPurging(true);
+        try {
+            const ids = staleEmptyDrafts.map(d => d.id);
+            const { error } = await supabase.from('quotes').delete().in('id', ids);
+            if (error) throw error;
+            trackEvent('brouillons_vides_supprimes', { count: ids.length });
+            invalidateQuotes();
+            setStaleDismissed(true);
+        } catch (err) {
+            console.error('Purge drafts failed:', err);
+        } finally {
+            setPurging(false);
+        }
+    };
     const resumeDraftLabel = (d) => {
         const when = new Date(d.updated_at || d.created_at);
         const sameDay = when.toDateString() === new Date().toDateString();
@@ -442,6 +472,29 @@ const DevisList = () => {
                         Reprendre
                     </button>
                     <button type="button" onClick={() => setResumeDismissed(true)} aria-label="Fermer" className="text-amber-500 hover:text-amber-700 shrink-0">
+                        <X className="w-4 h-4" />
+                    </button>
+                </div>
+            )}
+            {staleEmptyDrafts.length > 0 && !staleDismissed && !isArchivedTab && (
+                <div className="bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-2xl p-3 sm:p-4 flex items-center gap-3">
+                    <div className="p-1.5 bg-gray-200 dark:bg-gray-700 rounded-full text-gray-600 dark:text-gray-300 shrink-0">
+                        <Archive className="w-4 h-4" />
+                    </div>
+                    <p className="flex-1 min-w-0 text-sm text-gray-700 dark:text-gray-300">
+                        {staleEmptyDrafts.length === 1
+                            ? 'Un brouillon vide de plus de 30 jours encombre la liste.'
+                            : `${staleEmptyDrafts.length} brouillons vides de plus de 30 jours encombrent la liste.`}
+                    </p>
+                    <button
+                        type="button"
+                        onClick={purgeStaleDrafts}
+                        disabled={purging}
+                        className="px-3 py-1.5 text-sm font-semibold text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg disabled:opacity-60 shrink-0"
+                    >
+                        {purging ? 'Suppression…' : 'Supprimer'}
+                    </button>
+                    <button type="button" onClick={() => setStaleDismissed(true)} aria-label="Fermer" className="text-gray-400 hover:text-gray-600 shrink-0">
                         <X className="w-4 h-4" />
                     </button>
                 </div>

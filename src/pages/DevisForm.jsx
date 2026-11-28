@@ -34,6 +34,7 @@ import DevisProgress from '../components/DevisProgress';
 import { useInvalidateCache, useQuotes } from '../hooks/useDataCache';
 import { trackEvent } from '../utils/analytics';
 import { maybeShowFirstPdfSurvey } from '../components/FirstPdfSurvey';
+import { registerWeakSignal } from '../utils/weakSignals';
 import { usePaymentMethodPrompt } from '../hooks/usePaymentMethodPrompt';
 import { useQuoteMargin } from '../hooks/useQuoteMargin';
 import { useAvenantLogic } from '../hooks/useAvenantLogic';
@@ -140,6 +141,7 @@ const DevisForm = () => {
         if (duplicateDraft && duplicateSignaledRef.current !== duplicateDraft.id) {
             duplicateSignaledRef.current = duplicateDraft.id;
             trackEvent('doublon_brouillon_detecte', { type: duplicateDraft.type || 'quote' });
+            registerWeakSignal('doublon_brouillon');
         }
     }, [duplicateDraft]);
     const resumeDuplicateDraft = () => {
@@ -1176,11 +1178,18 @@ const DevisForm = () => {
                 ? Math.round((Date.now() - creationStartRef.current) / 1000)
                 : undefined;
 
+            // Titre proposé depuis la première ligne : un brouillon sans titre
+            // est introuvable dans la liste (plusieurs observés).
+            const autoTitle = !(formData.title || '').trim() && formData.items?.[0]?.description
+                ? String(formData.items[0].description).trim().slice(0, 60)
+                : null;
+            if (autoTitle) setFormData(prev => ({ ...prev, title: autoTitle }));
+
             const quoteData = {
                 user_id: user.id,
                 client_id: formData.client_id,
                 client_name: selectedClient ? selectedClient.name : 'Client inconnu',
-                title: formData.title,
+                title: autoTitle || formData.title,
                 work_object: formData.work_object || null,
                 date: formData.date,
                 valid_until: formData.valid_until || null,
@@ -1383,7 +1392,12 @@ const DevisForm = () => {
                 }
             }
 
-            toast.success(isEditing ? 'Devis modifié avec succès' : 'Devis créé avec succès');
+            // Heure d'enregistrement visible : l'artisan sait que c'est en base
+            // et n'a pas à recréer le document « au cas où ».
+            const savedAt = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            toast.success(isEditing ? `Modifications enregistrées à ${savedAt}` : `Document créé et enregistré à ${savedAt}`, {
+                description: autoTitle ? `Titre proposé : « ${autoTitle} » (modifiable).` : undefined,
+            });
             trackEvent('document_enregistre', {
                 type: formData.type,
                 status: formData.status,
@@ -1458,6 +1472,28 @@ const DevisForm = () => {
             // demande d'avis s'il y a lieu, une fois ce mail fermé.
             const paymentEmailOffered = formData.status === 'paid' && initialStatus !== 'paid' && !!savedQuoteId
                 && offerPaymentEmail({ ...formData, id: savedQuoteId }, { onClose: wantsReview ? showReview : undefined });
+            // Devis passé « accepté » à la main sans signature : le client a dit
+            // oui de vive voix. Un geste pour obtenir sa signature en ligne, qui
+            // vaut bon pour accord et protège l'artisan.
+            const acceptedByHand = formData.type === 'quote'
+                && formData.status === 'accepted'
+                && ['draft', 'sent'].includes(initialStatus)
+                && !formData.signature
+                && !!savedQuoteId;
+            if (acceptedByHand && !wantsReview) {
+                trackEvent('devis_accepte_a_la_main');
+                toast('Le client a dit oui ? Faites-le signer en ligne', {
+                    description: 'Un lien par SMS ou e-mail, une signature sur son téléphone : le bon pour accord est daté et archivé.',
+                    duration: 12000,
+                    action: {
+                        label: 'Faire signer le client',
+                        onClick: () => {
+                            trackEvent('devis_signature_proposee_acceptee');
+                            handleSendQuoteEmail('fr', { alreadySaved: true });
+                        },
+                    },
+                });
+            }
             setInitialStatus(formData.status);
             if (wantsReview) {
                 if (!paymentEmailOffered) showReview();
@@ -1617,6 +1653,7 @@ const DevisForm = () => {
             if (!userProfile?.company_name || !userProfile?.siret) {
                 const missing = [!userProfile?.company_name && 'le nom de votre entreprise', !userProfile?.siret && 'votre SIRET'].filter(Boolean).join(' et ');
                 trackEvent('pdf_profil_incomplet', { company: !!userProfile?.company_name, siret: !!userProfile?.siret });
+                registerWeakSignal('pdf_profil_incomplet');
                 toast.warning(`Il manque ${missing} sur ce document.`, {
                     description: 'Mentions obligatoires sur un devis ou une facture. Deux minutes dans votre profil, puis le PDF se met à jour.',
                     duration: 8000,
@@ -1669,22 +1706,43 @@ const DevisForm = () => {
                 context: { type: isInvoice ? 'invoice' : formData.type, used_ai: usedAiInSession },
             });
             if (!detailed && !isInvoice && formData.status === 'draft' && isEditing && id && id !== 'new') {
-                toast.success('PDF généré', {
-                    description: 'Vous l\'envoyez au client vous-même ? Marquez-le « envoyé » pour que l\'appli suive la réponse et relance.',
-                    duration: 10000,
-                    action: {
-                        label: 'Marquer envoyé',
-                        onClick: () => {
-                            trackEvent('devis_marque_envoye_apres_pdf');
-                            markQuoteSent()
-                                .then(() => toast.success('Devis marqué comme envoyé'))
-                                .catch((err) => {
-                                    console.error('markQuoteSent failed:', err);
-                                    toast.error("Impossible de marquer le devis comme envoyé");
-                                });
-                        },
-                    },
-                });
+                // Le PDF d'un brouillon est presque toujours téléchargé pour
+                // être envoyé au client hors de l'appli (1 seul envoi par
+                // l'appli en onze mois, 10 devis passés de brouillon à accepté
+                // à la main). On le marque « envoyé » tout de suite : relances,
+                // suivi de lecture et signature s'activent. Un geste pour annuler.
+                trackEvent('devis_marque_envoye_apres_pdf', { auto: true });
+                markQuoteSent()
+                    .then(() => {
+                        toast.success('PDF généré · devis marqué « envoyé »', {
+                            description: 'L\'appli suit maintenant la réponse du client et relance si besoin. Simple impression de contrôle ? Annulez.',
+                            duration: 12000,
+                            action: {
+                                label: 'Annuler',
+                                onClick: async () => {
+                                    trackEvent('devis_envoye_auto_annule');
+                                    const { error } = await supabase
+                                        .from('quotes')
+                                        .update({ status: 'draft', updated_at: new Date() })
+                                        .eq('id', id);
+                                    if (error) {
+                                        toast.error('Impossible de repasser le devis en brouillon');
+                                        return;
+                                    }
+                                    setFormData(prev => ({ ...prev, status: 'draft' }));
+                                    setInitialStatus('draft');
+                                    invalidateQuotes();
+                                    toast.success('Devis repassé en brouillon');
+                                },
+                            },
+                        });
+                    })
+                    .catch((err) => {
+                        console.error('markQuoteSent failed:', err);
+                        toast.success('PDF généré', {
+                            description: 'Le devis reste en brouillon : marquez-le « envoyé » quand il est parti.',
+                        });
+                    });
             } else {
                 toast.success(
                     detailed
