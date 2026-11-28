@@ -33,6 +33,7 @@ import { isOffline, isNetworkError, offlineSaveMessage } from '../utils/offlineS
 import DevisProgress from '../components/DevisProgress';
 import { useInvalidateCache, useQuotes } from '../hooks/useDataCache';
 import { trackEvent } from '../utils/analytics';
+import { maybeShowFirstPdfSurvey } from '../components/FirstPdfSurvey';
 import { usePaymentMethodPrompt } from '../hooks/usePaymentMethodPrompt';
 import { useQuoteMargin } from '../hooks/useQuoteMargin';
 import { useAvenantLogic } from '../hooks/useAvenantLogic';
@@ -1662,6 +1663,11 @@ const DevisForm = () => {
             // lui-même. Tant qu'il reste « brouillon », aucune relance (manuelle
             // ou automatique) ne le suit : on propose de le marquer envoyé.
             trackEvent('pdf_telecharge', { type: isInvoice ? 'invoice' : formData.type, status: formData.status, detailed, is_new: !isEditing });
+            maybeShowFirstPdfSurvey({
+                userId: user?.id,
+                documentsCount: cachedQuotes.length,
+                context: { type: isInvoice ? 'invoice' : formData.type, used_ai: usedAiInSession },
+            });
             if (!detailed && !isInvoice && formData.status === 'draft' && isEditing && id && id !== 'new') {
                 toast.success('PDF généré', {
                     description: 'Vous l\'envoyez au client vous-même ? Marquez-le « envoyé » pour que l\'appli suive la réponse et relance.',
