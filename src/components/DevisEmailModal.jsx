@@ -8,6 +8,12 @@ import { isIosLikeDevice, renderPdfBlobToPageImages } from '../utils/pdfPageImag
 import { formatBytes } from '../utils/storageQuota';
 import { sendsFromOwnAddress } from '../utils/sendDocumentEmail';
 
+// Boutons du pied de fenêtre : l'action principale est en couleur, la
+// seconde en contour. Sur téléphone (colonne inversée), le dernier bouton
+// rendu est en haut ; sur ordinateur il est à droite.
+const PRIMARY_ACTION_CLASS = 'px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg flex items-center justify-center';
+const SECONDARY_ACTION_CLASS = 'px-4 py-2 border border-blue-600 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg flex items-center justify-center';
+
 // Limites alignées sur celles de l'edge function `send-document-email`
 // (voir supabase/functions/send-document-email/index.ts).
 const MAX_ATTACHMENTS = 3;
@@ -357,27 +363,41 @@ const DevisEmailModal = ({ preview, onClose, onConfirm, formData, clients, userP
                         Annuler
                     </button>
                     {/* Partage par SMS / WhatsApp… : message court avec le lien,
-                        même suivi qu'un envoi par email (passage en « envoyé »). */}
-                    {localPreview.shareText && localPreview.kind !== 'withdrawal' && (
-                        <button
-                            type="button"
-                            onClick={() => onConfirm(localPreview.rawSubject, localPreview.rawBody, localPreview.email, [], { channel: 'share', shareText: localPreview.shareText })}
-                            className="px-4 py-2 border border-blue-600 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg flex items-center justify-center"
-                            title="Envoie le lien par SMS, WhatsApp ou une autre application"
-                        >
-                            <Share2 className="w-4 h-4 mr-2" />
-                            Partager (SMS, WhatsApp…)
-                        </button>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => onConfirm(localPreview.rawSubject, localPreview.rawBody, localPreview.email, attachments)}
-                        className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg flex items-center justify-center"
-                        title={ownAddress ? `Envoi direct depuis ${userProfile.smtp_config.from_email}` : "Envoi direct à votre nom ; les réponses arrivent chez vous"}
-                    >
-                        <Send className="w-4 h-4 mr-2" />
-                        {ownAddress ? 'Envoyer depuis mon mail pro' : 'Envoyer'}
-                    </button>
+                        même suivi qu'un envoi par email (passage en « envoyé »).
+                        Quand l'appareil sait partager (téléphone), c'est le
+                        geste naturel de l'artisan : le partage devient l'action
+                        principale et passe en tête ; sinon l'email reste
+                        l'action principale. Un seul envoi réel sur onze mois :
+                        les devis partaient hors de l'appli, sans suivi. */}
+                    {(() => {
+                        const canShare = !!localPreview.shareText && localPreview.kind !== 'withdrawal';
+                        const nativeShare = canShare && typeof navigator !== 'undefined' && !!navigator.share;
+                        const shareButton = canShare && (
+                            <button
+                                key="share"
+                                type="button"
+                                onClick={() => onConfirm(localPreview.rawSubject, localPreview.rawBody, localPreview.email, [], { channel: 'share', shareText: localPreview.shareText })}
+                                className={nativeShare ? PRIMARY_ACTION_CLASS : SECONDARY_ACTION_CLASS}
+                                title="Envoie le lien de signature par SMS, WhatsApp ou une autre application"
+                            >
+                                <Share2 className="w-4 h-4 mr-2" />
+                                {nativeShare ? 'Partager le lien (SMS, WhatsApp…)' : 'Partager (SMS, WhatsApp…)'}
+                            </button>
+                        );
+                        const emailButton = (
+                            <button
+                                key="email"
+                                type="button"
+                                onClick={() => onConfirm(localPreview.rawSubject, localPreview.rawBody, localPreview.email, attachments)}
+                                className={nativeShare ? SECONDARY_ACTION_CLASS : PRIMARY_ACTION_CLASS}
+                                title={ownAddress ? `Envoi direct depuis ${userProfile.smtp_config.from_email}` : "Envoi direct à votre nom ; les réponses arrivent chez vous"}
+                            >
+                                <Send className="w-4 h-4 mr-2" />
+                                {ownAddress ? 'Envoyer depuis mon mail pro' : 'Envoyer par email'}
+                            </button>
+                        );
+                        return nativeShare ? [emailButton, shareButton] : [shareButton, emailButton];
+                    })()}
                 </div>
             </div>
         </div>,

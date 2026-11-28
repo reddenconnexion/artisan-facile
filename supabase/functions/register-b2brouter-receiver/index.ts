@@ -70,12 +70,16 @@ Deno.serve(async (req: Request) => {
     // --- Appel B2BRouter : créer le Tax Report Setting DGFIP ---
     // Cela enregistre le SIREN dans l'annuaire PPF (~24h de propagation)
     const url = `${base}/accounts/${accountId}/tax_report_settings`;
+    // B2BRouter refuse une date de début passée (« Start date must be greater
+    // than or equal to <aujourd'hui> », observé le 24 nov. 2026 avec la date
+    // fixe du 1er sept. 2026) : on envoie la plus tardive des deux.
+    const today = new Date().toISOString().slice(0, 10);
+    const startDate = today > '2026-09-01' ? today : '2026-09-01';
     const body = {
       tax_report_setting: {
         code: 'dgfip',
         siren,
-        // La réception est obligatoire dès sept. 2026 ; on utilise cette date comme start_date
-        start_date: '2026-09-01',
+        start_date: startDate,
         company_name: profile.company_name || profile.full_name || '',
       },
     };

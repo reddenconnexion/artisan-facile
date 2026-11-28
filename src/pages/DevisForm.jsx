@@ -33,6 +33,7 @@ import { isOffline, isNetworkError, offlineSaveMessage } from '../utils/offlineS
 import DevisProgress from '../components/DevisProgress';
 import { useInvalidateCache, useQuotes } from '../hooks/useDataCache';
 import { trackEvent } from '../utils/analytics';
+import { maybeShowFirstPdfSurvey } from '../components/FirstPdfSurvey';
 import { usePaymentMethodPrompt } from '../hooks/usePaymentMethodPrompt';
 import { useQuoteMargin } from '../hooks/useQuoteMargin';
 import { useAvenantLogic } from '../hooks/useAvenantLogic';
@@ -1611,6 +1612,21 @@ const DevisForm = () => {
                 return;
             }
 
+            // Raison sociale et SIRET sont obligatoires sur un devis : on le dit
+            // au moment où ça compte (le PDF), sans bloquer la génération.
+            if (!userProfile?.company_name || !userProfile?.siret) {
+                const missing = [!userProfile?.company_name && 'le nom de votre entreprise', !userProfile?.siret && 'votre SIRET'].filter(Boolean).join(' et ');
+                trackEvent('pdf_profil_incomplet', { company: !!userProfile?.company_name, siret: !!userProfile?.siret });
+                toast.warning(`Il manque ${missing} sur ce document.`, {
+                    description: 'Mentions obligatoires sur un devis ou une facture. Deux minutes dans votre profil, puis le PDF se met à jour.',
+                    duration: 8000,
+                    action: {
+                        label: 'Compléter mon profil',
+                        onClick: () => navigate('/app/profile'),
+                    },
+                });
+            }
+
             if (isInvoice && (!userProfile?.iban || userProfile.iban.length < 5)) {
                 toast.warning("Attention : Votre IBAN n'est pas renseigné dans votre profil.", {
                     description: "La facture sera générée sans coordonnées bancaires.",
@@ -1647,6 +1663,11 @@ const DevisForm = () => {
             // lui-même. Tant qu'il reste « brouillon », aucune relance (manuelle
             // ou automatique) ne le suit : on propose de le marquer envoyé.
             trackEvent('pdf_telecharge', { type: isInvoice ? 'invoice' : formData.type, status: formData.status, detailed, is_new: !isEditing });
+            maybeShowFirstPdfSurvey({
+                userId: user?.id,
+                documentsCount: cachedQuotes.length,
+                context: { type: isInvoice ? 'invoice' : formData.type, used_ai: usedAiInSession },
+            });
             if (!detailed && !isInvoice && formData.status === 'draft' && isEditing && id && id !== 'new') {
                 toast.success('PDF généré', {
                     description: 'Vous l\'envoyez au client vous-même ? Marquez-le « envoyé » pour que l\'appli suive la réponse et relance.',

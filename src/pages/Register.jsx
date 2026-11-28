@@ -9,6 +9,8 @@ import { AUTH_INPUT_CLASS as inputClass } from '../constants/ui';
 import { toastError } from '../utils/supabaseErrorHandler';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { ROUTE_META } from '../content/publicPages';
+import { resetDemoProfile } from '../utils/demoCleanup';
+import { setAnalyticsUser, trackEvent } from '../utils/analytics';
 
 const JOB_OPTIONS = [
     { value: 'electricien', label: 'Électricien' },
@@ -28,7 +30,8 @@ const JOB_OPTIONS = [
 const Register = () => {
     const navigate = useNavigate();
     const location = useLocation();
-    const { signUp } = useAuth();
+    const { signUp, user: currentUser } = useAuth();
+    const wasDemo = !!currentUser?.is_anonymous;
     usePageMeta({ ...ROUTE_META['/register'], path: '/register' });
     const redirectTo = location.state?.from?.pathname
         ? `${location.state.from.pathname}${location.state.from.search || ''}`
@@ -56,6 +59,25 @@ const Register = () => {
                 options: { data: { job_type: jobType } }
             });
             if (error) throw error;
+
+            // Inscription depuis la démo : Supabase convertit la session anonyme
+            // en compte réel, et le profil fictif (Électricité Moreau, SIRET et
+            // IBAN de la démo) suivrait l'artisan sur ses vrais devis. On le
+            // remet au propre tout de suite et on applique le métier choisi ;
+            // les clients et devis d'exemple sont proposés à la suppression sur
+            // l'accueil (DemoDataBanner).
+            if (wasDemo && data.user?.id) {
+                try {
+                    await resetDemoProfile(data.user.id);
+                    if (jobType) {
+                        await supabase.from('profiles').update({ trade: jobType }).eq('id', data.user.id);
+                    }
+                    setAnalyticsUser(data.user);
+                    trackEvent('demo_convertie_en_compte');
+                } catch (cleanupError) {
+                    console.error('Demo profile reset failed:', cleanupError);
+                }
+            }
 
             if (data.session) {
                 toast.success('Compte créé ! Bienvenue sur Artisan Facile.');
