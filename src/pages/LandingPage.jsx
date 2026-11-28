@@ -51,11 +51,11 @@ const LandingPage = () => {
                 <div className="flex items-center justify-center gap-2 flex-wrap">
                     <BadgeCheck className="w-4 h-4 text-amber-400 flex-shrink-0" />
                     <span className="text-sm font-semibold tracking-wide">
-                        Certifié conforme — Facture électronique Factur-X 1.08
+                        Compatible facture électronique — Factur-X 1.08
                     </span>
                     <span className="hidden sm:inline text-blue-300 text-xs">·</span>
                     <span className="hidden sm:inline text-xs text-blue-200 font-medium">
-                        Réforme obligatoire dès septembre 2026 — déjà intégré, sans aucune démarche
+                        Réforme obligatoire dès septembre 2026 — déjà intégré, il suffit de renseigner votre SIRET
                     </span>
                 </div>
             </div>
@@ -345,8 +345,8 @@ const LandingPage = () => {
                             <span className="inline-block bg-blue-50 text-blue-700 text-xs font-bold px-3 py-1 rounded-full mb-3">30 secondes</span>
                             <h3 className="text-xl font-bold text-gray-900 mb-2">Créez votre compte</h3>
                             <p className="text-gray-600 text-sm leading-relaxed">
-                                Votre nom, votre métier, votre SIRET. C'est tout.
-                                Pas de carte bancaire, pas de formulaire interminable.
+                                Votre email, votre métier, un mot de passe. C'est tout.
+                                Pas de carte bancaire, pas de formulaire interminable — le SIRET se renseigne ensuite dans votre profil.
                             </p>
                         </div>
 
@@ -473,7 +473,7 @@ const LandingPage = () => {
                                 {[
                                     { text: 'Devis pro en 2 minutes, depuis votre téléphone', sub: 'Logo, SIRET, TVA : tout est inclus automatiquement' },
                                     { text: '10 minutes d\'admin par semaine, pas plus', sub: 'Devis → Facture en 1 clic' },
-                                    { text: 'Tableau de bord : qui vous doit quoi, en temps réel', sub: 'Relances automatiques pour les impayés' },
+                                    { text: 'Tableau de bord : qui vous doit quoi, d\'un coup d\'œil', sub: 'Relance d\'un clic — ou automatique avec le pilote (Pro)' },
                                     { text: 'Mentions légales et TVA générées automatiquement', sub: 'Zéro risque d\'oubli, zéro prise de tête' },
                                     { text: 'Le client signe en ligne depuis son téléphone', sub: 'Chantier bloqué en quelques minutes' },
                                 ].map(({ text, sub }, i) => (
@@ -525,30 +525,30 @@ const LandingPage = () => {
                             {
                                 icon: <Calendar className="w-6 h-6 text-purple-600 group-hover:text-white transition-colors" />,
                                 iconBg: 'bg-purple-100 group-hover:bg-purple-600',
-                                title: 'Planning sans double réservation',
-                                description: 'Ajoutez vos chantiers en quelques secondes. Recevez un rappel le matin. Votre semaine s\'affiche en clair — plus jamais de rendez-vous oublié ou de journée qui se chevauche.',
-                                proof: 'Vue semaine ou mois, sur mobile et ordinateur',
+                                title: 'Planning clair, rendez-vous et chantiers',
+                                description: 'Ajoutez vos rendez-vous en quelques secondes dans l\'agenda du mois. Vos chantiers s\'alignent semaine par semaine sur le planning, et le tableau de bord vous rappelle le prochain rendez-vous chaque fois que vous ouvrez l\'appli.',
+                                proof: 'Agenda du mois + planning chantiers par semaine, sur mobile et ordinateur',
                             },
                             {
                                 icon: <Zap className="w-6 h-6 text-orange-600 group-hover:text-white transition-colors" />,
                                 iconBg: 'bg-orange-100 group-hover:bg-orange-600',
                                 title: 'Tarifs enregistrés une fois pour toutes',
                                 description: 'Renseignez votre main d\'œuvre et vos fournitures avec leur prix. La prochaine fois, vous sélectionnez depuis la liste — pas besoin de recalculer ou de retrouver vos tarifs dans un carnet.',
-                                proof: 'Bibliothèque pré-remplie selon votre métier',
+                                proof: 'Une base de prix de départ selon votre métier, à compléter à votre main',
                             },
                             {
                                 icon: <Smartphone className="w-6 h-6 text-red-500 group-hover:text-white transition-colors" />,
                                 iconBg: 'bg-red-100 group-hover:bg-red-500',
-                                title: 'Ça marche même sans réseau',
-                                description: 'Sur un chantier en zone blanche ? Pas de panique. Vous travaillez normalement — créez, modifiez, consultez. Dès que le réseau revient, tout se synchronise sans rien faire.',
-                                proof: 'Idéal en sous-sol, en forêt ou en rural',
+                                title: 'Ça tient le coup sans réseau',
+                                description: 'Sur un chantier en zone blanche ? Vous consultez vos devis, clients et rendez-vous déjà ouverts, vous prenez vos photos de chantier et vous rédigez votre devis. Les photos partent seules au retour du réseau ; le devis est gardé en brouillon et l\'appli vous propose de l\'enregistrer dès la reconnexion.',
+                                proof: 'Consultation et photos hors ligne · brouillon de devis conservé',
                             },
                             {
                                 icon: <Shield className="w-6 h-6 text-teal-600 group-hover:text-white transition-colors" />,
                                 iconBg: 'bg-teal-100 group-hover:bg-teal-600',
                                 title: 'Vos données toujours récupérables',
                                 description: 'Devis, factures, contacts clients — tout est sauvegardé automatiquement. Même si vous cassez ou perdez votre téléphone, vous retrouvez tout en vous reconnectant sur n\'importe quel appareil.',
-                                proof: 'Hébergé en Europe · Sauvegarde quotidienne',
+                                proof: 'Hébergé en Europe · Enregistré à chaque modification',
                             },
                         ].map(({ icon, iconBg, title, description, proof }) => (
                             <div key={title} className="p-7 bg-white rounded-2xl shadow-sm hover:shadow-md transition-all group border border-gray-100 flex flex-col gap-4">
@@ -589,12 +589,12 @@ const LandingPage = () => {
                             {
                                 icon: <FileText className="w-6 h-6 text-blue-300" />,
                                 title: 'Factur-X 1.08',
-                                desc: 'Vos factures PDF embarquent un fichier XML conforme à la norme européenne EN 16931, reconnu par toutes les plateformes agréées.',
+                                desc: 'Vos factures PDF embarquent un fichier XML au profil EN 16931 de Factur-X, le format lisible par les plateformes agréées.',
                             },
                             {
                                 icon: <Radio className="w-6 h-6 text-blue-300" />,
                                 title: 'Réception automatique',
-                                desc: 'Vos fournisseurs vous envoient leurs factures directement dans l\'appli, via le réseau inter-PDP et Peppol. Zéro email, zéro PDF à saisir.',
+                                desc: 'Vos fournisseurs vous envoient leurs factures directement dans l\'appli, via notre plateforme agréée partenaire. Zéro email, zéro PDF à saisir.',
                             },
                             {
                                 icon: <Building2 className="w-6 h-6 text-blue-300" />,
@@ -603,8 +603,8 @@ const LandingPage = () => {
                             },
                             {
                                 icon: <Shield className="w-6 h-6 text-blue-300" />,
-                                title: 'Transmission sécurisée',
-                                desc: 'Chaque facture transmise est tracée : envoi, accusé de réception ou rejet — le statut s\'affiche en temps réel dans votre tableau de bord.',
+                                title: 'Transmission tracée',
+                                desc: 'Vos factures aux clients professionnels se transmettent en un clic à la plateforme agréée. Chaque envoi est tracé — envoyé, accusé de réception ou rejeté — et le statut s\'affiche dans votre liste de factures.',
                             },
                         ].map(({ icon, title, desc }) => (
                             <div key={title} className="bg-white/5 border border-white/10 rounded-2xl p-6 flex flex-col gap-3 hover:bg-white/10 transition-colors">
@@ -738,14 +738,14 @@ const LandingPage = () => {
                             <ul className="space-y-3 mb-8">
                                 {[
                                     'Devis & factures illimités',
-                                    'Bibliothèque de prix pré-remplie',
+                                    'Bibliothèque de prix (base de départ par métier)',
                                     'Agenda & planification chantiers',
                                     'CRM clients intégré',
                                     'Tableau de bord des impayés',
                                     'Signature électronique des devis',
-                                    'Mode hors ligne (sans WiFi)',
+                                    'Consultation hors ligne et photos synchronisées',
                                     'Accès depuis mobile, tablette, PC',
-                                    'Factur-X 1.08 — Conforme réforme 2026',
+                                    'Factur-X 1.08 — Compatible réforme 2026',
                                 ].map((f) => (
                                     <li key={f} className="flex items-center gap-3 text-gray-700 text-sm">
                                         <CheckCircle className="w-5 h-5 text-green-500 flex-shrink-0" />
@@ -828,7 +828,7 @@ const LandingPage = () => {
                         {[
                             {
                                 question: "Artisan Facile est-il vraiment gratuit ?",
-                                answer: "Oui — et pas seulement en période d'essai. Le plan Essentiel est gratuit pour toujours, sans carte bancaire, sans engagement. Il inclut les devis et factures illimités, l'agenda, le CRM clients, la bibliothèque de prix et le mode hors ligne. Le plan Pro ajoute le pilote automatique : l'appli relance seule vos devis non signés et vos factures en retard, demande vos avis Google et vous fait le point chaque soir. Il s'essaie 30 jours gratuitement."
+                                answer: "Oui — et pas seulement en période d'essai. Le plan Essentiel est gratuit pour toujours, sans carte bancaire, sans engagement. Il inclut les devis et factures illimités, l'agenda, le CRM clients, la bibliothèque de prix et la consultation hors ligne. Le plan Pro ajoute le pilote automatique : l'appli relance seule vos devis non signés et vos factures en retard, demande vos avis Google et vous fait le point chaque soir. Il s'essaie 30 jours gratuitement."
                             },
                             {
                                 question: "Je démarre mon activité d'artisan, est-ce fait pour moi ?",
@@ -840,15 +840,15 @@ const LandingPage = () => {
                             },
                             {
                                 question: "Combien de temps faut-il pour créer un devis ?",
-                                answer: "Moins de 2 minutes. Grâce à la bibliothèque d'ouvrages et de prix pré-remplie, vous sélectionnez vos prestations, ajoutez vos quantités et envoyez le devis directement depuis votre téléphone sur le chantier. Votre client peut signer en ligne instantanément."
+                                answer: "Moins de 2 minutes une fois vos tarifs en place. Grâce à votre bibliothèque de prix (une base de départ selon votre métier, enrichie automatiquement de chaque ligne que vous saisissez), vous sélectionnez vos prestations, ajoutez vos quantités et envoyez le devis directement depuis votre téléphone sur le chantier. Votre client peut signer en ligne instantanément."
                             },
                             {
                                 question: "Est-ce que ça fonctionne sans connexion internet ?",
-                                answer: "Oui. L'application fonctionne en mode hors ligne : vous travaillez normalement même sans réseau sur le chantier, et vos données se synchronisent automatiquement dès que vous retrouvez une connexion."
+                                answer: "En partie. Sans réseau, vous consultez tout ce que vous avez déjà ouvert (devis, clients, agenda), vous prenez vos photos de chantier et vous rédigez un devis. Les photos sont envoyées automatiquement au retour du réseau ; le devis est conservé en brouillon et l'appli vous propose de l'enregistrer dès la reconnexion. La création de clients, de rendez-vous et de factures demande une connexion."
                             },
                             {
                                 question: "Artisan Facile est-il compatible avec la réforme de la facturation électronique 2026 ?",
-                                answer: "Oui, entièrement. Artisan Facile génère des factures au format Factur-X 1.08, la norme officielle française basée sur la norme européenne EN 16931. Dès que vous renseignez votre SIRET dans votre profil, votre SIREN est automatiquement enregistré dans l'annuaire DGFIP via notre plateforme agréée — vos fournisseurs peuvent vous envoyer des factures électroniques sans que vous ayez rien à configurer. À partir de septembre 2026 (obligation de réception pour toutes les entreprises), vous serez déjà en conformité."
+                                answer: "Oui. Artisan Facile génère des factures au format Factur-X 1.08, la norme officielle française basée sur la norme européenne EN 16931. Dès que vous renseignez votre SIRET dans votre profil, votre SIREN est automatiquement enregistré dans l'annuaire DGFIP via notre plateforme agréée — vos fournisseurs peuvent vous envoyer des factures électroniques sans que vous ayez rien à configurer. À partir de septembre 2026 (obligation de réception pour toutes les entreprises), vous serez déjà en conformité."
                             }
                         ].map(({ question, answer }, i) => (
                             <div key={i} className="bg-gray-50 rounded-2xl p-6 border border-gray-100">
