@@ -39,16 +39,22 @@ const DICTATION_CONTEXT = VISIT_CONTEXT.replace(
 const DICTATION_PROMPT = `${DICTATION_CONTEXT}\n\nTranscris cette dictée en français, mot pour mot, en écrivant les quantités en chiffres (« 3 prises », « 2 x 1,5 mm² »). Retourne uniquement la transcription, sans commentaires ni formatage. Si l'enregistrement ne contient aucune parole audible, retourne une chaîne vide.`;
 const DICTATION_RETRY_PROMPT = `${DICTATION_CONTEXT}\n\nÉcris ce que dit l'artisan dans cette dictée, en français, phrase par phrase, quantités en chiffres. Garde tout : pièces, travaux, quantités, constats. Aucun commentaire. Si personne ne parle, retourne une chaîne vide.`;
 
+// Troisième tentative sur un modèle plus puissant. « gemini-2.5-pro » a été
+// retiré par Google (« no longer available to new users », constaté le
+// 28 nov. 2026) : chaque dictée arrivant à cette tentative échouait en 502.
+// Un modèle indisponible (404) n'est plus fatal : voir la boucle plus bas.
+const FALLBACK_PRO_MODEL = 'gemini-3.1-pro-preview';
+
 type GeminiAttempt = { model: string; temperature: number; prompt: string };
 const GEMINI_ATTEMPTS: GeminiAttempt[] = [
   { model: 'gemini-2.5-flash', temperature: 0, prompt: VERBATIM_PROMPT },
   { model: 'gemini-2.5-flash', temperature: 0.4, prompt: DIALOGUE_PROMPT },
-  { model: 'gemini-2.5-pro', temperature: 0.4, prompt: DIALOGUE_PROMPT },
+  { model: FALLBACK_PRO_MODEL, temperature: 0.4, prompt: DIALOGUE_PROMPT },
 ];
 const DICTATION_ATTEMPTS: GeminiAttempt[] = [
   { model: 'gemini-2.5-flash', temperature: 0, prompt: DICTATION_PROMPT },
   { model: 'gemini-2.5-flash', temperature: 0.4, prompt: DICTATION_RETRY_PROMPT },
-  { model: 'gemini-2.5-pro', temperature: 0.4, prompt: DICTATION_RETRY_PROMPT },
+  { model: FALLBACK_PRO_MODEL, temperature: 0.4, prompt: DICTATION_RETRY_PROMPT },
 ];
 
 // Quota mensuel de dictées servies avec la clé du serveur pour le plan
@@ -251,6 +257,9 @@ Deno.serve(async (req) => {
         if (outcome.httpError) {
           const { status, message } = outcome.httpError;
           console.error(`${logPrefix} gemini attempt=${i + 1} model=${attempt.model} status=${status} error=${message}`);
+          // Modèle retiré ou renommé par Google : on passe à la tentative
+          // suivante sans transformer un vrai silence en erreur.
+          if (status === 404 || /no longer available|not found/i.test(message)) continue;
           // Clé refusée, fichier invalide… : une autre tentative n'y changera rien.
           if (status !== 429 && status < 500) {
             await markMemo({ status: 'error' });
