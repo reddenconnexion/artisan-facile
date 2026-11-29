@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createQuoteOutbox } from './quoteOutboxCore';
-import { createQuoteSender, clearQueuedDraft, draftFingerprint } from './quoteOutbox';
+import { createQuoteOutbox, createQuoteSender, clearQueuedDraft, draftFingerprint } from './quoteOutboxCore';
 
 const memoryStore = () => {
     const map = new Map();
