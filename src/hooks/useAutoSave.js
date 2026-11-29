@@ -2,6 +2,15 @@ import { useEffect, useState, useRef } from 'react';
 import { useDebounce } from './useDebounce';
 
 /**
+ * Faut-il écrire ce brouillon ? Jamais l'état initial du formulaire : au
+ * montage, il écraserait le brouillon encore à relire (les effets s'exécutent
+ * dans l'ordre de déclaration, la sauvegarde avant la restauration) et le
+ * devis en cours de rédaction serait perdu à chaque retour sur la page.
+ */
+export const canAutoSave = ({ enabled, key, data, initialData }) =>
+    Boolean(enabled && key && data) && data !== initialData;
+
+/**
  * Hook to auto-save state to localStorage
  * @param {string} key - LocalStorage key
  * @param {any} data - State to save
@@ -18,6 +27,12 @@ export const useAutoSave = (key, data, enabled = true, delay = 1000) => {
     // holds the previous document's content. Saving it under the new key would corrupt
     // the new document's draft and break deduction items on the next load.
     const prevKeyRef = useRef(key);
+    // Le tout premier rendu porte l'état initial (formulaire vide) : l'écrire
+    // écraserait le brouillon encore à relire depuis le stockage local (les
+    // effets s'exécutent dans l'ordre de déclaration, celui-ci avant la
+    // restauration). On ne sauvegarde qu'à partir de la première vraie
+    // modification.
+    const initialDataRef = useRef(data);
 
     // Keep ref in sync so the effect always reads the latest value
     useEffect(() => {
@@ -34,7 +49,7 @@ export const useAutoSave = (key, data, enabled = true, delay = 1000) => {
 
         // Use ref instead of dependency to avoid saving stale debounced data
         // when enabled transitions from false to true (before debounce settles)
-        if (!enabledRef.current || !key || !debouncedData) return;
+        if (!canAutoSave({ enabled: enabledRef.current, key, data: debouncedData, initialData: initialDataRef.current })) return;
 
         try {
             // Add a timestamp metadata

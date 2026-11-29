@@ -28,7 +28,8 @@ import InvoiceTransmissionStatus from '../components/InvoiceTransmissionStatus';
 import DismissibleHelp from '../components/ui/DismissibleHelp';
 import { useAutoSave, getDraft } from '../hooks/useAutoSave';
 import { quoteDraftKey } from '../utils/localData';
-import { useOfflinePendingSave } from '../hooks/useOfflinePendingSave';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { queueQuoteSave, QUOTES_SYNCED_EVENT } from '../utils/quoteOutbox';
 import { isOffline, isNetworkError, offlineSaveMessage } from '../utils/offlineSave';
 import DevisProgress from '../components/DevisProgress';
 import { useInvalidateCache, useQuotes } from '../hooks/useDataCache';
@@ -570,12 +571,10 @@ const DevisForm = () => {
     const { clearAutoSave, lastSaved, saving } = useAutoSave(draftKey, formData, !!user && !loading && dataLoaded);
 
     // Hors-ligne (sous-sol, chantier sans 4G) : l'enregistrement en base est
-    // impossible, la saisie reste en brouillon local et on propose de
-    // l'enregistrer dès le retour du réseau.
-    const { isOnline, markPending, clearPending } = useOfflinePendingSave({
-        label: 'Le devis',
-        onSave: () => handleSubmit({ preventDefault: () => {} }),
-    });
+    // impossible. Le devis prêt à écrire part dans la file d'attente du
+    // téléphone (IndexedDB) et OfflineSync l'enregistre tout seul au retour du
+    // réseau — l'artisan n'a rien à refaire, même s'il a fermé l'appli.
+    const isOnline = useNetworkStatus();
     const persistDraftNow = () => {
         if (!draftKey || !dataLoaded) return;
         try {
@@ -584,12 +583,56 @@ const DevisForm = () => {
             console.error('Draft save error:', e);
         }
     };
+    // Repli si la file d'attente elle-même est indisponible (IndexedDB
+    // bloquée, navigation privée…) : le brouillon local reste la bouée.
     const keepOfflineDraft = () => {
         persistDraftNow();
-        markPending();
         pendingSendRef.current = null;
         toast.warning(offlineSaveMessage('le devis'), { id: 'offline-save', duration: 8000 });
     };
+    const queueOfflineSave = async (quoteData) => {
+        pendingSendRef.current = null;
+        try {
+            await queueQuoteSave({
+                userId: user.id,
+                quoteId: isEditing ? id : null,
+                draftKey,
+                title: quoteData.title || '',
+                payload: quoteData,
+                draft: { ...formData, title: quoteData.title || formData.title },
+            });
+            toast.warning(
+                "Pas de réseau : le devis est gardé sur ce téléphone et sera enregistré tout seul au retour du réseau.",
+                { id: 'offline-save', duration: 8000 },
+            );
+        } catch (e) {
+            console.error('Quote outbox error:', e);
+            keepOfflineDraft();
+        }
+    };
+
+    // Un devis mis en file depuis ce formulaire vient d'être écrit en base
+    // (par OfflineSync) : un nouveau devis bascule sur son URL d'édition, un
+    // devis existant recharge ses données.
+    useEffect(() => {
+        const onSynced = (e) => {
+            const mine = (e.detail || []).find(({ item }) => item.draftKey && item.draftKey === draftKey);
+            if (!mine) return;
+            invalidateQuotes();
+            if (isEditing) {
+                invalidateQuote(id);
+                return;
+            }
+            if (mine.quoteId && !getDraft(draftKey)) {
+                navigate(`/app/devis/${mine.quoteId}`, { replace: true });
+            } else if (mine.quoteId) {
+                toast.info('Le devis mis en file est enregistré. Les modifications faites depuis restent ici en brouillon.');
+            }
+        };
+        window.addEventListener(QUOTES_SYNCED_EVENT, onSynced);
+        return () => window.removeEventListener(QUOTES_SYNCED_EVENT, onSynced);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [draftKey, isEditing, id]);
 
     // Immediately save to localStorage when the tab becomes hidden, bypassing the debounce.
     // This prevents losing the last typed line when the user switches tabs before the 1-second
@@ -1165,12 +1208,7 @@ const DevisForm = () => {
             return false;
         }
 
-        if (isOffline()) {
-            keepOfflineDraft();
-            setLoading(false);
-            return false;
-        }
-
+        let quoteData = null;
         try {
             const selectedClient = clients.find(c => c.id.toString() === formData.client_id.toString());
 
@@ -1186,7 +1224,7 @@ const DevisForm = () => {
                 : null;
             if (autoTitle) setFormData(prev => ({ ...prev, title: autoTitle }));
 
-            const quoteData = {
+            quoteData = {
                 user_id: user.id,
                 client_id: formData.client_id,
                 client_name: selectedClient ? selectedClient.name : 'Client inconnu',
@@ -1236,6 +1274,11 @@ const DevisForm = () => {
             if (['draft', 'sent', 'refused'].includes(formData.status)) {
                 quoteData.signature = null;
                 quoteData.signed_at = null;
+            }
+
+            if (isOffline()) {
+                await queueOfflineSave(quoteData);
+                return false;
             }
 
             let error;
@@ -1409,7 +1452,6 @@ const DevisForm = () => {
                 used_ai: usedAiInSession,
             });
             clearAutoSave();
-            clearPending();
             invalidateQuotes();
             if (isEditing) invalidateQuote(id);
 
@@ -1513,7 +1555,8 @@ const DevisForm = () => {
             pendingSendRef.current = null;
             console.error('Error saving quote:', error);
             if (isNetworkError(error)) {
-                keepOfflineDraft();
+                if (quoteData) await queueOfflineSave(quoteData);
+                else keepOfflineDraft();
                 return false;
             }
             toast.error('Erreur lors de la sauvegarde : ' + (error.message || error.details || error.hint || 'Erreur inconnue'));

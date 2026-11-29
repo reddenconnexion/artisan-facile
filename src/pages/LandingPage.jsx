@@ -526,8 +526,8 @@ const LandingPage = () => {
                                 icon: <Calendar className="w-6 h-6 text-purple-600 group-hover:text-white transition-colors" />,
                                 iconBg: 'bg-purple-100 group-hover:bg-purple-600',
                                 title: 'Planning clair, rendez-vous et chantiers',
-                                description: 'Ajoutez vos rendez-vous en quelques secondes dans l\'agenda du mois. Vos chantiers s\'alignent semaine par semaine sur le planning, et le tableau de bord vous rappelle le prochain rendez-vous chaque fois que vous ouvrez l\'appli.',
-                                proof: 'Agenda du mois + planning chantiers par semaine, sur mobile et ordinateur',
+                                description: 'Ajoutez vos rendez-vous en quelques secondes, en vue mois ou en vue semaine. Vos chantiers s\'alignent sur le planning, et le tableau de bord vous rappelle le prochain rendez-vous chaque fois que vous ouvrez l\'appli.',
+                                proof: 'Vue mois ou semaine, sur mobile et ordinateur',
                             },
                             {
                                 icon: <Zap className="w-6 h-6 text-orange-600 group-hover:text-white transition-colors" />,
@@ -540,8 +540,8 @@ const LandingPage = () => {
                                 icon: <Smartphone className="w-6 h-6 text-red-500 group-hover:text-white transition-colors" />,
                                 iconBg: 'bg-red-100 group-hover:bg-red-500',
                                 title: 'Ça tient le coup sans réseau',
-                                description: 'Sur un chantier en zone blanche ? Vous consultez vos devis, clients et rendez-vous déjà ouverts, vous prenez vos photos de chantier et vous rédigez votre devis. Les photos partent seules au retour du réseau ; le devis est gardé en brouillon et l\'appli vous propose de l\'enregistrer dès la reconnexion.',
-                                proof: 'Consultation et photos hors ligne · brouillon de devis conservé',
+                                description: 'Sur un chantier en zone blanche ? Vous consultez vos devis, clients et rendez-vous déjà ouverts, vous prenez vos photos et vous rédigez votre devis. Au retour du réseau, le devis s\'enregistre et les photos partent tout seuls, même si vous avez fermé l\'appli entre-temps.',
+                                proof: 'Devis et photos hors ligne enregistrés seuls au retour du réseau',
                             },
                             {
                                 icon: <Shield className="w-6 h-6 text-teal-600 group-hover:text-white transition-colors" />,
@@ -743,7 +743,7 @@ const LandingPage = () => {
                                     'CRM clients intégré',
                                     'Tableau de bord des impayés',
                                     'Signature électronique des devis',
-                                    'Consultation hors ligne et photos synchronisées',
+                                    'Devis et photos hors ligne, enregistrés au retour du réseau',
                                     'Accès depuis mobile, tablette, PC',
                                     'Factur-X 1.08 — Compatible réforme 2026',
                                 ].map((f) => (
@@ -828,7 +828,7 @@ const LandingPage = () => {
                         {[
                             {
                                 question: "Artisan Facile est-il vraiment gratuit ?",
-                                answer: "Oui — et pas seulement en période d'essai. Le plan Essentiel est gratuit pour toujours, sans carte bancaire, sans engagement. Il inclut les devis et factures illimités, l'agenda, le CRM clients, la bibliothèque de prix et la consultation hors ligne. Le plan Pro ajoute le pilote automatique : l'appli relance seule vos devis non signés et vos factures en retard, demande vos avis Google et vous fait le point chaque soir. Il s'essaie 30 jours gratuitement."
+                                answer: "Oui — et pas seulement en période d'essai. Le plan Essentiel est gratuit pour toujours, sans carte bancaire, sans engagement. Il inclut les devis et factures illimités, l'agenda, le CRM clients, la bibliothèque de prix et le travail hors ligne. Le plan Pro ajoute le pilote automatique : l'appli relance seule vos devis non signés et vos factures en retard, demande vos avis Google et vous fait le point chaque soir. Il s'essaie 30 jours gratuitement."
                             },
                             {
                                 question: "Je démarre mon activité d'artisan, est-ce fait pour moi ?",
@@ -844,7 +844,7 @@ const LandingPage = () => {
                             },
                             {
                                 question: "Est-ce que ça fonctionne sans connexion internet ?",
-                                answer: "En partie. Sans réseau, vous consultez tout ce que vous avez déjà ouvert (devis, clients, agenda), vous prenez vos photos de chantier et vous rédigez un devis. Les photos sont envoyées automatiquement au retour du réseau ; le devis est conservé en brouillon et l'appli vous propose de l'enregistrer dès la reconnexion. La création de clients, de rendez-vous et de factures demande une connexion."
+                                answer: "Pour l'essentiel, oui. Sans réseau, vous consultez tout ce que vous avez déjà ouvert (devis, clients, agenda), vous prenez vos photos de chantier et vous rédigez vos devis. Au retour du réseau, les devis s'enregistrent et les photos partent automatiquement, même si l'appli a été fermée entre-temps. La création de clients, de rendez-vous et de factures demande encore une connexion."
                             },
                             {
                                 question: "Artisan Facile est-il compatible avec la réforme de la facturation électronique 2026 ?",

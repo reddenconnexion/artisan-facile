@@ -11,6 +11,8 @@ import {
     isSameDay,
     addMonths,
     subMonths,
+    addWeeks,
+    subWeeks,
     isToday,
     parseISO
 } from 'date-fns';
@@ -24,7 +26,8 @@ import RealtimeStatusBadge from '../components/RealtimeStatusBadge';
 import ChantierMaterialModal from '../components/ChantierMaterialModal';
 import QuickPhotoCapture from '../components/QuickPhotoCapture';
 import ClientSelector from '../components/ClientSelector';
-import { Button, OverflowMenu } from '../components/ui';
+import { Button, OverflowMenu, SegmentedControl } from '../components/ui';
+import { AGENDA_VIEW_KEY, weekDays, weekLabel, eventsOn } from '../utils/agendaWeek';
 import { toast } from 'sonner';
 import { loadAgendaEvents } from '../utils/agendaEvents';
 import { formatDateTime } from '../utils/format';
@@ -41,6 +44,15 @@ const Agenda = () => {
     const navigate = useNavigate();
     const [currentDate, setCurrentDate] = useState(new Date());
     const [selectedDate, setSelectedDate] = useState(new Date());
+    // Vue mois (grille) ou semaine (7 colonnes avec les RDV) ; le choix est
+    // gardé sur l'appareil.
+    const [view, setViewState] = useState(() => {
+        try { return localStorage.getItem(AGENDA_VIEW_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; }
+    });
+    const setView = (next) => {
+        setViewState(next);
+        try { localStorage.setItem(AGENDA_VIEW_KEY, next); } catch { /* stockage indisponible */ }
+    };
     const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(true);
     const [offlineSavedAt, setOfflineSavedAt] = useState(null);
@@ -62,6 +74,7 @@ const Agenda = () => {
     const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
 
     const calendarDays = eachDayOfInterval({ start: startDate, end: endDate });
+    const currentWeekDays = weekDays(currentDate);
 
     const location = useLocation();
 
@@ -275,8 +288,19 @@ const Agenda = () => {
         }
     };
 
-    const nextMonth = () => setCurrentDate(addMonths(currentDate, 1));
-    const prevMonth = () => setCurrentDate(subMonths(currentDate, 1));
+    const goPrev = () => setCurrentDate(view === 'week' ? subWeeks(currentDate, 1) : subMonths(currentDate, 1));
+    const goNext = () => setCurrentDate(view === 'week' ? addWeeks(currentDate, 1) : addMonths(currentDate, 1));
+    const goToday = () => {
+        const now = new Date();
+        setCurrentDate(now);
+        setSelectedDate(now);
+    };
+    const openNewEventOn = (day) => {
+        setSelectedDate(day);
+        setEditingEvent(null);
+        setNewEvent({ title: '', time: '09:00', client_name: '', client_id: null, address: '', details: '', date: format(day, 'yyyy-MM-dd'), quote_id: null });
+        setShowModal(true);
+    };
 
     const handleDateClick = (day) => {
         setSelectedDate(day);
@@ -440,23 +464,90 @@ const Agenda = () => {
                 </div>
             )}
 
-            <div className="flex flex-col lg:flex-row gap-6 h-full">
+            <div className={`flex flex-col gap-6 h-full ${view === 'week' ? '' : 'lg:flex-row'}`}>
                 {/* Calendrier */}
                 <div className="flex-1 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
-                    <div className="flex items-center justify-between mb-6">
-                        <h3 className="text-lg font-semibold text-gray-900 dark:text-white capitalize">
-                            {format(currentDate, 'MMMM yyyy', { locale: fr })}
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                        <h3 className={`text-lg font-semibold text-gray-900 dark:text-white ${view === 'week' ? '' : 'capitalize'}`}>
+                            {view === 'week' ? weekLabel(currentDate) : format(currentDate, 'MMMM yyyy', { locale: fr })}
                         </h3>
-                        <div className="flex space-x-2">
-                            <button onClick={prevMonth} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full">
+                        <div className="flex items-center gap-2">
+                            <SegmentedControl
+                                options={[{ id: 'month', label: 'Mois' }, { id: 'week', label: 'Semaine' }]}
+                                value={view}
+                                onChange={setView}
+                            />
+                            <button
+                                type="button"
+                                onClick={goToday}
+                                className="px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
+                            >
+                                Aujourd'hui
+                            </button>
+                            <button onClick={goPrev} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full" aria-label={view === 'week' ? 'Semaine précédente' : 'Mois précédent'}>
                                 <ChevronLeft className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                             </button>
-                            <button onClick={nextMonth} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full">
+                            <button onClick={goNext} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full" aria-label={view === 'week' ? 'Semaine suivante' : 'Mois suivant'}>
                                 <ChevronRight className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                             </button>
                         </div>
                     </div>
 
+                    {view === 'week' ? (
+                    <div className="grid grid-cols-1 md:grid-cols-7 gap-2">
+                        {currentWeekDays.map((day) => {
+                            const dayEvents = eventsOn(events, day);
+                            const isSelected = isSameDay(day, selectedDate);
+                            const isTodayDate = isToday(day);
+                            return (
+                                <div
+                                    key={day.toString()}
+                                    className={`rounded-xl border flex flex-col min-h-[7rem] md:min-h-[14rem] ${isSelected ? 'border-blue-400 ring-1 ring-blue-300' : 'border-gray-100 dark:border-gray-800'} ${isTodayDate ? 'bg-blue-50/60 dark:bg-blue-900/10' : 'bg-white dark:bg-gray-900'}`}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDateClick(day)}
+                                        className="flex md:flex-col items-center md:items-start justify-between md:justify-start gap-1 px-3 py-2 border-b border-gray-100 dark:border-gray-800 text-left"
+                                    >
+                                        <span className={`text-xs font-medium uppercase ${isTodayDate ? 'text-blue-600' : 'text-gray-500 dark:text-gray-400'}`}>
+                                            {format(day, 'EEE', { locale: fr })}
+                                        </span>
+                                        <span className={`text-lg font-semibold ${isTodayDate ? 'text-blue-600' : 'text-gray-900 dark:text-white'}`}>
+                                            {format(day, 'd')}
+                                        </span>
+                                    </button>
+                                    <div className="flex-1 p-1.5 space-y-1.5">
+                                        {dayEvents.map(event => (
+                                            <button
+                                                key={event.id}
+                                                type="button"
+                                                onClick={() => { setSelectedDate(day); handleEditClick(event); }}
+                                                className="w-full text-left rounded-lg bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 border border-blue-100 dark:border-blue-900/40 px-2 py-1.5"
+                                                title={event.title}
+                                            >
+                                                <span className="block text-xs font-semibold text-blue-700 dark:text-blue-300">{event.time}</span>
+                                                <span className="block text-sm text-gray-900 dark:text-white truncate">{event.title}</span>
+                                                {event.client_name && (
+                                                    <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">{event.client_name}</span>
+                                                )}
+                                            </button>
+                                        ))}
+                                        <button
+                                            type="button"
+                                            onClick={() => openNewEventOn(day)}
+                                            className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-dashed border-gray-200 dark:border-gray-700 px-2 py-1 text-xs text-gray-500 dark:text-gray-400 hover:text-blue-600 hover:border-blue-300"
+                                            aria-label={`Ajouter un rendez-vous le ${format(day, 'EEEE d MMMM', { locale: fr })}`}
+                                        >
+                                            <Plus className="w-3.5 h-3.5" />
+                                            {dayEvents.length === 0 ? 'Ajouter' : ''}
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    ) : (
+                    <>
                     <div className="grid grid-cols-7 gap-1 mb-2">
                         {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(day => (
                             <div key={day} className="text-center text-sm font-medium text-gray-500 dark:text-gray-400 py-2">
@@ -491,10 +582,12 @@ const Agenda = () => {
                             );
                         })}
                     </div>
+                    </>
+                    )}
                 </div>
 
                 {/* Liste des RDV du jour */}
-                <div className="w-full lg:w-96 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6 flex flex-col">
+                <div className={`w-full ${view === 'week' ? '' : 'lg:w-96'} bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6 flex flex-col`}>
                     <div className="flex items-center justify-between mb-4">
                         <h3 className="text-lg font-semibold text-gray-900 dark:text-white capitalize">
                             {format(selectedDate, 'EEEE d MMMM', { locale: fr })}
