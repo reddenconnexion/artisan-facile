@@ -6,37 +6,15 @@
 import { supabase } from './supabase';
 import { assertWithinQuota } from './storageQuota';
 import { createPhotoOutbox } from './photoOutboxCore';
+import { createIndexedDbStore, PHOTO_STORE } from './outboxDb';
 
 export const OUTBOX_EVENT = 'photo-outbox-change';
 // Émis quand des photos en attente viennent d'arriver dans la galerie.
 export const PHOTOS_SYNCED_EVENT = 'photo-outbox-synced';
 
-const DB_NAME = 'artisan-facile-outbox';
-const STORE = 'photos';
 const BUCKET = 'project-photos';
 
-const openDb = () => new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-});
-
-const withStore = async (mode, fn) => {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        const req = fn(tx.objectStore(STORE));
-        tx.oncomplete = () => { db.close(); resolve(req?.result); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
-    });
-};
-
-const indexedDbStore = {
-    put: (item) => withStore('readwrite', s => s.put(item)),
-    all: () => withStore('readonly', s => s.getAll()),
-    remove: (id) => withStore('readwrite', s => s.delete(id)),
-};
+const indexedDbStore = createIndexedDbStore(PHOTO_STORE);
 
 // Envoi d'une photo : upload puis ligne `project_photos`, comme un ajout en
 // ligne. Rejouable sans doublon : une coupure après l'upload (fichier déjà

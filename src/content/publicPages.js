@@ -71,7 +71,7 @@ export const PUBLIC_PAGES = [
                     "**Un plan électrique** à dessiner depuis la tablette ou l'ordinateur : pièces, points lumineux, prises, circuits, câbles attachés aux symboles. Pratique pour la rénovation complète comme pour expliquer un projet au client.",
                     "**Des étiquettes de tableau** à imprimer : le repérage des circuits se fait depuis le devis, sans ressaisie.",
                     "**Des rapports d'intervention** avec photos avant / après, pour les dépannages et les remises aux normes : le client comprend ce qu'il a payé, vous gardez une trace.",
-                    "**Le mode hors ligne** : en sous-sol, dans un local technique ou en campagne, vous consultez vos devis et clients déjà ouverts, prenez vos photos et rédigez votre devis ; les photos partent seules au retour du réseau et le devis est gardé en brouillon jusqu'à l'enregistrement.",
+                    "**Le mode hors ligne** : en sous-sol, dans un local technique ou en campagne, vous consultez vos devis et clients déjà ouverts, prenez vos photos et rédigez votre devis ; au retour du réseau, le devis s'enregistre et les photos partent tout seuls.",
                 ],
             },
             {
@@ -158,7 +158,7 @@ export const PUBLIC_PAGES = [
                     "**Des devis prêts à signer** : logo, SIRET, assurance décennale, TVA au bon taux ou mention de franchise en base, durée de validité, conditions de paiement, signature en ligne par le client.",
                     "**Un acompte et un échéancier** : 30 % à la commande, solde à la réception — l'acompte se facture et se suit comme le reste.",
                     "**Des photos avant / après** attachées au chantier et au rapport d'intervention : utiles pour justifier une fuite réparée, un remplacement de pièce ou une malfaçon découverte.",
-                    "**Le mode hors ligne** : dans une cave, un vide sanitaire ou un local chaufferie sans réseau, vous consultez vos devis et clients déjà ouverts, prenez vos photos et rédigez votre devis ; les photos partent seules au retour du signal et le devis est gardé en brouillon jusqu'à l'enregistrement.",
+                    "**Le mode hors ligne** : dans une cave, un vide sanitaire ou un local chaufferie sans réseau, vous consultez vos devis et clients déjà ouverts, prenez vos photos et rédigez votre devis ; au retour du signal, le devis s'enregistre et les photos partent tout seuls.",
                     "**Les commandes fournisseurs rattachées au devis**, pour connaître la marge réelle de chaque chantier, pas seulement la marge théorique.",
                 ],
             },
@@ -213,7 +213,7 @@ export const PUBLIC_PAGES = [
             },
             {
                 q: "Ça fonctionne sans réseau dans une cave ou un vide sanitaire ?",
-                a: "En partie. Sans connexion, vous consultez ce que vous avez déjà ouvert, prenez vos photos et rédigez votre devis ou votre rapport ; les photos sont envoyées automatiquement au retour du réseau, le devis et le rapport sont gardés en brouillon et l'appli vous propose de les enregistrer dès la reconnexion.",
+                a: "Pour l'essentiel, oui. Sans connexion, vous consultez ce que vous avez déjà ouvert, prenez vos photos et rédigez votre devis ou votre rapport ; au retour du réseau, le devis s'enregistre et les photos partent automatiquement, et l'appli vous propose d'enregistrer le rapport.",
             },
         ],
         related: ['facture-electronique-artisan-2026', 'devis-auto-entrepreneur-mentions-obligatoires', 'a-propos'],
@@ -582,7 +582,7 @@ export const PUBLIC_PAGES = [
                 bullets: [
                     "**Une bibliothèque chauffage pré-remplie** : chaudières gaz à condensation, pompes à chaleur air/eau, radiateurs, thermostats et régulation, tuyauterie, prestations d'entretien annuel et de désembouage, main-d'œuvre. Vos prix remplacent les prix indicatifs.",
                     "**Des rapports d'intervention** avec photos : mesures, pièces remplacées, observations, remis au client par e-mail. Pour l'entretien, c'est le compte rendu que le client conserve.",
-                    "**Un agenda** pour les tournées d'entretien, avec le prochain rendez-vous rappelé sur le tableau de bord, et l'historique de chaque client (date du dernier entretien, appareil, pièces changées).",
+                    "**Un agenda** pour les tournées d'entretien, en vue mois ou semaine, avec le prochain rendez-vous rappelé sur le tableau de bord, et l'historique de chaque client (date du dernier entretien, appareil, pièces changées).",
                     "**Des devis prêts à signer** : logo, SIRET, assurance, qualifications et numéro RGE si vous l'avez, TVA au bon taux, validité, acompte, signature électronique.",
                     "**Acompte à la commande** pour les installations, solde à la mise en service, facture en un clic.",
                     "**Le mode hors ligne** dans une chaufferie en sous-sol ou une maison isolée.",
@@ -748,7 +748,7 @@ export const PUBLIC_PAGES = [
                 heading: 'Ce que vous trouvez dès la création du compte',
                 bullets: [
                     "**Une bibliothèque espaces verts pré-remplie** : tonte au m², taille de haie au ml, évacuation des déchets verts au m³, gazon en rouleau et semences, terreau, paillage, main-d'œuvre. Vos prix remplacent les prix indicatifs.",
-                    "**Un agenda** pour les passages réguliers, avec le prochain rendez-vous rappelé sur le tableau de bord, et l'historique par client.",
+                    "**Un agenda** pour les passages réguliers, en vue mois ou semaine, avec le prochain rendez-vous rappelé sur le tableau de bord, et l'historique par client.",
                     "**Des devis prêts à signer** : logo, SIRET, assurance, TVA au bon taux ou franchise en base, validité, acompte, signature électronique.",
                     "**Photos avant / après** rattachées au chantier : l'état du jardin à l'arrivée et au départ, la haie avant et après la taille. Vos meilleurs arguments pour les avis clients.",
                     "**Le mode hors ligne** : au fond d'un jardin sans réseau, le devis se fait quand même.",

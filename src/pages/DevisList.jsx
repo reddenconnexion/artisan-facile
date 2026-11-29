@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { Search, Plus, FileText, CheckCircle, Clock, AlertCircle, Upload, Send, Layers, X, Radio, XCircle, Download, Eye, EyeOff, LayoutGrid, List, Archive, ArchiveRestore, MailOpen, Banknote, Route } from 'lucide-react';
+import { Search, Plus, FileText, CheckCircle, Clock, AlertCircle, Upload, Send, Layers, X, Radio, XCircle, Download, Eye, EyeOff, LayoutGrid, List, Archive, ArchiveRestore, MailOpen, Banknote, Route, CloudOff } from 'lucide-react';
 import { affaireRootId } from '../utils/affaireJourney';
 import { supabase } from '../utils/supabase';
 import { exportToCSV } from '../utils/csvExport';
@@ -22,6 +22,8 @@ import { Button, UrgencyBadge, EmptyState, LoadingState, OverflowMenu } from '..
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { formatDate, formatDateTime, formatCurrency, normalizeSearch } from '../utils/format';
+import { useQuoteOutbox } from '../hooks/useQuoteOutbox';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
 
 const FollowUps = lazy(() => import('./FollowUps'));
 
@@ -186,6 +188,11 @@ const DevisList = () => {
     // (moins de 30 jours), pour ne pas le recréer faute de le retrouver.
     const [resumeDismissed, setResumeDismissed] = useState(false);
     const [openedAt] = useState(() => Date.now());
+    // Devis saisis sans réseau, en attente d'écriture en base (OfflineSync
+    // s'en charge au retour du réseau).
+    const { items: queuedQuotes } = useQuoteOutbox();
+    const isOnline = useNetworkStatus();
+
     const latestDraft = React.useMemo(() => {
         const limit = openedAt - 30 * 24 * 3600 * 1000;
         return devisList
@@ -448,6 +455,24 @@ const DevisList = () => {
         <div className="space-y-6">
             {paymentPrompt}
             {paymentEmailModal}
+            {queuedQuotes.length > 0 && !isArchivedTab && (
+                <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-3 sm:p-4 flex items-center gap-3">
+                    <div className="p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded-full text-amber-600 shrink-0">
+                        <CloudOff className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                            {queuedQuotes.length > 1
+                                ? `${queuedQuotes.length} devis saisis hors connexion attendent d'être enregistrés`
+                                : 'Un devis saisi hors connexion attend d\'être enregistré'}
+                        </p>
+                        <p className="text-xs text-amber-700 dark:text-amber-400 truncate">
+                            {queuedQuotes.map(q => q.title || 'Sans titre').join(' · ')}
+                            {isOnline ? ' — enregistrement en cours.' : ' — ils partiront tout seuls au retour du réseau.'}
+                        </p>
+                    </div>
+                </div>
+            )}
             {latestDraft && !resumeDismissed && !isArchivedTab && (
                 <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-3 sm:p-4 flex items-center gap-3">
                     <div className="p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded-full text-amber-600 shrink-0">
