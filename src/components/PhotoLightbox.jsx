@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, RotateCcwSquare, RotateCwSquare, Copy, Share2, Download, Trash2, Loader2, Check } from 'lucide-react';
@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { normalizeQuarterTurn, rotationPreviewStyle } from '../utils/imageRotation';
 import { fetchStoredPhoto } from '../utils/storagePhoto';
+import { swipeDirection } from '../utils/photoSteps';
 
 /**
  * Visionneuse plein écran pour les photos de chantier.
@@ -35,9 +36,15 @@ const PhotoLightbox = ({ photos = [], index, onIndexChange, onDelete, onRotate }
     // remplacé qu'à « Enregistrer ». Repart de zéro à chaque photo.
     const [turn, setTurn] = useState(0);
 
+    // Glisser du doigt pour changer de photo, seulement quand l'image n'est
+    // pas zoomée (zoomée, le glissé sert à se déplacer dans l'image) et avec
+    // un seul doigt (deux doigts = pincer pour zoomer).
+    const scaleRef = useRef(1);
+    const swipeStartRef = useRef(null);
+
     const photo = open ? photos[index] : null;
     const photoSrc = photo?.src;
-    useEffect(() => { setTurn(0); }, [photoSrc]);
+    useEffect(() => { setTurn(0); scaleRef.current = 1; }, [photoSrc]);
     const hasPrev = open && index > 0;
     const hasNext = open && index < photos.length - 1;
 
@@ -158,6 +165,24 @@ const PhotoLightbox = ({ photos = [], index, onIndexChange, onDelete, onRotate }
         }
     };
 
+    const onSwipeStart = (e) => {
+        if (e.touches.length !== 1 || scaleRef.current > 1.01) {
+            swipeStartRef.current = null;
+            return;
+        }
+        const t = e.touches[0];
+        swipeStartRef.current = { x: t.clientX, y: t.clientY };
+    };
+    const onSwipeEnd = (e) => {
+        const start = swipeStartRef.current;
+        swipeStartRef.current = null;
+        if (!start || scaleRef.current > 1.01) return;
+        const t = e.changedTouches[0];
+        const dir = swipeDirection(start, { x: t.clientX, y: t.clientY });
+        if (dir === 1 && hasNext) onIndexChange(index + 1);
+        if (dir === -1 && hasPrev) onIndexChange(index - 1);
+    };
+
     const turnBy = (deg) => setTurn((t) => normalizeQuarterTurn(t + deg));
 
     const handleSaveRotation = async () => {
@@ -171,7 +196,7 @@ const PhotoLightbox = ({ photos = [], index, onIndexChange, onDelete, onRotate }
         }
     };
 
-    const actionClass = 'flex flex-col items-center gap-1 px-3 py-2 text-white/85 hover:text-white disabled:opacity-40 text-[11px] font-semibold';
+    const actionClass = 'flex flex-col items-center justify-center gap-1 min-h-[52px] min-w-[64px] px-3 py-2 text-white/90 hover:text-white disabled:opacity-40 text-xs font-semibold';
 
     return createPortal(
         <div
@@ -184,7 +209,7 @@ const PhotoLightbox = ({ photos = [], index, onIndexChange, onDelete, onRotate }
             {/* Bandeau */}
             <div className="shrink-0 flex items-center gap-2 px-3 py-2 text-white safe-area-top">
                 <span className="text-sm font-semibold tabular-nums">{index + 1} / {photos.length}</span>
-                {photo.caption && <span className="text-xs text-white/70 truncate">{photo.caption}</span>}
+                {photo.caption && <span className="text-sm text-white/80 truncate">{photo.caption}</span>}
                 <div className="flex-1" />
                 <button type="button" onClick={close} className="p-2.5 rounded-full bg-white/15" aria-label="Fermer">
                     <X className="w-5 h-5" />
@@ -192,8 +217,20 @@ const PhotoLightbox = ({ photos = [], index, onIndexChange, onDelete, onRotate }
             </div>
 
             {/* Image zoomable */}
-            <div className="flex-1 relative overflow-hidden">
-                <TransformWrapper key={photo.src} initialScale={1} minScale={1} maxScale={6} centerOnInit doubleClick={{ mode: 'toggle', step: 2 }}>
+            <div
+                className="flex-1 relative overflow-hidden"
+                onTouchStartCapture={onSwipeStart}
+                onTouchEndCapture={onSwipeEnd}
+            >
+                <TransformWrapper
+                    key={photo.src}
+                    initialScale={1}
+                    minScale={1}
+                    maxScale={6}
+                    centerOnInit
+                    doubleClick={{ mode: 'toggle', step: 2 }}
+                    onTransformed={(_, state) => { scaleRef.current = state.scale; }}
+                >
                     {({ zoomIn, zoomOut, resetTransform }) => (
                         <>
                             <TransformComponent

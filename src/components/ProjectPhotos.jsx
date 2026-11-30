@@ -18,11 +18,12 @@ import { useBurstCamera } from '../hooks/useBurstCamera';
 import { normalizeQuarterTurn, rotationPreviewStyle } from '../utils/imageRotation';
 import { rotateSavedPhoto, rotationErrorMessage } from '../utils/rotateSavedPhoto';
 import { removePhotoFileIfUnused } from '../utils/photoFileCleanup';
+import { PHOTO_STEPS, PHOTO_STEP_LABELS, countPhotosByStep, pickDefaultStep } from '../utils/photoSteps';
 
 // Ordre et libellés des colonnes de classement des photos de chantier.
 // Sert à déplacer une photo d'une colonne à l'autre (Avant → Pendant → Après).
-const CATEGORY_ORDER = ['before', 'during', 'after'];
-const CATEGORY_LABELS = { before: 'Avant', during: 'Pendant', after: 'Après' };
+const CATEGORY_ORDER = PHOTO_STEPS;
+const CATEGORY_LABELS = PHOTO_STEP_LABELS;
 
 // Résultat d'un envoi gardé sur le téléphone faute de réseau.
 const QUEUED = Symbol('queued');
@@ -38,7 +39,15 @@ const ProjectPhotos = ({ clientId }) => {
     const [downloading, setDownloading] = useState(false);
     const [creatingProject, setCreatingProject] = useState(false);
     const [newProjectName, setNewProjectName] = useState('');
-    const [activeTab, setActiveTab] = useState('before'); // 'before', 'during', 'after'
+    const [activeTab, setActiveTabState] = useState('before'); // 'before', 'during', 'after'
+    // Tant que l'artisan n'a pas choisi d'onglet lui-même, on ouvre la
+    // dernière étape qui a des photos (voir pickDefaultStep) : les photos de
+    // fin de chantier ne tombent plus dans « Avant » par défaut.
+    const tabChosenRef = React.useRef(false);
+    const setActiveTab = (tab) => {
+        tabChosenRef.current = true;
+        setActiveTabState(tab);
+    };
     const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(null);
     // Rotation en attente dans le plein écran : l'aperçu tourne tout de
     // suite, le fichier n'est remplacé qu'à « Enregistrer la rotation ».
@@ -622,56 +631,112 @@ const ProjectPhotos = ({ clientId }) => {
         }
     };
 
-    // Déplace une photo vers la colonne voisine (Avant / Pendant / Après).
-    // direction = -1 (colonne de gauche) ou +1 (colonne de droite).
+    // Change l'étape (Avant / Pendant / Après) d'une ou plusieurs photos.
     // La table project_photos n'a pas de politique RLS UPDATE : on reproduit
     // la stratégie COPIE + SUPPRESSION utilisée pour le déplacement de dossier
-    // (on recrée la ligne avec la nouvelle catégorie, puis on supprime l'ancienne).
+    // (on recrée les lignes avec la nouvelle catégorie, puis on supprime les
+    // anciennes). moves = [{ photo, target }]. Renvoie les nouvelles lignes,
+    // dans l'ordre de `moves`, ou null en cas d'échec.
+    const moveStepRows = async (moves) => {
+        const list = moves.filter(m => m.photo && m.target && m.photo.category !== m.target);
+        if (!list.length || !user) return [];
+        // 1. Copie des lignes (project_id et horodatage conservés pour ne pas
+        //    déranger le classement/dossier).
+        const { data: inserted, error: insertError } = await supabase
+            .from('project_photos')
+            .insert(list.map(({ photo, target }) => ({
+                user_id: user.id,
+                client_id: photo.client_id,
+                photo_url: photo.photo_url,
+                category: target,
+                description: photo.description,
+                created_at: photo.created_at,
+                project_id: photo.project_id,
+            })))
+            .select();
+        if (insertError) throw insertError;
+        const rows = inserted || [];
+        // Remet les lignes dans l'ordre des déplacements (même URL de fichier).
+        const ordered = list.map(({ photo }, i) => rows.find(r => r.photo_url === photo.photo_url) || rows[i]);
+
+        // 2. Suppression des anciennes lignes.
+        const oldIds = list.map(m => m.photo.id);
+        const { error: deleteError } = await supabase
+            .from('project_photos')
+            .delete()
+            .in('id', oldIds);
+
+        // Mise à jour immédiate de l'affichage (le realtime rafraîchira aussi).
+        const oldSet = new Set(oldIds);
+        setPhotos(prev => [...rows, ...prev.filter(p => !oldSet.has(p.id))]);
+
+        if (deleteError) {
+            console.error('Move category (delete old) error:', deleteError);
+            toast.error("Attention : copie réussie mais suppression de l'original échouée.");
+        }
+        return { list, ordered, deleteError };
+    };
+
+    // Déplace des photos vers une étape, avec un toast « Annuler » qui remet
+    // chaque photo dans son étape d'origine (un appui raté avec des gants ne
+    // fait plus « disparaître » une photo de l'onglet).
+    const moveToStep = async (photosToMoveList, target, { undoable = true } = {}) => {
+        const moves = photosToMoveList.map(photo => ({ photo, target }));
+        if (!moves.some(m => m.photo && m.photo.category !== target)) return false;
+        const toastId = toast.loading(moves.length > 1 ? 'Déplacement des photos…' : 'Déplacement de la photo…');
+        try {
+            const result = await moveStepRows(moves);
+            if (!result || !result.list?.length) {
+                toast.dismiss(toastId);
+                return false;
+            }
+            const n = result.list.length;
+            const label = `${n > 1 ? `${n} photos déplacées` : 'Photo déplacée'} vers « ${CATEGORY_LABELS[target]} »`;
+            if (result.deleteError) {
+                toast.dismiss(toastId);
+                return true;
+            }
+            toast.success(label, {
+                id: toastId,
+                duration: 6000,
+                action: undoable ? {
+                    label: 'Annuler',
+                    onClick: async () => {
+                        try {
+                            const back = await moveStepRows(result.list.map(({ photo }, i) => ({ photo: result.ordered[i], target: photo.category })));
+                            if (back && !back.deleteError) toast.success('Déplacement annulé');
+                        } catch (err) {
+                            console.error('Undo move category error:', err);
+                            toast.error("Impossible d'annuler le déplacement");
+                        }
+                    },
+                } : undefined,
+            });
+            return true;
+        } catch (error) {
+            console.error('Error moving photo category:', error);
+            toast.error('Erreur lors du déplacement de la photo', { id: toastId });
+            return false;
+        }
+    };
+
+    // Déplace une photo vers la colonne voisine (Avant / Pendant / Après).
+    // direction = -1 (colonne de gauche) ou +1 (colonne de droite).
     const handleMoveCategory = async (photo, direction) => {
         if (!photo || !user) return;
         const currentIndex = CATEGORY_ORDER.indexOf(photo.category);
         const targetIndex = currentIndex + direction;
         if (currentIndex === -1 || targetIndex < 0 || targetIndex >= CATEGORY_ORDER.length) return;
-        const targetCategory = CATEGORY_ORDER[targetIndex];
+        await moveToStep([photo], CATEGORY_ORDER[targetIndex]);
+    };
 
-        const toastId = toast.loading('Déplacement de la photo…');
-        try {
-            // 1. Copie de la ligne avec la nouvelle catégorie (project_id et
-            //    horodatage conservés pour ne pas déranger le classement/dossier).
-            const { data: inserted, error: insertError } = await supabase
-                .from('project_photos')
-                .insert([{
-                    user_id: user.id,
-                    client_id: photo.client_id,
-                    photo_url: photo.photo_url,
-                    category: targetCategory,
-                    description: photo.description,
-                    created_at: photo.created_at,
-                    project_id: photo.project_id,
-                }])
-                .select()
-                .single();
-
-            if (insertError) throw insertError;
-
-            // 2. Suppression de l'ancienne ligne.
-            const { error: deleteError } = await supabase
-                .from('project_photos')
-                .delete()
-                .eq('id', photo.id);
-
-            // Mise à jour immédiate de l'affichage (le realtime rafraîchira aussi).
-            setPhotos(prev => [inserted, ...prev.filter(p => p.id !== photo.id)]);
-
-            if (deleteError) {
-                console.error('Move category (delete old) error:', deleteError);
-                toast.error("Attention : copie réussie mais suppression de l'original échouée.", { id: toastId });
-            } else {
-                toast.success(`Photo déplacée vers « ${CATEGORY_LABELS[targetCategory]} »`, { id: toastId });
-            }
-        } catch (error) {
-            console.error('Error moving photo category:', error);
-            toast.error('Erreur lors du déplacement de la photo', { id: toastId });
+    // Sélection multiple : passe toutes les photos choisies dans une étape.
+    const handleBulkMoveStep = async (target) => {
+        const picked = photos.filter(p => selectedPhotos.has(p.id));
+        const moved = await moveToStep(picked, target);
+        if (moved) {
+            setSelectedPhotos(new Set());
+            setSelectionMode(false);
         }
     };
 
@@ -889,15 +954,28 @@ const ProjectPhotos = ({ clientId }) => {
         }
     };
 
-    const filteredPhotos = photos.filter(p => {
-        const matchesCategory = p.category === activeTab;
-        const matchesProject = selectedProjectId === 'all'
-            ? true
-            : selectedProjectId === 'uncategorized'
-                ? p.project_id === null
-                : String(p.project_id) === String(selectedProjectId);
-        return matchesCategory && matchesProject;
-    });
+    const projectPhotos = photos.filter(p => (selectedProjectId === 'all'
+        ? true
+        : selectedProjectId === 'uncategorized'
+            ? p.project_id === null
+            : String(p.project_id) === String(selectedProjectId)));
+    const filteredPhotos = projectPhotos.filter(p => p.category === activeTab);
+    const stepCounts = countPhotosByStep(projectPhotos);
+    const activeLabel = CATEGORY_LABELS[activeTab];
+
+    // Onglet par défaut : la dernière étape qui a des photos dans le dossier
+    // affiché, tant que l'artisan n'a pas choisi lui-même. Choisi une fois par
+    // dossier (au chargement, puis à chaque changement de dossier) : déplacer
+    // une photo ne fait pas sauter l'onglet sous le doigt.
+    const defaultStep = pickDefaultStep(projectPhotos);
+    const autoTabForRef = React.useRef(null);
+    useEffect(() => {
+        if (loading || tabChosenRef.current) return;
+        const key = String(selectedProjectId);
+        if (autoTabForRef.current === key) return;
+        autoTabForRef.current = key;
+        setActiveTabState(defaultStep);
+    }, [loading, selectedProjectId, defaultStep]);
 
     // Navigation handlers
     const handleNext = (e) => {
@@ -1113,7 +1191,7 @@ const ProjectPhotos = ({ clientId }) => {
                                 className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             >
                                 <FolderInput className="w-4 h-4" />
-                                Déplacer vers...
+                                Déplacer vers un dossier
                             </button>
 
                             <button
@@ -1126,6 +1204,20 @@ const ProjectPhotos = ({ clientId }) => {
                                 {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                                 Télécharger
                             </button>
+
+                            <div className="flex gap-2" role="group" aria-label="Changer l'étape des photos sélectionnées">
+                                {CATEGORY_ORDER.map(step => (
+                                    <button
+                                        key={step}
+                                        type="button"
+                                        onClick={() => handleBulkMoveStep(step)}
+                                        disabled={selectedPhotos.size === 0}
+                                        className="flex-1 min-h-[44px] px-3 bg-white border border-blue-200 text-blue-700 text-sm font-medium rounded-md hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        → {CATEGORY_LABELS[step]}
+                                    </button>
+                                ))}
+                            </div>
 
                             {selectedPhotos.size === 2 && (
                                 <button
@@ -1157,12 +1249,19 @@ const ProjectPhotos = ({ clientId }) => {
                 {tabs.map(tab => (
                     <button
                         key={tab.id}
+                        type="button"
                         onClick={() => setActiveTab(tab.id)}
-                        className={`flex-1 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === tab.id
+                        aria-pressed={activeTab === tab.id}
+                        className={`flex-1 min-h-[44px] py-2 text-sm sm:text-base font-medium border-b-2 transition-colors ${activeTab === tab.id
                             ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
                             : 'border-transparent text-gray-500 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:border-gray-300 dark:hover:border-gray-700'}`}
                     >
                         {tab.label}
+                        <span className={`ml-1.5 inline-block min-w-[1.5rem] px-1.5 rounded-full text-xs tabular-nums ${activeTab === tab.id
+                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300'
+                            : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'}`}>
+                            {stepCounts[tab.id]}
+                        </span>
                     </button>
                 ))}
             </div>
@@ -1192,7 +1291,7 @@ const ProjectPhotos = ({ clientId }) => {
                     ) : (
                         <div className="flex flex-col items-center">
                             <Upload className="w-8 h-8 text-gray-400 dark:text-gray-500 mb-2" />
-                            <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Importer des photos</p>
+                            <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Importer des photos → <strong>{activeLabel}</strong></p>
                             <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Depuis la galerie ou dossier</p>
                         </div>
                     )}
@@ -1218,7 +1317,7 @@ const ProjectPhotos = ({ clientId }) => {
                     ) : (
                         <div className="flex flex-col items-center">
                             <Camera className="w-8 h-8 text-blue-500 mb-2" />
-                            <p className="text-sm font-medium text-blue-700">Prendre des photos</p>
+                            <p className="text-sm font-medium text-blue-700 dark:text-blue-300">Prendre des photos → <strong>{activeLabel}</strong></p>
                             <p className="text-xs text-blue-400 mt-1">Plusieurs d'affilée</p>
                         </div>
                     )}
@@ -1259,7 +1358,18 @@ const ProjectPhotos = ({ clientId }) => {
             {/* Photo Grid */}
             {
                 filteredPhotos.length === 0 ? (
-                    <p className="text-center text-gray-400 py-8 italic">Aucune photo pour cette étape.</p>
+                    <div className="text-center py-8">
+                        <p className="text-gray-500 dark:text-gray-400">Aucune photo « {activeLabel} » pour l'instant.</p>
+                        <button
+                            type="button"
+                            onClick={openCamera}
+                            disabled={uploading}
+                            className="mt-3 inline-flex items-center gap-2 min-h-[44px] px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                        >
+                            <Camera className="w-5 h-5" />
+                            Prendre une photo « {activeLabel} »
+                        </button>
+                    </div>
                 ) : (
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                         {filteredPhotos.map((photo, index) => (
@@ -1355,21 +1465,21 @@ const ProjectPhotos = ({ clientId }) => {
                                         {CATEGORY_ORDER.indexOf(photo.category) > 0 ? (
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); handleMoveCategory(photo, -1); }}
-                                                className="pointer-events-auto p-2 bg-black/60 backdrop-blur-sm text-white rounded-full hover:bg-black/80 active:scale-95 shadow-md transition-all"
+                                                className="pointer-events-auto p-3 bg-black/60 backdrop-blur-sm text-white rounded-full hover:bg-black/80 active:scale-95 shadow-md transition-all"
                                                 title={`Déplacer vers « ${CATEGORY_LABELS[CATEGORY_ORDER[CATEGORY_ORDER.indexOf(photo.category) - 1]]} »`}
                                                 aria-label={`Déplacer la photo vers ${CATEGORY_LABELS[CATEGORY_ORDER[CATEGORY_ORDER.indexOf(photo.category) - 1]]}`}
                                             >
-                                                <ArrowLeft className="w-4 h-4" />
+                                                <ArrowLeft className="w-5 h-5" />
                                             </button>
                                         ) : <span aria-hidden="true" />}
                                         {CATEGORY_ORDER.indexOf(photo.category) < CATEGORY_ORDER.length - 1 ? (
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); handleMoveCategory(photo, 1); }}
-                                                className="pointer-events-auto p-2 bg-black/60 backdrop-blur-sm text-white rounded-full hover:bg-black/80 active:scale-95 shadow-md transition-all"
+                                                className="pointer-events-auto p-3 bg-black/60 backdrop-blur-sm text-white rounded-full hover:bg-black/80 active:scale-95 shadow-md transition-all"
                                                 title={`Déplacer vers « ${CATEGORY_LABELS[CATEGORY_ORDER[CATEGORY_ORDER.indexOf(photo.category) + 1]]} »`}
                                                 aria-label={`Déplacer la photo vers ${CATEGORY_LABELS[CATEGORY_ORDER[CATEGORY_ORDER.indexOf(photo.category) + 1]]}`}
                                             >
-                                                <ArrowRight className="w-4 h-4" />
+                                                <ArrowRight className="w-5 h-5" />
                                             </button>
                                         ) : <span aria-hidden="true" />}
                                     </div>
