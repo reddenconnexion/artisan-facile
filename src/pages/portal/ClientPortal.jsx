@@ -11,8 +11,58 @@ import { generateDevisPDF, generateInterventionReportPDF } from '../../utils/pdf
 import SignatureModal from '../../components/SignatureModal';
 import { toast } from 'sonner';
 import { canSignInPortal, isSignatureBlocked } from '../../utils/quoteSignability';
-import { formatDate, formatDateTime } from '../../utils/format';
+import { formatDate, formatDateTime, formatCurrency } from '../../utils/format';
 import { attestationDownloadUrl } from '../../utils/insuranceAttestation';
+import { portalAffaires, portalTotals } from '../../utils/portalSummary';
+
+/* ─── Récapitulatif « payé / reste à payer » d'un chantier ─── */
+const AmountsSummary = ({ amounts, compact = false }) => {
+    const { totalTTC, paidTTC, remainingTTC, dueNowTTC, laterTTC, amendmentsTTC } = amounts;
+    const settled = remainingTTC <= 0.005;
+    const pct = totalTTC > 0 ? Math.min(100, Math.round((paidTTC / totalTTC) * 100)) : 0;
+
+    return (
+        <div>
+            <div className={`grid grid-cols-3 ${compact ? 'gap-2' : 'gap-3'} text-center`}>
+                <div>
+                    <p className="text-[11px] text-gray-500 uppercase tracking-wide">Montant total</p>
+                    <p className={`${compact ? 'text-sm' : 'text-base'} font-semibold text-gray-900`}>{formatCurrency(totalTTC)}</p>
+                    {amendmentsTTC > 0 && (
+                        <p className="text-[10px] text-gray-400">dont avenants {formatCurrency(amendmentsTTC)}</p>
+                    )}
+                </div>
+                <div>
+                    <p className="text-[11px] text-gray-500 uppercase tracking-wide">Déjà réglé</p>
+                    <p className={`${compact ? 'text-sm' : 'text-base'} font-semibold text-emerald-600`}>{formatCurrency(paidTTC)}</p>
+                </div>
+                <div>
+                    <p className="text-[11px] text-gray-500 uppercase tracking-wide">Reste à payer</p>
+                    <p className={`${compact ? 'text-sm' : 'text-base'} font-bold ${settled ? 'text-emerald-600' : 'text-gray-900'}`}>
+                        {formatCurrency(remainingTTC)}
+                    </p>
+                </div>
+            </div>
+            <div className="mt-3 h-2 rounded-full bg-gray-100 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Part déjà réglée">
+                <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-gray-600 text-center">
+                {settled
+                    ? 'Tout est réglé, merci !'
+                    : (
+                        <>
+                            {dueNowTTC > 0.005 && (
+                                <span className="font-semibold text-purple-700">{formatCurrency(dueNowTTC)} à régler maintenant</span>
+                            )}
+                            {dueNowTTC > 0.005 && laterTTC > 0.005 && <span> · </span>}
+                            {laterTTC > 0.005 && (
+                                <span>{formatCurrency(laterTTC)} restent à facturer plus tard (rien à faire pour l'instant)</span>
+                            )}
+                        </>
+                    )}
+            </p>
+        </div>
+    );
+};
 
 /* ─── Inline PDF Viewer ─── */
 const PdfViewerModal = ({ url, title, onClose }) => {
@@ -48,8 +98,8 @@ const StatusBadge = ({ quote, isSigned }) => {
 };
 
 /* ─── Section paiement d'une facture ─── */
-const PaymentSection = ({ quote, artisan }) => {
-    const [open, setOpen]     = useState(false);
+const PaymentSection = ({ quote, artisan, defaultOpen = false }) => {
+    const [open, setOpen]     = useState(defaultOpen);
     const [copied, setCopied] = useState(false);
 
     if (quote.type !== 'invoice' || quote.status === 'paid') return null;
@@ -150,7 +200,11 @@ const ClientPortal = () => {
     const [data, setData]             = useState(null);
     const [loading, setLoading]       = useState(true);
     const [error, setError]           = useState(null);
-    const [activeTab, setActiveTab]   = useState('documents');
+    // ?onglet=messages : le mail « nouveau message » ouvre directement la messagerie.
+    const [activeTab, setActiveTab]   = useState(() => {
+        const wanted = new URLSearchParams(window.location.search).get('onglet');
+        return ['documents', 'photos', 'messages'].includes(wanted) ? wanted : 'documents';
+    });
 
     const [pdfViewer, setPdfViewer]         = useState({ url: null, title: '' });
     const [generatingPdf, setGeneratingPdf] = useState(null);
@@ -412,13 +466,18 @@ const ClientPortal = () => {
 
     const { client, artisan, quotes, photos, reports = [] } = data;
 
-    const sortedQuotes = [...quotes].sort((a, b) => {
-        const aUrgent = !['accepted','paid'].includes(a.status) && !isSignatureBlocked(a.status) && a.type !== 'invoice';
-        const bUrgent = !['accepted','paid'].includes(b.status) && !isSignatureBlocked(b.status) && b.type !== 'invoice';
+    // Ordre des documents : ce qui attend le client (devis à signer, facture à
+    // régler) d'abord, puis du plus récent au plus ancien.
+    const compareDocs = (a, b) => {
+        const urgent = (q) => (q.type === 'invoice' ? q.status !== 'paid'
+            : !['accepted','paid'].includes(q.status) && !isSignatureBlocked(q.status));
+        const aUrgent = urgent(a);
+        const bUrgent = urgent(b);
         if (aUrgent && !bUrgent) return -1;
         if (!aUrgent && bUrgent) return 1;
         return new Date(b.date) - new Date(a.date);
-    });
+    };
+    const sortedQuotes = [...quotes].sort(compareDocs);
 
     const photoGroups = {
         before: photos.filter(p => p.category === 'before'),
@@ -432,7 +491,22 @@ const ClientPortal = () => {
         canSignInPortal(q, q.status === 'accepted' || signedQuoteIds.has(q.id))
     );
 
-    const pendingInvoices = sortedQuotes.filter(q => q.type === 'invoice' && q.status !== 'paid').length;
+    // Chantiers (devis racine + acomptes, avenants, clôture…) avec leurs
+    // montants : total, déjà réglé, reste à payer. Un devis signé à l'instant
+    // dans cette session compte comme signé même si la donnée n'est pas rechargée.
+    const effectiveQuotes = quotes.map(q => (
+        signedQuoteIds.has(q.id) && !['accepted', 'billed', 'paid'].includes(q.status)
+            ? { ...q, status: 'accepted', signed_at: signedDates[q.id] || q.signed_at }
+            : q
+    ));
+    const affaires = portalAffaires(effectiveQuotes, q => canSignInPortal(q, q.status === 'accepted' || signedQuoteIds.has(q.id)));
+    const totals = portalTotals(affaires);
+    const pendingInvoices = totals.dueCount;
+    const sortDocs = (docs) => [...docs].sort(compareDocs);
+    const scrollToDocuments = () => {
+        setActiveTab('documents');
+        setTimeout(() => document.getElementById('portal-documents')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    };
 
     const attestationUrl = artisan.insurance_attestation_url || null;
     const attestationDetails = [
@@ -449,6 +523,113 @@ const ClientPortal = () => {
         { id: 'photos',    label: 'Photos',     icon: Camera,         count: photos.length },
         { id: 'messages',  label: 'Messages',   icon: MessageSquare,  count: unreadCount || null, highlight: unreadCount > 0 },
     ];
+
+    // Carte d'un document (devis, avenant, facture, avoir) : statut, montant,
+    // actions (signer, voir, télécharger) et moyens de paiement d'une facture.
+    const renderDocCard = (quote) => {
+        const isSigned  = quote.status === 'accepted' || signedQuoteIds.has(quote.id);
+        const isInvoice = quote.type === 'invoice';
+        const isCreditNote = quote.type === 'credit_note';
+        const isPaid    = quote.status === 'paid';
+        // Ni avoir, ni facture, ni avenant (le serveur les refuse),
+        // ni document fermé par l'artisan : le bouton ne promet que
+        // ce que sign_quote_via_portal accepte réellement.
+        const canSign   = canSignInPortal(quote, isSigned);
+        const viewKey   = `q-${quote.id}`;
+        const signedAt  = signedDates[quote.id] || quote.signed_at;
+        const docLabel  = quote.title || (isCreditNote ? 'Avoir' : (isInvoice ? 'Facture' : 'Devis'));
+        const docRef    = (isInvoice || isCreditNote) && quote.invoice_number
+            ? quote.invoice_number
+            : (quote.quote_number ? `N°${quote.quote_number}` : `#${quote.id}`);
+
+        return (
+            <div key={quote.id} className={`bg-white rounded-xl border transition-shadow
+                ${canSign ? 'border-amber-200 shadow-md hover:shadow-lg' : 'border-gray-100 shadow-sm hover:shadow-md'}`}>
+
+                {canSign && (
+                    <div className="bg-amber-50 border-b border-amber-100 px-4 py-2 rounded-t-xl flex items-center gap-2">
+                        <PenLine className="w-3.5 h-3.5 text-amber-600" />
+                        <span className="text-xs font-semibold text-amber-700">En attente de votre signature</span>
+                    </div>
+                )}
+                {isInvoice && !isPaid && (
+                    <div className="bg-purple-50 border-b border-purple-100 px-4 py-2 rounded-t-xl flex items-center gap-2">
+                        <CreditCard className="w-3.5 h-3.5 text-purple-600" />
+                        <span className="text-xs font-semibold text-purple-700">Facture à régler</span>
+                    </div>
+                )}
+
+                <div className="p-5">
+                    <div className="flex justify-between items-start gap-2 mb-3">
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                <StatusBadge quote={quote} isSigned={isSigned} />
+                                <span className="text-xs text-gray-400 font-mono">{docRef}</span>
+                            </div>
+                            <p className="font-semibold text-gray-900 text-sm leading-snug truncate" title={docLabel}>{docLabel}</p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                            <p className="text-lg font-bold text-gray-900">{formatCurrency(quote.total_ttc)}</p>
+                            {isInvoice && !isPaid && <p className="text-[11px] font-semibold text-purple-700 -mt-0.5">à régler</p>}
+                            {isPaid && !isCreditNote && <p className="text-[11px] font-semibold text-emerald-600 -mt-0.5">réglée</p>}
+                        </div>
+                    </div>
+
+                    <p className="text-xs text-gray-500 mb-4">
+                        {formatDate(quote.date, { day: 'numeric', month: 'long', year: 'numeric' })}
+                        {isSigned && signedAt && !isInvoice && (
+                            <span className="ml-2 text-green-600 font-medium">
+                                · Signé le {formatDate(signedAt, { day: 'numeric', month: 'long', year: 'numeric' })}
+                            </span>
+                        )}
+                        {isPaid && quote.paid_at && (
+                            <span className="ml-2 text-emerald-600 font-medium">
+                                · Réglée le {formatDate(quote.paid_at, { day: 'numeric', month: 'long', year: 'numeric' })}
+                            </span>
+                        )}
+                    </p>
+
+                    <div className="flex items-center gap-2">
+                        {canSign && (
+                            <button
+                                onClick={() => setSigningQuoteId(quote.id)}
+                                className="flex-1 flex items-center justify-center gap-2 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg transition-colors"
+                            >
+                                <PenLine className="w-4 h-4" /> Signer ce devis
+                            </button>
+                        )}
+                        {isSigned && !isInvoice && (
+                            <span className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-green-50 text-green-700 text-sm font-medium rounded-lg">
+                                <CheckCircle className="w-4 h-4" />Signé
+                            </span>
+                        )}
+                        {isPaid && (
+                            <span className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-blue-50 text-blue-700 text-sm font-medium rounded-lg">
+                                <CheckCircle className="w-4 h-4" />Acquittée
+                            </span>
+                        )}
+                        <button
+                            onClick={() => handleViewQuote(quote)}
+                            disabled={generatingPdf === viewKey}
+                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-40 border border-gray-200"
+                            title="Prévisualiser"
+                        >
+                            {generatingPdf === viewKey ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                        <button
+                            onClick={() => handleDownload(quote)}
+                            className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-gray-200"
+                            title="Télécharger"
+                        >
+                            <Download className="w-4 h-4" />
+                        </button>
+                    </div>
+
+                    <PaymentSection quote={quote} artisan={artisan} defaultOpen={isInvoice && !isPaid} />
+                </div>
+            </div>
+        );
+    };
 
     return (
         <div className="min-h-screen bg-gray-50 font-sans">
@@ -519,14 +700,43 @@ const ClientPortal = () => {
                     </div>
                 )}
                 {pendingInvoices > 0 && (
-                    <div className="bg-purple-50 border border-purple-200 rounded-xl p-4 flex items-start gap-3">
+                    <button
+                        onClick={scrollToDocuments}
+                        className="w-full bg-purple-50 border border-purple-200 rounded-xl p-4 flex items-start gap-3 text-left hover:bg-purple-100 transition-colors"
+                    >
                         <CreditCard className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
-                        <div>
+                        <div className="min-w-0">
                             <p className="font-semibold text-purple-900 text-sm">
-                                {pendingInvoices === 1 ? '1 facture à régler' : `${pendingInvoices} factures à régler`}
+                                {formatCurrency(totals.dueNowTTC)} à régler
+                                <span className="font-normal text-purple-800"> · {pendingInvoices === 1 ? '1 facture' : `${pendingInvoices} factures`}</span>
                             </p>
                             <p className="text-purple-700 text-xs mt-0.5">
-                                Consultez la section Documents pour les modalités de paiement.
+                                {totals.paidTTC > 0.005
+                                    ? `Vous avez déjà réglé ${formatCurrency(totals.paidTTC)}. `
+                                    : ''}
+                                Cliquez pour voir les factures et les moyens de paiement →
+                            </p>
+                        </div>
+                    </button>
+                )}
+                {pendingInvoices === 0 && totals.affaireCount > 0 && totals.remainingTTC <= 0.005 && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-start gap-3">
+                        <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                        <div>
+                            <p className="font-semibold text-emerald-900 text-sm">Vous êtes à jour : rien à régler</p>
+                            <p className="text-emerald-700 text-xs mt-0.5">
+                                {formatCurrency(totals.paidTTC)} réglés au total. Merci pour votre confiance !
+                            </p>
+                        </div>
+                    </div>
+                )}
+                {pendingInvoices === 0 && totals.remainingTTC > 0.005 && (
+                    <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 flex items-start gap-3">
+                        <CheckCircle className="w-5 h-5 text-gray-500 flex-shrink-0 mt-0.5" />
+                        <div>
+                            <p className="font-semibold text-gray-900 text-sm">Rien à régler pour l'instant</p>
+                            <p className="text-gray-600 text-xs mt-0.5">
+                                Déjà réglé : {formatCurrency(totals.paidTTC)} · {formatCurrency(totals.remainingTTC)} restent à facturer plus tard.
                             </p>
                         </div>
                     </div>
@@ -572,110 +782,67 @@ const ClientPortal = () => {
 
                 {/* ══ TAB : DOCUMENTS ══ */}
                 {activeTab === 'documents' && (
-                    <div className="space-y-8">
-                        <div className="space-y-3">
-                            {sortedQuotes.length === 0 ? (
-                                <EmptyState icon={FileText} title="Aucun document disponible." />
-                            ) : (
-                                <div className="grid gap-4 md:grid-cols-2">
-                                    {sortedQuotes.map((quote) => {
-                                        const isSigned  = quote.status === 'accepted' || signedQuoteIds.has(quote.id);
-                                        const isInvoice = quote.type === 'invoice';
-                                        const isCreditNote = quote.type === 'credit_note';
-                                        const isPaid    = quote.status === 'paid';
-                                        // Ni avoir, ni facture, ni avenant (le serveur les refuse),
-                                        // ni document fermé par l'artisan : le bouton ne promet que
-                                        // ce que sign_quote_via_portal accepte réellement.
-                                        const canSign   = canSignInPortal(quote, isSigned);
-                                        const viewKey   = `q-${quote.id}`;
-                                        const signedAt  = signedDates[quote.id] || quote.signed_at;
-                                        const docLabel  = quote.title || (isCreditNote ? 'Avoir' : (isInvoice ? 'Facture' : 'Devis'));
-                                        const docRef    = (isInvoice || isCreditNote) && quote.invoice_number
-                                            ? quote.invoice_number
-                                            : (quote.quote_number ? `N°${quote.quote_number}` : `#${quote.id}`);
+                    <div className="space-y-8" id="portal-documents">
+                        {sortedQuotes.length === 0 ? (
+                            <EmptyState icon={FileText} title="Aucun document disponible." />
+                        ) : (
+                            <>
+                                {/* Récapitulatif global : utile dès qu'il y a plusieurs chantiers */}
+                                {totals.affaireCount >= 2 && (
+                                    <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+                                        <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-2 mb-4">
+                                            <CreditCard className="w-4 h-4" /> Vos règlements · tous chantiers
+                                        </h2>
+                                        <AmountsSummary amounts={totals} />
+                                    </div>
+                                )}
 
-                                        return (
-                                            <div key={quote.id} className={`bg-white rounded-xl border transition-shadow
-                                                ${canSign ? 'border-amber-200 shadow-md hover:shadow-lg' : 'border-gray-100 shadow-sm hover:shadow-md'}`}>
-
-                                                {canSign && (
-                                                    <div className="bg-amber-50 border-b border-amber-100 px-4 py-2 rounded-t-xl flex items-center gap-2">
-                                                        <PenLine className="w-3.5 h-3.5 text-amber-600" />
-                                                        <span className="text-xs font-semibold text-amber-700">En attente de votre signature</span>
+                                {/* Un bloc par chantier : récapitulatif des montants, puis ses documents */}
+                                {affaires.map((affaire) => {
+                                    const { amounts } = affaire;
+                                    const settled = amounts.engaged && amounts.remainingTTC <= 0.005;
+                                    return (
+                                        <section key={affaire.root.id} className="space-y-3" aria-label={affaire.title}>
+                                            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Chantier</p>
+                                                        <h2 className="font-semibold text-gray-900 leading-snug">{affaire.title}</h2>
+                                                        <p className="text-xs text-gray-500 mt-0.5">
+                                                            {affaire.docs.length} document{affaire.docs.length > 1 ? 's' : ''}
+                                                            {affaire.root.type !== 'invoice' && affaire.root.quote_number && ` · Devis n°${affaire.root.quote_number}`}
+                                                        </p>
                                                     </div>
-                                                )}
-                                                {isInvoice && !isPaid && (
-                                                    <div className="bg-purple-50 border-b border-purple-100 px-4 py-2 rounded-t-xl flex items-center gap-2">
-                                                        <CreditCard className="w-3.5 h-3.5 text-purple-600" />
-                                                        <span className="text-xs font-semibold text-purple-700">Facture à régler</span>
+                                                    <div className="flex flex-wrap justify-end gap-1.5 flex-shrink-0">
+                                                        {settled && (
+                                                            <span className="px-2 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">Soldé</span>
+                                                        )}
+                                                        {amounts.dueNowTTC > 0.005 && (
+                                                            <span className="px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800">À régler</span>
+                                                        )}
+                                                        {affaire.awaitingSignature && (
+                                                            <span className="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">À signer</span>
+                                                        )}
                                                     </div>
-                                                )}
-
-                                                <div className="p-5">
-                                                    <div className="flex justify-between items-start gap-2 mb-3">
-                                                        <div className="min-w-0">
-                                                            <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                                                <StatusBadge quote={quote} isSigned={isSigned} />
-                                                                <span className="text-xs text-gray-400 font-mono">{docRef}</span>
-                                                            </div>
-                                                            <p className="font-semibold text-gray-900 text-sm leading-snug truncate" title={docLabel}>{docLabel}</p>
-                                                        </div>
-                                                        <p className="text-lg font-bold text-gray-900 flex-shrink-0">{quote.total_ttc?.toFixed(2)} €</p>
-                                                    </div>
-
-                                                    <p className="text-xs text-gray-500 mb-4">
-                                                        {formatDate(quote.date, { day: 'numeric', month: 'long', year: 'numeric' })}
-                                                        {isSigned && signedAt && (
-                                                            <span className="ml-2 text-green-600 font-medium">
-                                                                · Signé le {formatDate(signedAt, { day: 'numeric', month: 'long', year: 'numeric' })}
-                                                            </span>
-                                                        )}
-                                                    </p>
-
-                                                    <div className="flex items-center gap-2">
-                                                        {canSign && (
-                                                            <button
-                                                                onClick={() => setSigningQuoteId(quote.id)}
-                                                                className="flex-1 flex items-center justify-center gap-2 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg transition-colors"
-                                                            >
-                                                                <PenLine className="w-4 h-4" /> Signer ce devis
-                                                            </button>
-                                                        )}
-                                                        {isSigned && !isInvoice && (
-                                                            <span className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-green-50 text-green-700 text-sm font-medium rounded-lg">
-                                                                <CheckCircle className="w-4 h-4" />Signé
-                                                            </span>
-                                                        )}
-                                                        {isPaid && (
-                                                            <span className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-blue-50 text-blue-700 text-sm font-medium rounded-lg">
-                                                                <CheckCircle className="w-4 h-4" />Acquittée
-                                                            </span>
-                                                        )}
-                                                        <button
-                                                            onClick={() => handleViewQuote(quote)}
-                                                            disabled={generatingPdf === viewKey}
-                                                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-40 border border-gray-200"
-                                                            title="Prévisualiser"
-                                                        >
-                                                            {generatingPdf === viewKey ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleDownload(quote)}
-                                                            className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-gray-200"
-                                                            title="Télécharger"
-                                                        >
-                                                            <Download className="w-4 h-4" />
-                                                        </button>
-                                                    </div>
-
-                                                    <PaymentSection quote={quote} artisan={artisan} />
                                                 </div>
+                                                {amounts.engaged ? (
+                                                    <div className="mt-4 pt-4 border-t border-gray-100">
+                                                        <AmountsSummary amounts={amounts} compact />
+                                                    </div>
+                                                ) : (amounts.pendingQuoteTTC > 0 && !isSignatureBlocked(affaire.root.status) && (
+                                                    <p className="mt-3 text-xs text-gray-600">
+                                                        Devis de <span className="font-semibold">{formatCurrency(amounts.pendingQuoteTTC)}</span> en attente de votre signature : rien à payer pour l'instant.
+                                                    </p>
+                                                ))}
                                             </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
+                                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                                {sortDocs(affaire.docs).map(renderDocCard)}
+                                            </div>
+                                        </section>
+                                    );
+                                })}
+                            </>
+                        )}
 
                         {/* Rapports d'intervention */}
                         {reports.length > 0 && (
@@ -683,7 +850,7 @@ const ClientPortal = () => {
                                 <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-2">
                                     <ClipboardList className="w-4 h-4" /> Rapports d'intervention
                                 </h2>
-                                <div className="grid gap-4 md:grid-cols-2">
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     {reports.map((report) => {
                                         const viewKey = `r-${report.id}`;
                                         return (
@@ -728,7 +895,7 @@ const ClientPortal = () => {
                                 <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-2">
                                     <ShieldCheck className="w-4 h-4" /> Assurance
                                 </h2>
-                                <div className="grid gap-4 md:grid-cols-2">
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
                                         <div className="flex justify-between items-start gap-2">
                                             <div className="min-w-0">

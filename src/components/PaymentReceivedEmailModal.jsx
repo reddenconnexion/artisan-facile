@@ -7,6 +7,7 @@ import { useTestMode } from '../context/TestModeContext';
 import { useUserProfile } from '../hooks/useDataCache';
 import { buildPaymentReceivedEmail } from '../utils/paymentReceivedEmail';
 import { sendDocumentEmail, probablySentMessage } from '../utils/sendDocumentEmail';
+import { ensurePortalUrl } from '../utils/portalLink';
 
 const COPY = {
     deposit: {
@@ -55,7 +56,7 @@ const PaymentReceivedEmailModal = ({ invoiceId, kind = 'deposit', onClose }) => 
         (async () => {
             const { data: doc, error } = await supabase
                 .from('quotes')
-                .select('id, title, total_ttc, invoice_number, quote_number, payment_method, client_id, parent_id, amendment_details, clients(name, email, civility)')
+                .select('id, title, total_ttc, invoice_number, quote_number, payment_method, client_id, parent_id, amendment_details, clients(id, name, email, civility, portal_token, portal_token_revoked, portal_token_expires_at)')
                 .eq('id', invoiceId)
                 .maybeSingle();
             if (cancelled) return;
@@ -73,11 +74,14 @@ const PaymentReceivedEmailModal = ({ invoiceId, kind = 'deposit', onClose }) => 
                     .maybeSingle();
                 parentQuote = parent || null;
             }
+            // Lien de l'espace client (créé au besoin) : le client y voit ce
+            // qu'il a réglé et ce qu'il lui reste à payer.
+            const portalUrl = await ensurePortalUrl(doc.clients).catch(() => null);
             if (cancelled) return;
             setInvoice(doc);
             setTo(doc.clients?.email || '');
             // Le texte se rédige une fois le profil connu (signature).
-            setDraftInputs({ kind, invoice: doc, parentQuote, client: doc.clients });
+            setDraftInputs({ kind, invoice: doc, parentQuote, client: doc.clients, portalUrl });
         })();
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps

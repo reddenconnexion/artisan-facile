@@ -86,10 +86,12 @@ const paymentMethodPhrase = (method) => PAYMENT_PHRASES[method] || '';
 
 /**
  * Objet et corps du mail de confirmation de règlement.
- * @param {{ kind?: 'deposit'|'situation'|'balance', invoice?: object, parentQuote?: object, client?: object, userProfile?: object }} params
+ * @param {{ kind?: 'deposit'|'situation'|'balance', invoice?: object, parentQuote?: object, client?: object, userProfile?: object, portalUrl?: string|null }} params
+ *   portalUrl : lien de l'espace client ; ajouté au mail pour que le client y
+ *   retrouve le détail de ses règlements et ce qu'il lui reste à payer.
  * @returns {{ subject: string, body: string }}
  */
-export const buildPaymentReceivedEmail = ({ kind = 'deposit', invoice, parentQuote, client, userProfile } = {}) => {
+export const buildPaymentReceivedEmail = ({ kind = 'deposit', invoice, parentQuote, client, userProfile, portalUrl = null } = {}) => {
     const companyName = userProfile?.company_name || userProfile?.full_name || 'Votre artisan';
     const greetingName = clientGreetingName(client?.name || '', 'fr', client?.civility);
     const projectTitle = paymentProjectTitle(invoice, parentQuote);
@@ -138,9 +140,17 @@ export const buildPaymentReceivedEmail = ({ kind = 'deposit', invoice, parentQuo
             `Je reste à votre disposition pour toute question.`,
         ],
     };
+    // Espace client : après un règlement, la question suivante du client est
+    // « et maintenant, qu'est-ce qu'il me reste à payer ? ». On l'y renvoie.
+    const PORTAL_LINES = {
+        balance: 'Vous retrouverez l\'ensemble de vos documents (devis, factures acquittées, photos) dans votre espace client :',
+        situation: 'Le détail de vos règlements et ce qu\'il vous reste à payer sont à jour dans votre espace client :',
+        deposit: 'Le détail de vos règlements et ce qu\'il vous reste à payer sont à jour dans votre espace client :',
+    };
     const body = [
         greetingName ? `Bonjour ${greetingName},` : 'Bonjour,',
         ...(PARAGRAPHS[kind] || PARAGRAPHS.deposit),
+        ...(portalUrl ? [`${PORTAL_LINES[kind] || PORTAL_LINES.deposit}\n${portalUrl}`] : []),
         `Bien cordialement,`,
         '-- \n' + signatureBlock,
     ].join('\n\n');

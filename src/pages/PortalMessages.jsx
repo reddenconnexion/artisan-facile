@@ -9,6 +9,10 @@ import {
 import { toast } from 'sonner';
 import { EmptyState, LoadingState } from '../components/ui';
 import { formatDateTime } from '../utils/format';
+import { useTestMode } from '../context/TestModeContext';
+import { sendDocumentEmail } from '../utils/sendDocumentEmail';
+import { ensurePortalUrl } from '../utils/portalLink';
+import { buildNewMessageEmail } from '../utils/portalMessageEmail';
 
 /* ─── Bulle de message ─── */
 const MessageBubble = ({ msg }) => {
@@ -48,6 +52,7 @@ const PortalMessages = () => {
     const [selectedId, setSelectedId]       = useState(null);
     const [reply, setReply]                 = useState('');
     const [sending, setSending]             = useState(false);
+    const { isTestMode, captureEmail }      = useTestMode();
     const [refreshing, setRefreshing]       = useState(false);
 
     const messagesEndRef = useRef(null);
@@ -59,7 +64,7 @@ const PortalMessages = () => {
         try {
             const { data: messages, error } = await supabase
                 .from('portal_messages')
-                .select('*, clients(id, name, email, phone)')
+                .select('*, clients(id, name, email, phone, civility, portal_token, portal_token_revoked, portal_token_expires_at)')
                 .eq('user_id', user.id)
                 .order('created_at', { ascending: true });
 
@@ -160,6 +165,41 @@ const PortalMessages = () => {
         }
     }, [user.id, queryClient]);
 
+    /* ── Prévenir le client d'une réponse (mail + lien espace client) ── */
+    const notifyClient = async (client, artisanName, content) => {
+        if (!client?.email) {
+            toast.message('Message enregistré', { description: 'Ce client n\'a pas d\'adresse e-mail : il ne sera pas prévenu.' });
+            return;
+        }
+        try {
+            const portalUrl = await ensurePortalUrl(client);
+            if (!portalUrl) {
+                toast.warning('Message enregistré, mais le client n\'a pas été prévenu : son lien d\'espace client est révoqué ou expiré. Régénérez-le depuis sa fiche.');
+                return;
+            }
+            const portalMessagesUrl = `${portalUrl}?onglet=messages`;
+            const mail = buildNewMessageEmail({
+                clientName: client.name, civility: client.civility, artisanName, content, portalUrl: portalMessagesUrl,
+            });
+            if (isTestMode) {
+                captureEmail({ email: client.email, subject: mail.subject, body: mail.text });
+                toast.success('📬 Notification capturée dans l\'inbox test');
+                return;
+            }
+            const { status } = await sendDocumentEmail({
+                to: client.email, subject: mail.subject, text: mail.text, html: mail.html, client_id: client.id,
+            });
+            if (status === 'failed') {
+                toast.warning('Message enregistré, mais l\'e-mail de notification au client n\'est pas parti.');
+            } else {
+                toast.success(`${client.name || 'Le client'} a été prévenu par e-mail.`);
+            }
+        } catch (err) {
+            console.error('Notification client impossible', err);
+            toast.warning('Message enregistré, mais l\'e-mail de notification au client n\'est pas parti.');
+        }
+    };
+
     /* ── Envoyer une réponse ── */
     const handleSendReply = async () => {
         if (!reply.trim() || !selectedId || sending) return;
@@ -183,6 +223,10 @@ const PortalMessages = () => {
                 });
 
             if (error) throw error;
+
+            // Prévenir le client par mail, avec le lien de son espace (ne bloque
+            // jamais l'envoi du message lui-même).
+            notifyClient(selectedConv?.client, artisanName, content);
 
             // Mise à jour optimiste
             setConversations(prev => prev.map(conv => {
