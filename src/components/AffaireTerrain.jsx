@@ -389,6 +389,8 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
                     clientName={clientName}
                     contextLabel={quote.title || ''}
                     projectId={photoFolderId}
+                    // Devis pas encore signé : on est en visite, photos « Avant ».
+                    defaultCategory={['draft', 'sent'].includes(quote?.status) ? 'before' : null}
                     onClose={() => setCapturing(false)}
                     onUploaded={() => load()}
                 />

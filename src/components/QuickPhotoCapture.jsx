@@ -9,6 +9,7 @@ import { assertWithinQuota } from '../utils/storageQuota';
 import { useBurstCamera } from '../hooks/useBurstCamera';
 import { isNetworkError, isOffline } from '../utils/offlineSave';
 import { queuePhoto } from '../utils/photoOutbox';
+import { isFirstVisitLabel } from '../utils/photoCategory';
 
 /**
  * Capture photo rapide « mode terrain ».
@@ -26,6 +27,9 @@ import { queuePhoto } from '../utils/photoOutbox';
  *  - projectId     : dossier photos du chantier où ranger les clichés (facultatif)
  *  - onClose       : fermeture du modal
  *  - onUploaded    : callback(count) après upload réussi (facultatif)
+ *  - defaultCategory : rubrique imposée à l'ouverture (facultatif). Sans elle,
+ *                    une première visite (client sans aucune photo, ou RDV
+ *                    intitulé « visite », « métré »…) range dans « Avant ».
  */
 const CATEGORIES = [
     { id: 'before', label: 'Avant' },
@@ -33,14 +37,39 @@ const CATEGORIES = [
     { id: 'after', label: 'Après' },
 ];
 
-const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId = null, onClose, onUploaded }) => {
+const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId = null, defaultCategory = null, onClose, onUploaded }) => {
     const { user } = useAuth();
     // Appareil photo (un cliché, ré-appuyable) et galerie (sélection multiple)
     // séparés : capture + multiple sur un même input ne fait ni l'un ni l'autre
     // correctement sur beaucoup de mobiles.
     const cameraInputRef = useRef(null);
     const galleryInputRef = useRef(null);
-    const [category, setCategory] = useState('during');
+    const initialCategory = defaultCategory || (isFirstVisitLabel(contextLabel) ? 'before' : 'during');
+    const [category, setCategory] = useState(initialCategory);
+    // Dès que l'artisan choisit lui-même une rubrique, on ne la change plus.
+    const categoryTouchedRef = useRef(false);
+    const chooseCategory = (id) => {
+        categoryTouchedRef.current = true;
+        setCategory(id);
+    };
+
+    // Première visite : le client (ou le dossier du chantier) n'a encore
+    // aucune photo → tout ce qu'on prend montre l'état « Avant » travaux.
+    useEffect(() => {
+        if (defaultCategory || initialCategory === 'before' || !clientId || !user?.id) return;
+        let cancelled = false;
+        let query = supabase
+            .from('project_photos')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', user.id)
+            .eq('client_id', clientId);
+        if (projectId) query = query.eq('project_id', projectId);
+        query.then(({ count, error }) => {
+            if (cancelled || error || categoryTouchedRef.current) return;
+            if (count === 0) setCategory('before');
+        });
+        return () => { cancelled = true; };
+    }, [clientId, projectId, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
     const [uploading, setUploading] = useState(false);
     const [photos, setPhotos] = useState([]); // { id, url }
     const [savedCount, setSavedCount] = useState(0);
@@ -193,7 +222,7 @@ const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId 
                             {CATEGORIES.map(c => (
                                 <button
                                     key={c.id}
-                                    onClick={() => setCategory(c.id)}
+                                    onClick={() => chooseCategory(c.id)}
                                     className={`py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
                                         category === c.id
                                             ? 'bg-blue-600 border-blue-600 text-white'
