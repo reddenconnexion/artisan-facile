@@ -49,6 +49,30 @@ describe('isBalanceInvoice', () => {
     });
 });
 
+describe('buildPaymentReceivedEmail — lien espace client', () => {
+    const userProfile = { company_name: 'Red Den Connexion' };
+    it("renvoie vers l'espace client quand le lien est connu", () => {
+        const { body } = buildPaymentReceivedEmail({
+            kind: 'deposit', invoice: { title: 'Acompte', total_ttc: 300 }, userProfile,
+            portalUrl: 'https://app.test/p/abc',
+        });
+        expect(body).toContain("ce qu'il vous reste à payer sont à jour dans votre espace client :\nhttps://app.test/p/abc");
+        // Le lien précède la formule de politesse et la signature.
+        expect(body.indexOf('https://app.test/p/abc')).toBeLessThan(body.indexOf('Bien cordialement'));
+    });
+    it('solde : invite à retrouver les documents, sans parler de reste à payer', () => {
+        const { body } = buildPaymentReceivedEmail({
+            kind: 'balance', invoice: { title: 'Facture de clôture' }, userProfile, portalUrl: 'https://app.test/p/abc',
+        });
+        expect(body).toContain('factures acquittées, photos) dans votre espace client :\nhttps://app.test/p/abc');
+        expect(body).not.toContain('reste à payer');
+    });
+    it('aucune ligne sans lien', () => {
+        const { body } = buildPaymentReceivedEmail({ kind: 'deposit', invoice: { title: 'Acompte' }, userProfile });
+        expect(body).not.toContain('espace client');
+    });
+});
+
 describe('isSituationInvoice', () => {
     it('reconnaît une situation par son contexte ou son titre', () => {
         expect(isSituationInvoice({ type: 'invoice', title: 'Cuisine', amendment_details: { situation: { index: 2 } } })).toBe(true);
