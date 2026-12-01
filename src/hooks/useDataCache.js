@@ -429,7 +429,10 @@ export function useUnreadPortalMessagesCount() {
 export function useInvalidateCache() {
     const queryClient = useQueryClient();
 
-    return {
+    // Fonctions stables d'un rendu à l'autre : elles servent de dépendances
+    // d'effets (ex. OfflineSync). Recréées à chaque rendu, elles relançaient
+    // l'effet en boucle (agenda rechargé ~15 fois par seconde, réseau saturé).
+    return useMemo(() => ({
         invalidateClients: () => queryClient.invalidateQueries({ queryKey: ['clients'] }),
         invalidateQuotes: () => {
             queryClient.invalidateQueries({ queryKey: ['quotes'] });
@@ -445,7 +448,7 @@ export function useInvalidateCache() {
         invalidateAll: () => queryClient.invalidateQueries(),
         invalidateInterventionReports: () => queryClient.invalidateQueries({ queryKey: ['interventionReports'] }),
         invalidateInterventionReport: (id) => queryClient.invalidateQueries({ queryKey: ['interventionReport', id] }),
-    };
+    }), [queryClient]);
 }
 
 // Mutation pour sauvegarder un devis

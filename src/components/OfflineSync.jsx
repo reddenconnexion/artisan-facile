@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloudOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
@@ -86,12 +86,17 @@ const OfflineSync = () => {
         };
     }, [refreshCount]);
 
-    // Ouverture de l'app et retour du réseau.
+    // Ouverture de l'app et retour du réseau — et seulement là : l'effet ne
+    // dépend pas de `sync` (lue via une ref), sinon une fonction recréée à
+    // chaque rendu le relançait en boucle et saturait le réseau.
+    const syncRef = useRef(sync);
+    syncRef.current = sync;
+    const userId = user?.id;
     useEffect(() => {
-        if (!user || !isOnline) return;
-        sync();
-        loadAgendaEvents(user.id).catch(() => {});
-    }, [user, isOnline, sync]);
+        if (!userId || !isOnline) return;
+        syncRef.current();
+        loadAgendaEvents(userId).catch(() => {});
+    }, [userId, isOnline]);
 
     // Nouvel essai régulier tant que des photos attendent (ex. réseau revenu
     // sans que le navigateur ne le signale).
