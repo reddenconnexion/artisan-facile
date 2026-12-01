@@ -165,7 +165,7 @@ const PolitiqueConfidentialite = () => {
                         </p>
                         <p className="mt-3 text-sm">
                             <span className="font-semibold text-gray-900">Assistant IA connecté (à votre initiative).</span>{' '}
-                            Si vous reliez vous-même votre compte à un assistant IA (Claude, ChatGPT…) depuis Réglages › Application, cet assistant peut lire, en lecture seule, vos clients, devis, factures, agenda et chiffre d'affaires, pour répondre à vos questions. Cet accès n'existe qu'après votre autorisation explicite, et vous pouvez le couper à tout moment au même endroit. Les données ainsi lues sont ensuite traitées par l'éditeur de l'assistant que vous avez choisi, selon ses propres conditions.
+                            Si vous reliez vous-même votre compte à un assistant IA (Claude, ChatGPT…) depuis Réglages › Application, cet assistant peut lire vos clients, devis, factures, agenda, bibliothèque de prix et chiffre d'affaires pour répondre à vos questions, et créer à votre demande des clients, des rendez-vous et des devis en brouillon. Il ne peut ni modifier, ni supprimer, ni envoyer quoi que ce soit à vos clients. Cet accès n'existe qu'après votre autorisation explicite, et vous pouvez le couper à tout moment au même endroit. Les données ainsi lues sont ensuite traitées par l'éditeur de l'assistant que vous avez choisi, selon ses propres conditions.
                         </p>
                     </section>
 

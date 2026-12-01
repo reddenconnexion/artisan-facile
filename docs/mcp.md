@@ -1,6 +1,6 @@
 # Serveur MCP — brancher Artisan Facile sur un assistant IA
 
-Version 1 : **lecture seule**. L'artisan relie son compte à Claude, ChatGPT ou
+Version 2 : lecture + **création de brouillons** (jamais de modification, de suppression ni d'envoi au client). L'artisan relie son compte à Claude, ChatGPT ou
 tout client MCP, et l'assistant peut lire ses données pour répondre à ses
 questions (« quelles factures sont impayées ? », « qu'est-ce que j'ai demain ? »).
 
@@ -14,10 +14,15 @@ questions (« quelles factures sont impayées ? », « qu'est-ce que j'ai demain
 
 Adresse du serveur : `https://vpqcmfsxrpctaiaydhsu.supabase.co/functions/v1/mcp`
 
-## Outils (lecture seule)
+## Outils
 
-`rechercher_clients`, `fiche_client`, `lister_devis`, `lister_factures_impayees`,
-`voir_document`, `consulter_agenda`, `chiffre_affaires`.
+Lecture (`tools.ts`) : `rechercher_clients`, `fiche_client`, `lister_devis`,
+`lister_factures_impayees`, `voir_document`, `consulter_agenda`, `chiffre_affaires`.
+
+Bibliothèque de prix et créations (`writeTools.ts`) : `chercher_prix`,
+`creer_client` (anti-doublon nom / e-mail / téléphone), `creer_brouillon_devis`
+(toujours `status = draft`, TVA selon le statut micro-entreprise, totaux calculés
+comme `quoteTotals.js`), `ajouter_rendez_vous` (anti-doublon date + heure + titre).
 
 Les règles métier reprennent celles de l'appli : factures impayées
 (`_shared/lib/unpaidInvoices.js`), CA encaissé (livre de recettes, `chantierMargin.js`),
@@ -33,8 +38,9 @@ OAuth 2.1 de Supabase Auth (PKCE + inscription dynamique des clients).
 4. L'artisan accepte → l'assistant reçoit un jeton au nom de l'artisan ; la RLS s'applique.
 
 Le jeton OAuth a les mêmes droits qu'une session de l'appli (Supabase ne gère pas
-encore de « scopes » sur mesure) : c'est le code du serveur MCP qui garantit la
-lecture seule. Ne jamais ajouter d'outil d'écriture sans confirmation côté artisan.
+encore de « scopes » sur mesure) : c'est le code du serveur MCP qui garantit qu'on ne fait
+que créer des brouillons. Ne jamais ajouter d'outil qui modifie, supprime ou envoie
+au client.
 
 ## Mise en service (tableau de bord Supabase, une seule fois)
 
@@ -50,5 +56,4 @@ fonction vérifie elle-même le jeton pour pouvoir répondre 401 + métadonnées
 
 ## Suite prévue
 
-- V2 : écriture (créer un client, brouillon de devis, rendez-vous), toujours en brouillon.
 - V3 : ouverture à tous les artisans, réservée à une formule payante, puis annuaire des connecteurs.
