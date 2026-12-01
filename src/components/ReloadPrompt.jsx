@@ -7,7 +7,7 @@ import { usePwaUpdate } from '../context/PwaUpdateContext'
 // la détection des mises à jour vivent dans PwaUpdateContext (source unique,
 // partagée avec le bouton du profil).
 function ReloadPrompt() {
-    const { offlineReady, setOfflineReady, needRefresh, setNeedRefresh, applyUpdate } = usePwaUpdate()
+    const { offlineReady, setOfflineReady, showBanner, setNeedRefresh, applyUpdate } = usePwaUpdate()
 
     const close = () => {
         setOfflineReady(false)
@@ -21,7 +21,7 @@ function ReloadPrompt() {
         }
     }, [offlineReady, setOfflineReady])
 
-    if (!needRefresh) return null
+    if (!showBanner) return null
 
     return (
         <div className="fixed inset-x-0 bottom-0 z-[9999] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
