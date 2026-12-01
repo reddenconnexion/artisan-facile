@@ -163,6 +163,10 @@ const PolitiqueConfidentialite = () => {
                         <p className="mt-3 text-sm">
                             Des clauses contractuelles de protection des données (DPA) sont en place avec chacun de ces sous-traitants.
                         </p>
+                        <p className="mt-3 text-sm">
+                            <span className="font-semibold text-gray-900">Assistant IA connecté (à votre initiative).</span>{' '}
+                            Si vous reliez vous-même votre compte à un assistant IA (Claude, ChatGPT…) depuis Réglages › Application, cet assistant peut lire, en lecture seule, vos clients, devis, factures, agenda et chiffre d'affaires, pour répondre à vos questions. Cet accès n'existe qu'après votre autorisation explicite, et vous pouvez le couper à tout moment au même endroit. Les données ainsi lues sont ensuite traitées par l'éditeur de l'assistant que vous avez choisi, selon ses propres conditions.
+                        </p>
                     </section>
 
                     <section>

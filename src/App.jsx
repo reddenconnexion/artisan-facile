@@ -183,6 +183,7 @@ if (typeof window !== 'undefined') {
 // Pages chargées à la demande (lazy loading avec retry)
 // Cela réduit le temps de chargement initial de ~50%
 const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
+const OAuthConsent = lazyWithRetry(() => import('./pages/OAuthConsent'));
 const ClientsHub = lazyWithRetry(() => import('./pages/ClientsHub'));
 const WorksitePilot = lazyWithRetry(() => import('./pages/CRM'));
 const ClientForm = lazyWithRetry(() => import('./pages/ClientForm'));
@@ -266,6 +267,13 @@ function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/reset-password" element={<ResetPassword />} />
+
+              {/* Autorisation d'un assistant IA (serveur MCP, OAuth Supabase) */}
+              <Route path="/oauth/consent" element={
+                <ProtectedRoute>
+                  <OAuthConsent />
+                </ProtectedRoute>
+              } />
 
               <Route path="/p/:token" element={<ClientPortal />} />
               <Route path="/q/:token" element={<PublicQuote />} />
