@@ -27,6 +27,7 @@ import AdvancedSettingsSection from './profile/AdvancedSettingsSection';
 import PdpSection from './profile/PdpSection';
 import LoginEmailSection from './profile/LoginEmailSection';
 import TotpSection from './profile/TotpSection';
+import ConnectedAiSection from './profile/ConnectedAiSection';
 import AppUpdateSection from './profile/AppUpdateSection';
 import ActivitySettings from './settings/ActivitySettings';
 
@@ -272,6 +273,9 @@ const Profile = () => {
 
             {/* Double authentification (facultative) */}
             <TotpSection user={user} />
+
+            {/* Assistant IA (serveur MCP) : adresse du connecteur et accès accordés */}
+            <ConnectedAiSection user={user} />
 
             {/* Zone de Danger / Maintenance */}
             <LoginEmailSection

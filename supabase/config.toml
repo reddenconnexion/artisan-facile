@@ -46,3 +46,9 @@ verify_jwt = false
 # x-cron-secret, sans JWT (le secret est vérifié par la fonction).
 [functions.onboarding-nudge]
 verify_jwt = false
+
+# Serveur MCP (assistants IA) : l'authentification OAuth est gérée dans la
+# fonction, qui doit pouvoir répondre 401 + WWW-Authenticate et servir ses
+# métadonnées /.well-known sans JWT.
+[functions.mcp]
+verify_jwt = false
