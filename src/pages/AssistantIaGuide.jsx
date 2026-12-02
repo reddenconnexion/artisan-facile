@@ -3,7 +3,9 @@ import { toast } from 'sonner';
 import {
     Bot, ArrowLeft, Copy, ChevronRight, Eye, PenLine, ShieldCheck, Ban, MessageSquare, Settings, HelpCircle,
 } from 'lucide-react';
-import { MCP_URL, MCP_SETTINGS_PATH } from '../constants/mcp';
+import { MCP_URL, MCP_SETTINGS_PATH, MCP_PUBLIC_GUIDE_PATH } from '../constants/mcp';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { ROUTE_META } from '../content/publicPages';
 
 // Page d'aide « Assistant IA » : brancher Artisan Facile sur Claude, ChatGPT…
 // (serveur MCP, voir docs/mcp.md). Écrite pour un artisan, sans jargon.
@@ -49,7 +51,7 @@ const FAQ = [
     },
     {
         q: 'Est-ce que ça coûte quelque chose ?',
-        a: 'Le connecteur est inclus dans Artisan Facile. Seul l’abonnement à votre assistant IA, si vous en avez un, reste à votre charge.',
+        a: 'Poser des questions à votre assistant (impayés, agenda, devis, prix) est gratuit. Lui faire créer des clients, des rendez-vous et des brouillons de devis fait partie de la formule Pro. L’abonnement à votre assistant IA, si vous en avez un, reste à votre charge.',
     },
     {
         q: 'Mes données sont-elles en sécurité ?',
@@ -100,7 +102,10 @@ const Step = ({ number, title, children }) => (
     </div>
 );
 
-const AssistantIaGuide = () => {
+// `publicView` : même contenu servi sans compte à /assistant-ia (documentation
+// publique du connecteur) ; les liens vers l'appli deviennent des liens d'inscription.
+const AssistantIaGuide = ({ publicView = false }) => {
+    usePageMeta(publicView ? { ...ROUTE_META[MCP_PUBLIC_GUIDE_PATH], path: MCP_PUBLIC_GUIDE_PATH } : {});
     const copyUrl = async () => {
         try {
             await navigator.clipboard.writeText(MCP_URL);
@@ -111,9 +116,10 @@ const AssistantIaGuide = () => {
     };
 
     return (
+        <div className={publicView ? 'min-h-screen bg-gray-50 px-4 py-8' : ''}>
         <div className="max-w-2xl mx-auto pb-12">
-            <Link to="/app/guide" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 mb-4">
-                <ArrowLeft className="w-4 h-4" /> Guide de l’application
+            <Link to={publicView ? '/' : '/app/guide'} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 mb-4">
+                <ArrowLeft className="w-4 h-4" /> {publicView ? 'Artisan Facile' : 'Guide de l’application'}
             </Link>
 
             <div className="mb-6">
@@ -148,7 +154,7 @@ const AssistantIaGuide = () => {
                 <List items={CAN_READ} mark="✓" markClass="text-green-600" />
             </Card>
 
-            <Card icon={PenLine} color="bg-violet-600" title="Ce qu’il peut préparer pour vous">
+            <Card icon={PenLine} color="bg-violet-600" title="Ce qu’il peut préparer pour vous (formule Pro)">
                 <List items={CAN_PREPARE} mark="✓" markClass="text-violet-600" />
                 <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                     Il vous résume ce qu’il va créer et vous demande votre accord avant.
@@ -188,9 +194,15 @@ const AssistantIaGuide = () => {
                 <Step number="4" title="Cliquez sur « Autoriser »">
                     C’est prêt : posez votre première question.
                 </Step>
-                <Link to={MCP_SETTINGS_PATH} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline">
-                    Voir les assistants autorisés ou couper l’accès <ChevronRight className="w-3.5 h-3.5" />
-                </Link>
+                {publicView ? (
+                    <Link to="/register" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:underline">
+                        Pas encore de compte ? Créez-le gratuitement <ChevronRight className="w-3.5 h-3.5" />
+                    </Link>
+                ) : (
+                    <Link to={MCP_SETTINGS_PATH} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline">
+                        Voir les assistants autorisés ou couper l’accès <ChevronRight className="w-3.5 h-3.5" />
+                    </Link>
+                )}
             </Card>
 
             <Card icon={MessageSquare} color="bg-amber-500" title="Exemples de questions">
@@ -214,6 +226,13 @@ const AssistantIaGuide = () => {
                     ))}
                 </div>
             </Card>
+
+            <p className="text-xs text-gray-500 dark:text-gray-400 text-center mt-6">
+                Une question, un souci de connexion ? Écrivez à{' '}
+                <a href="mailto:contact@artisanfacile.fr" className="underline">contact@artisanfacile.fr</a>.{' '}
+                <Link to="/politique-confidentialite" className="underline">Politique de confidentialité</Link>
+            </p>
+        </div>
         </div>
     );
 };

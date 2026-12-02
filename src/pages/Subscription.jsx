@@ -19,7 +19,7 @@ import AutopilotSettings from '../components/AutopilotSettings';
 import { useAutopilot } from '../hooks/useAutopilot';
 import { formatCurrencyRounded } from '../utils/format';
 
-const BENEFIT_ICONS = { quotes: FileText, invoices: Receipt, reviews: Star, summary: BellRing, voice: Mic };
+const BENEFIT_ICONS = { quotes: FileText, invoices: Receipt, reviews: Star, summary: BellRing, assistant: Bot, voice: Mic };
 
 // Comparatif en mots simples : ce que l'artisan fait lui-même en gratuit,
 // ce que l'appli fait pour lui en Pro.
