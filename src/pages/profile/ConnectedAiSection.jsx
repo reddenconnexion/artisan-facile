@@ -1,20 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Bot, Copy, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bot, Copy, Trash2, BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../utils/supabase';
 import { Button } from '../../components/ui';
 import { useConfirm } from '../../context/ConfirmContext';
 import { formatDate } from '../../utils/format';
-import { isAdmin } from '../../constants/admin';
-
-// Adresse du serveur MCP (Edge Function `mcp`) à coller dans l'assistant IA.
-const MCP_URL = `${(import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')}/functions/v1/mcp`;
+import { MCP_URL, MCP_GUIDE_PATH } from '../../constants/mcp';
 
 // Réglages › Application : brancher Artisan Facile sur son assistant IA
 // (Claude, ChatGPT…) et voir / couper les accès déjà accordés.
 const ConnectedAiSection = ({ user }) => {
     const confirm = useConfirm();
     const [grants, setGrants] = useState(null);
+    const sectionRef = useRef(null);
+
+    // Lien direct depuis la page d'aide : …?tab=application#assistant-ia
+    useEffect(() => {
+        if (window.location.hash === '#assistant-ia') {
+            sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, []);
 
     const load = useCallback(() => supabase.auth.oauth.listGrants().then(({ data, error }) => {
         setGrants(error ? [] : (data || []));
@@ -28,8 +34,7 @@ const ConnectedAiSection = ({ user }) => {
         return () => { cancelled = true; };
     }, []);
 
-    // Phase de test : visible du seul administrateur tant que la V1 n'est pas validée.
-    if (user?.is_anonymous || !isAdmin(user)) return null;
+    if (user?.is_anonymous) return null;
 
     const copyUrl = async () => {
         try {
@@ -58,7 +63,7 @@ const ConnectedAiSection = ({ user }) => {
     };
 
     return (
-        <div className="mt-8 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
+        <div id="assistant-ia" ref={sectionRef} className="mt-8 scroll-mt-20 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
             <div className="p-8">
                 <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1 flex items-center">
                     <Bot className="w-5 h-5 mr-2 text-blue-600" />
@@ -80,6 +85,9 @@ const ConnectedAiSection = ({ user }) => {
                 <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
                     Dans votre assistant, ajoutez un connecteur personnalisé avec cette adresse, puis connectez-vous avec votre compte Artisan Facile.
                 </p>
+                <Link to={MCP_GUIDE_PATH} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline">
+                    <BookOpen className="w-4 h-4" /> Comment ça marche, pas à pas
+                </Link>
 
                 {grants && grants.length > 0 && (
                     <div className="mt-6">
