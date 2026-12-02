@@ -1,8 +1,8 @@
-// Outils MCP d'Artisan Facile — version 1 : lecture seule.
+// Outils MCP d'Artisan Facile — lecture (les créations sont dans writeTools.ts).
 //
 // Chaque outil reçoit un client Supabase aux droits de l'artisan connecté
 // (jeton OAuth) : la RLS ne laisse voir que ses propres données. On filtre en
-// plus sur `user_id` par précaution. Aucun outil n'écrit en base.
+// plus sur `user_id` par précaution. Les outils de ce fichier n'écrivent pas.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
@@ -14,6 +14,8 @@ export interface ToolDef {
     title: string;
     description: string;
     inputSchema: Record<string, unknown>;
+    /** false pour un outil qui crée des données (lecture seule par défaut). */
+    readOnly?: boolean;
     run: (args: ToolArgs, ctx: ToolContext) => Promise<unknown>;
 }
 

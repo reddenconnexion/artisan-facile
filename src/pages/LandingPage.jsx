@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { CheckCircle, ArrowRight, Shield, Zap, Smartphone, Calendar, FileText, Users, Loader2, X, Radio, Building2, BadgeCheck } from 'lucide-react';
+import { CheckCircle, ArrowRight, Shield, Zap, Smartphone, Calendar, FileText, Users, Loader2, X, Radio, Building2, BadgeCheck, Bot, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
 import { useFounderSpots } from '../hooks/useFounderSpots';
@@ -109,6 +109,13 @@ const LandingPage = () => {
                                     <BadgeCheck className="w-3.5 h-3.5" />
                                     Conforme réforme 2026
                                 </div>
+                                <a
+                                    href="#assistant-ia"
+                                    className="inline-flex items-center gap-1.5 bg-violet-100 text-violet-700 px-3 py-1.5 rounded-full text-xs font-bold border border-violet-200 hover:bg-violet-200 transition-colors"
+                                >
+                                    <Bot className="w-3.5 h-3.5" />
+                                    Nouveau : dans votre assistant IA
+                                </a>
                             </div>
 
                             <h1 className="text-4xl md:text-5xl font-extrabold text-gray-900 leading-tight mb-5">
@@ -316,6 +323,86 @@ const LandingPage = () => {
                                     </span>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* Nouveauté : Artisan Facile dans l'assistant IA (serveur MCP) */}
+            <section id="assistant-ia" className="py-20 bg-gradient-to-br from-violet-50 via-white to-blue-50 border-b border-gray-100 scroll-mt-16">
+                <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                        <div>
+                            <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-violet-100 text-violet-700 rounded-full text-sm font-bold mb-5">
+                                <Bot className="w-4 h-4" /> Nouveau
+                            </span>
+                            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 mb-4">
+                                Parlez à votre IA,<br />
+                                <span className="text-violet-600">elle connaît vos chantiers.</span>
+                            </h2>
+                            <p className="text-gray-600 text-lg leading-relaxed mb-6">
+                                Reliez Artisan Facile à votre assistant IA (Claude, et les autres assistants compatibles)
+                                et posez-lui vos questions comme à une secrétaire. Il répond avec vos vrais chiffres
+                                et vous prépare clients, rendez-vous et devis.
+                            </p>
+                            <ul className="space-y-3 mb-8">
+                                {[
+                                    '« Qui ne m’a pas encore payé ? » : vos factures en retard, en 3 secondes',
+                                    '« Qu’est-ce que j’ai demain ? » : vos rendez-vous et leurs adresses',
+                                    '« Prépare un devis pour 3 prises » : un brouillon chiffré avec vos prix',
+                                ].map((item) => (
+                                    <li key={item} className="flex items-start gap-3 text-gray-700">
+                                        <CheckCircle className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
+                                        {item}
+                                    </li>
+                                ))}
+                            </ul>
+                            <p className="flex items-start gap-2 text-sm text-gray-500 mb-8">
+                                <ShieldCheck className="w-5 h-5 text-violet-600 flex-shrink-0" />
+                                Vous gardez la main : l’IA ne voit que votre compte, n’envoie rien à vos clients
+                                et ses devis restent en brouillon jusqu’à ce que vous les validiez.
+                            </p>
+                            <Link
+                                to={user ? '/app/guide/assistant-ia' : '/register'}
+                                className="inline-flex items-center gap-2 px-6 py-3 bg-violet-600 text-white font-semibold rounded-xl hover:bg-violet-700 transition-colors"
+                            >
+                                {user ? 'Activer mon assistant IA' : 'Créer mon compte et essayer'}
+                                <ArrowRight className="w-4 h-4" />
+                            </Link>
+                            <p className="text-xs text-gray-400 mt-3">Installation en 2 minutes, inclus dans Artisan Facile.</p>
+                        </div>
+
+                        {/* Exemple de conversation */}
+                        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 space-y-4">
+                            <div className="flex items-center gap-2 pb-3 border-b border-gray-100">
+                                <div className="w-8 h-8 bg-violet-600 rounded-lg flex items-center justify-center">
+                                    <Bot className="w-4 h-4 text-white" />
+                                </div>
+                                <span className="text-sm font-semibold text-gray-900">Votre assistant IA</span>
+                                <span className="ml-auto text-[11px] text-gray-400">connecté à Artisan Facile</span>
+                            </div>
+                            <div className="flex justify-end">
+                                <p className="bg-blue-600 text-white text-sm rounded-2xl rounded-br-sm px-4 py-2 max-w-[85%]">
+                                    Qui ne m’a pas encore payé ?
+                                </p>
+                            </div>
+                            <div className="flex justify-start">
+                                <p className="bg-gray-100 text-gray-800 text-sm rounded-2xl rounded-bl-sm px-4 py-2 max-w-[90%]">
+                                    Deux factures attendent : <strong>{'480\u00a0€'}</strong> pour un dépannage (échéance le 15)
+                                    et <strong>{'1\u00a0250\u00a0€'}</strong> d’acompte matériel, en retard de 5 jours.
+                                </p>
+                            </div>
+                            <div className="flex justify-end">
+                                <p className="bg-blue-600 text-white text-sm rounded-2xl rounded-br-sm px-4 py-2 max-w-[85%]">
+                                    Mets-moi une visite chez Mme Durand jeudi à 14 h.
+                                </p>
+                            </div>
+                            <div className="flex justify-start">
+                                <p className="bg-gray-100 text-gray-800 text-sm rounded-2xl rounded-bl-sm px-4 py-2 max-w-[90%]">
+                                    C’est noté dans votre agenda : jeudi 14 h, visite chez Mme Durand, 12 rue des Lilas.
+                                </p>
+                            </div>
+                            <p className="text-[11px] text-gray-400 text-center pt-1">Exemple de conversation</p>
                         </div>
                     </div>
                 </div>

@@ -5,12 +5,12 @@ import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui';
 
-// Ce que l'assistant pourra lire (serveur MCP, version lecture seule).
+// Ce que l'assistant pourra faire (serveur MCP, version 2).
 const ACCESS_LIST = [
-    'Vos clients et leurs coordonnées',
-    'Vos devis, avenants et factures (lignes, montants, statuts)',
-    'Vos factures impayées et votre chiffre d’affaires encaissé',
-    'Votre agenda de rendez-vous et de chantiers',
+    'Lire vos clients, devis, factures, agenda et chiffre d’affaires',
+    'Consulter votre bibliothèque de prix',
+    'Créer des clients et des rendez-vous',
+    'Préparer des devis en brouillon, que vous relisez avant tout envoi',
 ];
 
 // Page d'autorisation OAuth : Supabase Auth y renvoie l'artisan quand un
@@ -100,7 +100,7 @@ const OAuthConsent = () => {
                         </p>
 
                         <div className="mt-6">
-                            <p className="text-sm font-semibold text-gray-900 dark:text-white mb-2">L’assistant pourra lire :</p>
+                            <p className="text-sm font-semibold text-gray-900 dark:text-white mb-2">L’assistant pourra :</p>
                             <ul className="space-y-1.5">
                                 {ACCESS_LIST.map((item) => (
                                     <li key={item} className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
@@ -111,7 +111,7 @@ const OAuthConsent = () => {
                             </ul>
                             <p className="mt-4 flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
                                 <ShieldCheck className="w-4 h-4 mt-0.5 text-blue-600 shrink-0" />
-                                Lecture seule : il ne peut rien modifier, rien supprimer, ni rien envoyer à vos clients.
+                                Il ne peut rien modifier, rien supprimer, ni rien envoyer à vos clients : les devis restent en brouillon jusqu’à ce que vous les envoyiez vous-même.
                                 Vous pouvez couper l’accès à tout moment dans Réglages › Application.
                             </p>
                         </div>

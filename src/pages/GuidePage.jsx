@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { MCP_GUIDE_PATH } from '../constants/mcp';
 import {
     BookOpen, Building2, Users, FileText, Send, BarChart3, Sparkles, Mic,
-    Smartphone, ChevronRight, ChevronDown, CheckCircle, Keyboard, Bell, Star, Zap, HelpCircle
+    Smartphone, ChevronRight, ChevronDown, CheckCircle, Keyboard, Bell, Star, Zap, HelpCircle, Bot
 } from 'lucide-react';
 
 const Section = ({ icon: Icon, iconBg, title, id, children }) => {
@@ -82,6 +83,24 @@ const GuidePage = () => {
                     ))}
                 </div>
             </div>
+
+            {/* Nouveauté : connecteur assistant IA */}
+            <Link
+                to={MCP_GUIDE_PATH}
+                className="flex items-center gap-3 bg-white dark:bg-gray-900 rounded-xl border border-blue-200 dark:border-blue-900 p-4 mb-6 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+            >
+                <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <Bot className="w-5 h-5 text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                        Artisan Facile dans votre assistant IA
+                        <span className="text-[10px] font-bold uppercase text-blue-700 bg-blue-100 rounded-full px-2 py-0.5">Nouveau</span>
+                    </p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">Demandez « qui ne m’a pas payé ? » à Claude ou ChatGPT, faites-lui préparer vos devis.</p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            </Link>
 
             {/* === PROFIL === */}
             <Section icon={Building2} iconBg="bg-amber-500" title="1. Votre profil artisan">
