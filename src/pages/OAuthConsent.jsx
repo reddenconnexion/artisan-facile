@@ -9,8 +9,8 @@ import { Button } from '../components/ui';
 const ACCESS_LIST = [
     'Lire vos clients, devis, factures, agenda et chiffre d’affaires',
     'Consulter votre bibliothèque de prix',
-    'Créer des clients et des rendez-vous',
-    'Préparer des devis en brouillon, que vous relisez avant tout envoi',
+    'Créer des clients et des rendez-vous (formule Pro)',
+    'Préparer des devis en brouillon, que vous relisez avant tout envoi (formule Pro)',
 ];
 
 // Page d'autorisation OAuth : Supabase Auth y renvoie l'artisan quand un

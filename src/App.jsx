@@ -259,6 +259,7 @@ function App() {
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/" element={<LandingPage />} />
+              <Route path="/assistant-ia" element={<AssistantIaGuide publicView />} />
               <Route path="/mentions-legales" element={<MentionsLegales />} />
               <Route path="/politique-confidentialite" element={<PolitiqueConfidentialite />} />
               {/* Pages publiques de contenu (référencement), pré-rendues en HTML à la construction */}

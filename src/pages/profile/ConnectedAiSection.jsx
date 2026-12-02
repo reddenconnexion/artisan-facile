@@ -72,7 +72,7 @@ const ConnectedAiSection = ({ user }) => {
                 </h3>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
                     Reliez Artisan Facile à votre assistant IA (Claude, ChatGPT…) pour lui poser des questions sur vos clients,
-                    devis, factures et agenda, et lui faire préparer clients, rendez-vous et brouillons de devis. Rien n’est envoyé à vos clients sans vous.
+                    devis, factures et agenda (gratuit), et lui faire préparer clients, rendez-vous et brouillons de devis (formule Pro). Rien n’est envoyé à vos clients sans vous.
                 </p>
 
                 <p className="text-sm font-medium text-gray-900 dark:text-white mb-1">Adresse du connecteur</p>

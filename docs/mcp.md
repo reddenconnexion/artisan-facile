@@ -12,7 +12,24 @@ questions (« quelles factures sont impayées ? », « qu'est-ce que j'ai demain
 | `src/pages/OAuthConsent.jsx` | Page `/oauth/consent` : l'artisan accepte ou refuse l'assistant. |
 | `src/pages/profile/ConnectedAiSection.jsx` | Réglages › Application : adresse du connecteur, assistants autorisés, couper l'accès. |
 
-Adresse du serveur : `https://vpqcmfsxrpctaiaydhsu.supabase.co/functions/v1/mcp`
+Adresse publique : `https://mcp.artisanfacile.fr/mcp`. Vercel la réécrit vers la
+fonction avec le suffixe `/pub` (`vercel.json`, règles limitées à l'hôte
+`mcp.artisanfacile.fr`) ; la fonction annonce alors cette adresse comme ressource
+OAuth. L'adresse Supabase directe
+(`https://vpqcmfsxrpctaiaydhsu.supabase.co/functions/v1/mcp`) reste valable pour
+les connexions déjà en place.
+
+Mise en service du sous-domaine : ajouter `mcp.artisanfacile.fr` au projet Vercel,
+puis créer chez OVH l'enregistrement CNAME indiqué par Vercel.
+
+## Formules
+
+- Gratuit : tous les outils de lecture, dont `chercher_prix`.
+- Pro (`profiles.plan` = `pro` ou `owner`) : les outils de création
+  (`readOnly: false`). Vérifié côté serveur dans `index.ts` ; un compte gratuit
+  reçoit un message clair avec le lien d'abonnement.
+
+Documentation publique : `/assistant-ia` (même composant que l'aide de l'appli).
 
 ## Outils
 
@@ -56,4 +73,4 @@ fonction vérifie elle-même le jeton pour pouvoir répondre 401 + métadonnées
 
 ## Suite prévue
 
-- V3 : ouverture à tous les artisans, réservée à une formule payante, puis annuaire des connecteurs.
+- Annuaire des connecteurs de Claude : soumission sur claude.ai/directory/manage (compte de test rempli, documentation `/assistant-ia`, politique de confidentialité).

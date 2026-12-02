@@ -128,6 +128,13 @@ export const PRO_BENEFITS = [
         free: false,
     },
     {
+        key: 'assistant',
+        pro: "Clients, rendez-vous et devis préparés",
+        title: 'Votre assistant IA prépare vos devis',
+        text: "Reliez Artisan Facile à votre assistant IA (Claude…) : il crée le client, pose le rendez-vous et prépare le devis en brouillon avec vos prix. Vous relisez, vous envoyez.",
+        free: 'Il répond à vos questions (impayés, agenda, devis)',
+    },
+    {
         key: 'voice',
         pro: "Sans limite, rien à régler",
         title: 'Vos devis dictés, sans limite',

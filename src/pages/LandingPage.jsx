@@ -369,7 +369,10 @@ const LandingPage = () => {
                                 {user ? 'Activer mon assistant IA' : 'Créer mon compte et essayer'}
                                 <ArrowRight className="w-4 h-4" />
                             </Link>
-                            <p className="text-xs text-gray-400 mt-3">Installation en 2 minutes, inclus dans Artisan Facile.</p>
+                            <p className="text-xs text-gray-500 mt-3">
+                                Poser vos questions : gratuit. Faire préparer clients, rendez-vous et devis : formule Pro.{' '}
+                                <Link to="/assistant-ia" className="underline hover:text-violet-700">Comment ça marche</Link>
+                            </p>
                         </div>
 
                         {/* Exemple de conversation */}

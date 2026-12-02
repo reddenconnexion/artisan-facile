@@ -26,6 +26,10 @@ export const ROUTE_META = {
         title: 'Créer un compte gratuit | Artisan Facile',
         description: "Inscription gratuite en 30 secondes, sans carte bancaire. Créez votre premier devis professionnel d'artisan dès aujourd'hui.",
     },
+    '/assistant-ia': {
+        title: 'Artisan Facile dans votre assistant IA (Claude, MCP) | Artisan Facile',
+        description: "Reliez Artisan Facile à votre assistant IA : demandez qui ne vous a pas payé, ce que vous avez demain, et faites préparer clients, rendez-vous et devis en brouillon. Installation en 2 minutes.",
+    },
     '/mentions-legales': {
         title: 'Mentions légales | Artisan Facile',
         description: "Éditeur, hébergement, propriété intellectuelle et données personnelles du site artisanfacile.fr.",

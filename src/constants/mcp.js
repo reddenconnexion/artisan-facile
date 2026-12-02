@@ -1,7 +1,11 @@
 // Connecteur « Assistant IA » (serveur MCP, Edge Function `mcp`).
 
-/** Adresse à coller dans l'assistant IA (Claude, ChatGPT…). */
-export const MCP_URL = `${(import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')}/functions/v1/mcp`;
+/** Adresse à coller dans l'assistant IA (Claude, ChatGPT…). Vercel la réécrit
+ *  vers la fonction Supabase (voir vercel.json). */
+export const MCP_URL = 'https://mcp.artisanfacile.fr/mcp';
+
+/** Page d'aide publique (lisible sans compte, sert de documentation). */
+export const MCP_PUBLIC_GUIDE_PATH = '/assistant-ia';
 
 /** Page d'aide dans l'appli. */
 export const MCP_GUIDE_PATH = '/app/guide/assistant-ia';
