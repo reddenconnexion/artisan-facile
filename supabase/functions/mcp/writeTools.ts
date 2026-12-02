@@ -187,7 +187,7 @@ const creerBrouillonDevis: ToolDef = {
     name: 'creer_brouillon_devis',
     title: 'Créer un brouillon de devis',
     readOnly: false,
-    description: "Crée un devis en BROUILLON pour un client existant. Rien n'est envoyé au client : l'artisan le relit, le complète et l'envoie lui-même depuis Artisan Facile (lien renvoyé). Chiffrer de préférence avec chercher_prix. La TVA suit le statut de l'artisan (franchise pour un micro-entrepreneur).",
+    description: "Crée un devis en BROUILLON pour un client existant. Rien n'est envoyé au client : l'artisan le relit, le complète et l'envoie lui-même depuis Artisan Facile (lien renvoyé). Les lignes peuvent reprendre les prix de la bibliothèque de l'artisan. La TVA suit le statut de l'artisan (franchise pour un micro-entrepreneur).",
     inputSchema: {
         type: 'object',
         properties: {
