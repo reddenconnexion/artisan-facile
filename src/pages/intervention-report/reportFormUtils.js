@@ -62,7 +62,7 @@ export const contentSnapshot = (data) => ({
     signer_name: data.signer_name || '',
     materials_used: (data.materials_used || [])
         .filter(m => (m.description || '').trim())
-        .map(m => [m.description, String(m.quantity), m.unit, String(m.price)]),
+        .map(m => [m.kind || '', m.description, String(m.quantity), m.unit, String(m.price)]),
     photos: (data.photos || []).map(p => p.url),
     milestones: (data.milestones || []).map(m => [m.id, m.notes || '']),
 });

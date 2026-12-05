@@ -1,9 +1,13 @@
 import { Plus, Trash2, Package } from 'lucide-react';
+import { splitReportLines } from '../../utils/reportForfaits';
 
 export const MaterialsSection = ({
     formData, isSiteVisit, materialsTotal,
     addMaterial, updateMaterial, removeMaterial,
-}) => (
+}) => {
+    // Les forfaits ont leur propre section.
+    const { materials } = splitReportLines(formData.materials_used);
+    return (
     <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-6 space-y-4">
         <div className="flex items-center justify-between">
             <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
@@ -19,7 +23,7 @@ export const MaterialsSection = ({
             </button>
         </div>
 
-        {formData.materials_used.length === 0 ? (
+        {materials.length === 0 ? (
             <p className="text-sm text-gray-400 dark:text-gray-500 italic">Aucun matériau renseigné</p>
         ) : (
             <div className="space-y-2">
@@ -31,7 +35,7 @@ export const MaterialsSection = ({
                     <span className="col-span-2">P.U. (€)</span>
                     <span className="col-span-1"></span>
                 </div>
-                {formData.materials_used.map(material => (
+                {materials.map(material => (
                     <div key={material.id} className="grid grid-cols-12 gap-2 items-center">
                         <input
                             type="text"
@@ -84,4 +88,5 @@ export const MaterialsSection = ({
             </div>
         )}
     </div>
-);
+    );
+};

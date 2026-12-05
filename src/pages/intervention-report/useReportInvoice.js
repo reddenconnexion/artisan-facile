@@ -4,6 +4,7 @@ import { supabase } from '../../utils/supabase';
 import { clientGreetingName } from '../../utils/clientGreeting';
 import { generateInterventionReportPDF } from '../../utils/pdfGenerator';
 import { formatDate } from '../../utils/format';
+import { forfaitInvoiceItems, splitReportLines } from '../../utils/reportForfaits';
 
 /**
  * Facturation depuis le rapport : facture liée, clôture (facture générée +
@@ -210,8 +211,9 @@ export const useReportInvoice = ({
 
             // Dépannage sans devis : la facture reprend le matériel et la
             // main-d'œuvre du rapport.
-            // --- 1. Matériel du rapport ---
-            const reportMaterials = (formData.materials_used || [])
+            // --- 1. Forfaits (main-d'œuvre) et matériel du rapport ---
+            const forfaitItems = forfaitInvoiceItems(formData.materials_used);
+            const reportMaterials = splitReportLines(formData.materials_used).materials
                 .filter(m => m.description?.trim())
                 .map(m => ({
                     description: `[Matériel rapport] ${m.description}`,
@@ -236,7 +238,7 @@ export const useReportInvoice = ({
                 }]
                 : [];
 
-            const items = [...reportMaterials, ...laborItems];
+            const items = [...forfaitItems, ...laborItems, ...reportMaterials];
             if (items.length === 0) {
                 items.push({ description: formData.title || 'Intervention', quantity: 1, unit: 'forfait', price: 0, buying_price: 0, type: 'service' });
             }
@@ -329,7 +331,9 @@ export const useReportInvoice = ({
 
     const handleCreateInvoiceFromReport = () => {
         const now = Date.now();
-        const materials = (formData.materials_used || [])
+        const forfaits = forfaitInvoiceItems(formData.materials_used)
+            .map((f, i) => ({ id: now + i + 50, ...f }));
+        const materials = splitReportLines(formData.materials_used).materials
             .filter(m => m.description?.trim())
             .map((m, i) => ({
                 id: now + i + 100,
@@ -353,7 +357,7 @@ export const useReportInvoice = ({
                 buying_price: 0,
                 type: 'service',
             }]
-            : [{
+            : forfaits.length ? [] : [{
                 id: now,
                 description: formData.work_done || formData.description || formData.title || 'Intervention',
                 quantity: 1,
@@ -363,7 +367,7 @@ export const useReportInvoice = ({
                 type: 'service',
             }];
 
-        const items = [...laborItems, ...materials];
+        const items = [...forfaits, ...laborItems, ...materials];
         const notes = [
             `Rapport d'intervention ${formData.report_number || ''} du ${formData.date || ''}`,
             formData.work_done || formData.description || '',
