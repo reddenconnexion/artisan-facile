@@ -1,4 +1,4 @@
-import { ClipboardList, Save, ArrowLeft, FileDown, PenLine, CheckCircle, Send, Sparkles, ExternalLink, FileCheck, FilePlus, Star, WifiOff } from 'lucide-react';
+import { ClipboardList, Save, ArrowLeft, FileDown, PenLine, CheckCircle, Send, Sparkles, ExternalLink, FileCheck, FilePlus, Star, WifiOff, Mail } from 'lucide-react';
 import { OverflowMenu } from '../../components/ui';
 
 // En-tête du rapport : titre, statut et actions. Seule la prochaine étape
@@ -8,14 +8,29 @@ export const ReportHeader = ({
     isSiteVisit, isEditing, formData, userProfile, isOnline,
     saving, exporting, linkedInvoice, navigate,
     handleLeave, handleSave, handleExportPDF, handleMarkCompleted,
-    handleResendInvoice, handleCreateInvoiceFromReport, handleCreateDevisFromVisit,
+    handleResendInvoice, handleSendReport, handleCreateInvoiceFromReport, handleCreateDevisFromVisit,
     openSignaturePad, setShowReviewRequestModal,
 }) => {
     const isDone = formData.status === 'completed' || formData.status === 'signed';
+    // Facture déjà payée : plus rien à réclamer, l'envoi du rapport passe devant.
+    const invoicePaid = linkedInvoice?.status === 'paid';
+
+    // Envoi du rapport seul (sans facture), PDF joint.
+    const sendReport = !isSiteVisit && handleSendReport && {
+        key: 'send-report',
+        label: 'Envoyer le rapport',
+        icon: Mail,
+        onClick: handleSendReport,
+        disabled: saving,
+        title: 'Envoyer le rapport au client par mail, sans la facture',
+        buttonClass: 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-700 hover:bg-sky-100 dark:hover:bg-sky-900/40',
+        iconClassName: 'text-sky-600',
+    };
 
     // Actions possibles, de la plus urgente à la moins urgente : la première
     // est affichée en bouton, les suivantes passent dans le menu.
     const actions = [
+        invoicePaid && sendReport,
         isSiteVisit && {
             key: 'devis',
             label: 'Créer le devis final',
@@ -57,6 +72,7 @@ export const ReportHeader = ({
             buttonClass: 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/40',
             iconClassName: 'text-blue-600',
         },
+        !invoicePaid && sendReport,
         linkedInvoice && {
             key: 'view-invoice',
             label: 'Voir la facture',
