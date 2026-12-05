@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { validateFiles, UPLOAD_PRESETS } from '../../utils/uploadValidation';
 import { compressImageFile } from '../../utils/mediaConverters';
@@ -7,6 +7,7 @@ import { supabase } from '../../utils/supabase';
 import { useBurstCamera } from '../../hooks/useBurstCamera';
 import { rotateSavedPhoto, rotationErrorMessage } from '../../utils/rotateSavedPhoto';
 import { blockIfOffline } from './reportFormUtils';
+import { imagesFromClipboard } from '../../utils/clipboardImages';
 
 /**
  * Photos de l'intervention : envoi (galerie, appareil photo en rafale ou
@@ -162,5 +163,23 @@ export const useReportPhotos = ({
         }
     };
 
+    // Collage (Ctrl/⌘+V) d'une capture d'écran ou d'une image copiée, n'importe
+    // où sur le rapport. On n'intercepte QUE si le presse-papiers contient une
+    // image : le collage de texte dans un champ reste intact. Le dernier
+    // handlePhotoUpload est lu via une ref (écouteur posé une seule fois).
+    const uploadRef = useRef(handlePhotoUpload);
+    uploadRef.current = handlePhotoUpload;
+    useEffect(() => {
+        const onPaste = (e) => {
+            const images = imagesFromClipboard(e.clipboardData);
+            if (images.length === 0) return;
+            e.preventDefault();
+            uploadRef.current({ target: { files: images, value: '' } });
+        };
+        window.addEventListener('paste', onPaste);
+        return () => window.removeEventListener('paste', onPaste);
+    }, []);
+
     return { nativePhotoRef, openCamera, camera, handlePhotoUpload, removePhoto, rotatePhoto };
 };
+
