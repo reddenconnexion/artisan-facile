@@ -42,7 +42,7 @@ export const useReportInvoice = ({
         const fetchLinkedInvoice = async () => {
             const base = supabase
                 .from('quotes')
-                .select('id, title, status, public_token, report_pdf_url, client_id, client_name')
+                .select('id, title, status, invoice_number, public_token, report_pdf_url, client_id, client_name')
                 .eq('type', 'invoice');
 
             // 1. Lien direct via invoice_id (le plus fiable)
@@ -124,8 +124,38 @@ export const useReportInvoice = ({
             subject,
             body,
             invoice_id: linkedInvoice.id,
+            invoice_draft: linkedInvoice.status === 'draft',
             client_id: client.id,
         });
+    };
+
+    // Émission de la facture au moment où elle part chez le client : le
+    // passage hors brouillon attribue son numéro légal (trigger
+    // set_invoice_number) et la verrouille. Renvoie l'objet du mail complété
+    // du numéro, ou false si l'émission a échoué (rien n'est envoyé).
+    const issueInvoiceBeforeSend = async (modal) => {
+        if (!modal?.invoice_id || !modal.invoice_draft) return { subject: modal?.subject };
+        const { data, error } = await supabase
+            .from('quotes')
+            .update({ status: 'sent', updated_at: new Date().toISOString() })
+            .eq('id', modal.invoice_id)
+            .eq('status', 'draft')
+            .select('invoice_number, status')
+            .maybeSingle();
+        if (error) {
+            console.error('Émission de la facture échouée :', error);
+            toast.error("La facture n'a pas pu être émise : rien n'a été envoyé. Réessayez.");
+            return false;
+        }
+        const invoiceNumber = data?.invoice_number || null;
+        setLinkedInvoice(prev => (prev && prev.id === modal.invoice_id
+            ? { ...prev, status: 'sent', ...(invoiceNumber ? { invoice_number: invoiceNumber } : {}) }
+            : prev));
+        if (invoiceNumber) toast.success(`Facture émise sous le numéro ${invoiceNumber}`);
+        const subject = invoiceNumber && modal.subject.startsWith('Facture : ')
+            ? modal.subject.replace('Facture : ', `Facture ${invoiceNumber} : `)
+            : modal.subject;
+        return { subject };
     };
 
     // Envoi du rapport seul, sans facture : PDF joint au mail (s'il n'est pas
@@ -282,7 +312,7 @@ export const useReportInvoice = ({
             }
             const hasEmail = !!client?.email;
             if (!hasEmail) {
-                toast.warning(`Facture créée — ${client?.name || 'ce client'} n'a pas d'email, vous devrez l'envoyer manuellement`);
+                toast.warning(`${client?.name || 'Ce client'} n'a pas d'email : la facture reste en brouillon. Envoyez-la depuis la facture quand c'est prêt.`, { duration: 8000 });
             }
 
             // Dépannage sans devis : la facture reprend le matériel et la
@@ -338,7 +368,9 @@ export const useReportInvoice = ({
                 title: formData.title || 'Facture de clôture',
                 date: new Date().toISOString().split('T')[0],
                 type: 'invoice',
-                status: 'sent',
+                // Brouillon tant qu'elle n'est pas envoyée : modifiable, et
+                // sans numéro légal (attribué à l'émission, cf. issueInvoice).
+                status: 'draft',
                 items,
                 total_ht: totalHT,
                 total_tva: totalTVA,
@@ -358,7 +390,7 @@ export const useReportInvoice = ({
             if (invoiceError) throw invoiceError;
 
             toast.dismiss(toastId);
-            toast.success('Facture de clôture créée');
+            toast.success('Facture de clôture créée en brouillon');
 
             // Stocker invoice_id sur le rapport pour retrouver la facture facilement
             await supabase
@@ -373,7 +405,7 @@ export const useReportInvoice = ({
             // --- 6. Préparer le modal email ---
             const invoiceUrl = `${window.location.origin}/q/${invoiceToken}`;
             const companyName = userProfile?.company_name || userProfile?.full_name || 'Votre Artisan';
-            const subject = `Facture N°${newInvoice.quote_number || newInvoice.id} : ${newInvoice.title} - ${companyName}`;
+            const subject = `Facture : ${newInvoice.title} - ${companyName}`;
             const signatureBlock = [
                 companyName,
                 userProfile?.phone || '',
@@ -394,6 +426,7 @@ export const useReportInvoice = ({
                     subject,
                     body,
                     invoice_id: newInvoice.id,
+                    invoice_draft: true,
                     client_id: client.id,
                 });
             }
@@ -463,7 +496,7 @@ export const useReportInvoice = ({
 
     return {
         linkedInvoice, linkedInvoiceChecked, sendInvoiceModal, setSendInvoiceModal,
-        handleResendInvoice, handleSendReport, handleMarkCompleted, handleCreateInvoiceFromReport,
+        handleResendInvoice, handleSendReport, issueInvoiceBeforeSend, handleMarkCompleted, handleCreateInvoiceFromReport,
     };
 };
 

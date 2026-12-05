@@ -135,7 +135,7 @@ const InterventionReportForm = () => {
     // Facture liée, clôture et envoi de la facture
     const {
         linkedInvoice, linkedInvoiceChecked, sendInvoiceModal, setSendInvoiceModal,
-        handleResendInvoice, handleSendReport, handleMarkCompleted, handleCreateInvoiceFromReport,
+        handleResendInvoice, handleSendReport, issueInvoiceBeforeSend, handleMarkCompleted, handleCreateInvoiceFromReport,
     } = useReportInvoice({
         user, isEditing,
         formData, setFormData,
@@ -599,6 +599,7 @@ const InterventionReportForm = () => {
                     userProfile={userProfile}
                     isTestMode={isTestMode}
                     captureEmail={captureEmail}
+                    onBeforeSend={issueInvoiceBeforeSend}
                 />
             )}
 
