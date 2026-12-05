@@ -5,6 +5,7 @@ import autoTable from 'jspdf-autotable';
 import { formatDate, formatDateTime } from '../format';
 import { buildRoundedLogoDataUrl } from './logo';
 import { fetchStoredPhoto } from '../storagePhoto';
+import { isForfait, splitReportLines } from '../reportForfaits';
 
 // ---------------------------------------------------------------
 // Génération PDF pour les rapports d'intervention
@@ -148,28 +149,29 @@ export const generateInterventionReportPDF = async (report, userProfile = {}, re
         y += workLines.length * 5 + 4;
     }
 
-    // ------ Tableau des matériaux ------
-    const usedMaterials = (report.materials_used || []).filter(m => m.description?.trim());
-    if (usedMaterials.length > 0) {
+    // ------ Forfaits puis matériaux (tableaux séparés) ------
+    const drawLinesTable = (title, lines) => {
+        if (lines.length === 0) return;
+        if (y > 250) { doc.addPage(); y = 20; }
         y += 2;
         doc.setFillColor(...bgGray);
         doc.roundedRect(14, y, 182, 6, 2, 2, 'F');
         doc.setFontSize(9);
         doc.setFont(undefined, 'bold');
         doc.setTextColor(...blue);
-        doc.text('MATÉRIAUX UTILISÉS', 18, y + 4.2);
+        doc.text(title, 18, y + 4.2);
         y += 8;
 
-        const total = usedMaterials.reduce((sum, m) =>
+        const total = lines.reduce((sum, m) =>
             sum + (parseFloat(m.quantity) || 0) * (parseFloat(m.price) || 0), 0);
 
         autoTable(doc, {
             startY: y,
             head: [['Désignation', 'Qté', 'Unité', 'P.U. (€)', 'Total (€)']],
-            body: usedMaterials.map(m => [
+            body: lines.map(m => [
                 m.description,
                 m.quantity,
-                m.unit || 'unité',
+                m.unit || (isForfait(m) ? 'forfait' : 'unité'),
                 parseFloat(m.price || 0).toFixed(2),
                 (parseFloat(m.quantity || 0) * parseFloat(m.price || 0)).toFixed(2),
             ]),
@@ -181,7 +183,13 @@ export const generateInterventionReportPDF = async (report, userProfile = {}, re
             margin: { left: 14, right: 14 },
         });
         y = doc.lastAutoTable.finalY + 6;
-    }
+    };
+
+    const { materials: usedMaterials, forfaits: usedForfaits } = splitReportLines(
+        (report.materials_used || []).filter(m => m.description?.trim()),
+    );
+    drawLinesTable('FORFAITS', usedForfaits);
+    drawLinesTable('MATÉRIAUX UTILISÉS', usedMaterials);
 
     // ------ Photos ------
     const photos = (report.photos || []).filter(p => p?.url);

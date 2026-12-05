@@ -26,6 +26,8 @@ import {
 import { ClientSection } from './intervention-report/ClientSection';
 import { MaterialsSection } from './intervention-report/MaterialsSection';
 import { PhotosSection } from './intervention-report/PhotosSection';
+import { ForfaitsSection } from './intervention-report/ForfaitsSection';
+import { newForfait, splitReportLines, linesTotal } from '../utils/reportForfaits';
 import { MilestonesSection } from './intervention-report/MilestonesSection';
 import { SignatureSection } from './intervention-report/SignatureSection';
 import { SendInvoiceModal } from './intervention-report/SendInvoiceModal';
@@ -205,6 +207,14 @@ const InterventionReportForm = () => {
         setFormData(prev => ({
             ...prev,
             materials_used: [...prev.materials_used, EMPTY_MATERIAL()],
+        }));
+    };
+
+    // Forfaits : rangés avec le matériel (kind « forfait »), affichés à part.
+    const addForfait = (preset) => {
+        setFormData(prev => ({
+            ...prev,
+            materials_used: [...prev.materials_used, newForfait(preset)],
         }));
     };
 
@@ -411,9 +421,7 @@ const InterventionReportForm = () => {
         });
     };
 
-    const materialsTotal = formData.materials_used
-        .filter(m => m.description.trim())
-        .reduce((sum, m) => sum + (parseFloat(m.quantity) || 0) * (parseFloat(m.price) || 0), 0);
+    const materialsTotal = linesTotal(splitReportLines(formData.materials_used).materials);
 
     // « Faire signer » : l'adresse d'intervention est requise avant signature
     const openSignaturePad = () => {
@@ -502,6 +510,17 @@ const InterventionReportForm = () => {
                 recordingDuration={recordingDuration}
                 handleDictate={handleDictate}
             />
+
+            {/* Forfaits (dépannage, déplacement…) — pas pour une visite technique */}
+            {!isSiteVisit && (
+                <ForfaitsSection
+                    formData={formData}
+                    userProfile={userProfile}
+                    addForfait={addForfait}
+                    updateMaterial={updateMaterial}
+                    removeMaterial={removeMaterial}
+                />
+            )}
 
             {/* Materials */}
             <MaterialsSection
