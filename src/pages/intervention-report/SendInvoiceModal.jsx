@@ -1,25 +1,40 @@
-import { CheckCircle, Send } from 'lucide-react';
+import { CheckCircle, Send, Mail, Paperclip } from 'lucide-react';
 import { toast } from 'sonner';
 import { sendDocumentEmail, probablySentMessage, sendingLabel, sendsFromOwnAddress } from '../../utils/sendDocumentEmail';
 
-// Modal d'envoi de la facture (automatique à la clôture, ou renvoi) :
-// SMTP pro, inbox du mode test ou repli sur la messagerie (mailto:).
-// Affichée seulement quand sendInvoiceModal est renseigné.
+// Modal d'envoi de la facture (automatique à la clôture, ou renvoi) ou du
+// rapport seul (kind « report », PDF joint) : SMTP pro, inbox du mode test
+// ou repli sur la messagerie (mailto:, sans pièce jointe : le lien du texte
+// prend le relais). Affichée seulement quand sendInvoiceModal est renseigné.
+const HEADINGS = {
+    report: {
+        icon: Mail,
+        title: 'Envoyer le rapport',
+        text: "Le rapport d'intervention part seul, sans facture.",
+    },
+    invoice: {
+        icon: CheckCircle,
+        title: 'Rapport terminé !',
+        text: "Facture de clôture créée. Envoyez-la au client avec le rapport d'intervention.",
+    },
+};
+
 export const SendInvoiceModal = ({
     sendInvoiceModal, setSendInvoiceModal, userProfile, isTestMode, captureEmail,
-}) => (
+}) => {
+    const heading = HEADINGS[sendInvoiceModal.kind] || HEADINGS.invoice;
+    const HeadingIcon = heading.icon;
+    return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg">
             <div className="p-6 space-y-4">
                 <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
-                        <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />
+                        <HeadingIcon className="w-5 h-5 text-green-600 dark:text-green-400" />
                     </div>
                     <div>
-                        <h3 className="font-semibold text-gray-900 dark:text-white text-lg">Rapport terminé !</h3>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                            Facture de clôture créée. Envoyez-la au client avec le rapport d'intervention.
-                        </p>
+                        <h3 className="font-semibold text-gray-900 dark:text-white text-lg">{heading.title}</h3>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{heading.text}</p>
                     </div>
                 </div>
 
@@ -51,6 +66,14 @@ export const SendInvoiceModal = ({
                             className="mt-1 w-full px-3 py-2 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-ios outline-none resize-none"
                         />
                     </div>
+                    {sendInvoiceModal.kind === 'report' && (
+                        <p className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                            <Paperclip className="w-3.5 h-3.5 flex-shrink-0" />
+                            {sendInvoiceModal.attachmentName
+                                ? <>Pièce jointe : <span className="font-medium text-gray-700 dark:text-gray-200">{sendInvoiceModal.attachmentName}</span></>
+                                : 'PDF trop lourd pour être joint (photos) : le client le télécharge avec le lien du message.'}
+                        </p>
+                    )}
                 </div>
 
                 <div className="flex gap-3 pt-1">
@@ -58,7 +81,7 @@ export const SendInvoiceModal = ({
                         onClick={() => setSendInvoiceModal(null)}
                         className="flex-1 px-4 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
                     >
-                        Ignorer
+                        {sendInvoiceModal.kind === 'report' ? 'Annuler' : 'Ignorer'}
                     </button>
                     <button
                         onClick={async () => {
@@ -73,6 +96,7 @@ export const SendInvoiceModal = ({
                                     text: sendInvoiceModal.body,
                                     quote_id: sendInvoiceModal.invoice_id ?? null,
                                     client_id: sendInvoiceModal.client_id ?? null,
+                                    ...(sendInvoiceModal.attachments?.length ? { attachments: sendInvoiceModal.attachments } : {}),
                                 });
                                 toast.dismiss(sendingToast);
                                 if (status === 'sent') {
@@ -99,4 +123,5 @@ export const SendInvoiceModal = ({
             </div>
         </div>
     </div>
-);
+    );
+};

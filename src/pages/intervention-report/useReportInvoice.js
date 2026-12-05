@@ -4,11 +4,18 @@ import { supabase } from '../../utils/supabase';
 import { clientGreetingName } from '../../utils/clientGreeting';
 import { generateInterventionReportPDF } from '../../utils/pdfGenerator';
 import { formatDate } from '../../utils/format';
+import { blobToBase64 } from '../../utils/mediaConverters';
+import { buildReportEmailSubject, buildReportEmailBody } from '../../utils/reportEmail';
 import { forfaitInvoiceItems, splitReportLines } from '../../utils/reportForfaits';
+
+// Au-delà, le PDF (photos comprises) part en lien seulement : le serveur
+// d'envoi refuse plus de 8 Mo de pièces jointes, base64 compris.
+const REPORT_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
  * Facturation depuis le rapport : facture liée, clôture (facture générée +
- * PDF du rapport), renvoi par email et création d'une facture pré-remplie.
+ * PDF du rapport), renvoi par email, envoi du rapport seul et création
+ * d'une facture pré-remplie.
  *
  * `handleSave(statusOverride)` enregistre le rapport et renvoie son id
  * (ou false en cas d'échec).
@@ -118,6 +125,75 @@ export const useReportInvoice = ({
             body,
             invoice_id: linkedInvoice.id,
             client_id: client.id,
+        });
+    };
+
+    // Envoi du rapport seul, sans facture : PDF joint au mail (s'il n'est pas
+    // trop lourd) et lien de téléchargement dans le texte, en secours.
+    const handleSendReport = async () => {
+        const savedId = await handleSave();
+        if (!savedId) return;
+
+        const clientId = formData.client_id;
+        let client = clientId ? clients.find(c => String(c.id) === String(clientId)) : null;
+        if (!client && clientId) {
+            const { data } = await supabase.from('clients').select('*').eq('id', clientId).maybeSingle();
+            client = data;
+        }
+        if (!client) {
+            toast.error('Associez un client au rapport pour pouvoir l\'envoyer');
+            return;
+        }
+        if (!client.email) {
+            toast.error(`${client.name || 'Ce client'} n'a pas d'email enregistré`);
+            return;
+        }
+
+        const toastId = 'sending-report-pdf';
+        toast.loading('Préparation du rapport PDF…', { id: toastId });
+        let reportUrl = null;
+        let attachments = [];
+        let fileName = '';
+        try {
+            const reportBlob = await generateInterventionReportPDF(formData, userProfile, true);
+            fileName = `rapport-${formData.report_number || 'intervention'}.pdf`.replace(/[^\w.-]+/g, '-');
+            const reportPath = `interventions/${user.id}/rapport-${formData.report_number || 'INT'}-${Date.now()}.pdf`;
+            const { error: uploadError } = await supabase.storage
+                .from('quote_files')
+                .upload(reportPath, reportBlob, { contentType: 'application/pdf' });
+            if (uploadError) {
+                console.error('Upload rapport PDF échoué :', uploadError);
+            } else {
+                reportUrl = supabase.storage.from('quote_files').getPublicUrl(reportPath).data.publicUrl;
+                await supabase.from('intervention_reports').update({ report_pdf_url: reportUrl }).eq('id', savedId);
+                setFormData(prev => ({ ...prev, report_pdf_url: reportUrl }));
+            }
+            // Pièce jointe si le PDF reste raisonnable (photos lourdes : lien seul).
+            if (reportBlob.size <= REPORT_ATTACHMENT_MAX_BYTES) {
+                attachments = [{
+                    filename: fileName,
+                    contentType: 'application/pdf',
+                    content_base64: await blobToBase64(reportBlob),
+                }];
+            }
+        } catch (err) {
+            console.error('Génération du rapport PDF échouée :', err);
+        }
+        toast.dismiss(toastId);
+        if (!reportUrl && attachments.length === 0) {
+            toast.error('Impossible de préparer le PDF du rapport. Réessayez, ou téléchargez-le depuis le menu.');
+            return;
+        }
+
+        setSendInvoiceModal({
+            kind: 'report',
+            email: client.email,
+            subject: buildReportEmailSubject(formData, userProfile),
+            body: buildReportEmailBody({ formData, userProfile, client, reportUrl, attached: attachments.length > 0 }),
+            client_id: client.id,
+            invoice_id: null,
+            attachments,
+            attachmentName: attachments.length ? fileName : null,
         });
     };
 
@@ -387,6 +463,7 @@ export const useReportInvoice = ({
 
     return {
         linkedInvoice, linkedInvoiceChecked, sendInvoiceModal, setSendInvoiceModal,
-        handleResendInvoice, handleMarkCompleted, handleCreateInvoiceFromReport,
+        handleResendInvoice, handleSendReport, handleMarkCompleted, handleCreateInvoiceFromReport,
     };
 };
+
