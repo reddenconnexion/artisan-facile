@@ -63,6 +63,34 @@
   }
 }
 
+/* ─── Mode sombre : contrôles natifs et remplissage auto ── */
+/* Sans color-scheme, le navigateur dessine ses contrôles natifs (calendrier,
+   horloge, listes déroulantes, barres de défilement) en version claire. */
+html.dark {
+  color-scheme: dark;
+}
+
+/* Le remplissage automatique de Chrome / Edge (PC surtout) impose un fond
+   bleu clair et un texte noir sur les champs préremplis (adresse, ville,
+   nom…), illisible en mode sombre. On ne peut pas changer son fond
+   directement : on le recouvre par une ombre intérieure à la couleur des
+   champs (gray-800) et on force la couleur du texte. */
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark textarea:-webkit-autofill,
+.dark textarea:-webkit-autofill:hover,
+.dark textarea:-webkit-autofill:focus,
+.dark select:-webkit-autofill,
+.dark select:-webkit-autofill:hover,
+.dark select:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff;
+  caret-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px #1f2937 inset;
+  box-shadow: 0 0 0 1000px #1f2937 inset;
+  transition: background-color 9999s ease-out 0s;
+}
+
 /* ─── Typographie système (style iOS / SF Pro) ──────────── */
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",

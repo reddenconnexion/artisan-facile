@@ -107,7 +107,7 @@ export const MilestonesSection = ({
                                     onChange={(e) => updateMilestoneNotes(m.id, e.target.value)}
                                     placeholder="Note (optionnel)"
                                     maxLength={200}
-                                    className="mt-1.5 w-full text-xs px-2 py-1 bg-white/70 dark:bg-gray-800/70 border border-gray-200 dark:border-gray-700 rounded focus:ring-1 focus:ring-ios"
+                                    className="mt-1.5 w-full text-xs px-2 py-1 text-gray-900 dark:text-white bg-white/70 dark:bg-gray-800/70 border border-gray-200 dark:border-gray-700 rounded focus:ring-1 focus:ring-ios"
                                 />
                             </div>
                             <button
