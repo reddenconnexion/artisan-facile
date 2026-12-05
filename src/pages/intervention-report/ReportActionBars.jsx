@@ -12,10 +12,25 @@ export const ReportHeader = ({
     openSignaturePad, setShowReviewRequestModal,
 }) => {
     const isDone = formData.status === 'completed' || formData.status === 'signed';
+    // Facture déjà payée : plus rien à réclamer, l'envoi du rapport passe devant.
+    const invoicePaid = linkedInvoice?.status === 'paid';
+
+    // Envoi du rapport seul (sans facture), PDF joint.
+    const sendReport = !isSiteVisit && handleSendReport && {
+        key: 'send-report',
+        label: 'Envoyer le rapport',
+        icon: Mail,
+        onClick: handleSendReport,
+        disabled: saving,
+        title: 'Envoyer le rapport au client par mail, sans la facture',
+        buttonClass: 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-700 hover:bg-sky-100 dark:hover:bg-sky-900/40',
+        iconClassName: 'text-sky-600',
+    };
 
     // Actions possibles, de la plus urgente à la moins urgente : la première
     // est affichée en bouton, les suivantes passent dans le menu.
     const actions = [
+        invoicePaid && sendReport,
         isSiteVisit && {
             key: 'devis',
             label: 'Créer le devis final',
@@ -57,17 +72,7 @@ export const ReportHeader = ({
             buttonClass: 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/40',
             iconClassName: 'text-blue-600',
         },
-        // Envoi du rapport seul (sans facture), PDF joint.
-        !isSiteVisit && handleSendReport && {
-            key: 'send-report',
-            label: 'Envoyer le rapport',
-            icon: Mail,
-            onClick: handleSendReport,
-            disabled: saving,
-            title: 'Envoyer le rapport au client par mail, sans la facture',
-            buttonClass: 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-700 hover:bg-sky-100 dark:hover:bg-sky-900/40',
-            iconClassName: 'text-sky-600',
-        },
+        !invoicePaid && sendReport,
         linkedInvoice && {
             key: 'view-invoice',
             label: 'Voir la facture',

@@ -42,7 +42,7 @@ export const useReportInvoice = ({
         const fetchLinkedInvoice = async () => {
             const base = supabase
                 .from('quotes')
-                .select('id, title, public_token, report_pdf_url, client_id, client_name')
+                .select('id, title, status, public_token, report_pdf_url, client_id, client_name')
                 .eq('type', 'invoice');
 
             // 1. Lien direct via invoice_id (le plus fiable)
