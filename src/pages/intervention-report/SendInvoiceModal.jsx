@@ -15,13 +15,15 @@ const HEADINGS = {
     invoice: {
         icon: CheckCircle,
         title: 'Rapport terminé !',
-        text: "Facture de clôture créée. Envoyez-la au client avec le rapport d'intervention.",
+        text: "Facture de clôture prête. Envoyez-la au client avec le rapport d'intervention.",
     },
 };
 
 export const SendInvoiceModal = ({
     sendInvoiceModal, setSendInvoiceModal, userProfile, isTestMode, captureEmail,
+    onBeforeSend,
 }) => {
+    const isDraftInvoice = sendInvoiceModal.kind !== 'report' && !!sendInvoiceModal.invoice_draft;
     const heading = HEADINGS[sendInvoiceModal.kind] || HEADINGS.invoice;
     const HeadingIcon = heading.icon;
     return (
@@ -78,21 +80,33 @@ export const SendInvoiceModal = ({
 
                 <div className="flex gap-3 pt-1">
                     <button
-                        onClick={() => setSendInvoiceModal(null)}
+                        onClick={() => {
+                            if (isDraftInvoice) {
+                                toast.info('Facture gardée en brouillon : vous pouvez encore la modifier. Envoyez-la depuis le rapport quand elle est prête.', { duration: 8000 });
+                            }
+                            setSendInvoiceModal(null);
+                        }}
                         className="flex-1 px-4 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
                     >
                         {sendInvoiceModal.kind === 'report' ? 'Annuler' : 'Ignorer'}
                     </button>
                     <button
                         onClick={async () => {
+                            // Facture en brouillon : émise (numéro légal) juste avant l'envoi.
+                            let subject = sendInvoiceModal.subject;
+                            if (isDraftInvoice && onBeforeSend) {
+                                const issued = await onBeforeSend(sendInvoiceModal);
+                                if (issued === false) return;
+                                subject = issued?.subject ?? subject;
+                            }
                             if (isTestMode) {
-                                captureEmail({ email: sendInvoiceModal.email, subject: sendInvoiceModal.subject, body: sendInvoiceModal.body });
+                                captureEmail({ email: sendInvoiceModal.email, subject, body: sendInvoiceModal.body });
                                 toast.success('📬 Email capturé dans l\'inbox test', { duration: 4000 });
                             } else if (sendInvoiceModal.email) {
                                 const sendingToast = toast.loading(sendingLabel(userProfile));
                                 const { status, error } = await sendDocumentEmail({
                                     to: sendInvoiceModal.email,
-                                    subject: sendInvoiceModal.subject,
+                                    subject,
                                     text: sendInvoiceModal.body,
                                     quote_id: sendInvoiceModal.invoice_id ?? null,
                                     client_id: sendInvoiceModal.client_id ?? null,
@@ -105,11 +119,11 @@ export const SendInvoiceModal = ({
                                     toast.warning(probablySentMessage(sendInvoiceModal.email), { duration: 12000 });
                                 } else {
                                     toast.error(error || 'Échec — ouverture du client mail');
-                                    const url = `mailto:${sendInvoiceModal.email}?subject=${encodeURIComponent(sendInvoiceModal.subject)}&body=${encodeURIComponent(sendInvoiceModal.body)}`;
+                                    const url = `mailto:${sendInvoiceModal.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(sendInvoiceModal.body)}`;
                                     window.location.href = url;
                                 }
                             } else {
-                                const url = `mailto:${sendInvoiceModal.email}?subject=${encodeURIComponent(sendInvoiceModal.subject)}&body=${encodeURIComponent(sendInvoiceModal.body)}`;
+                                const url = `mailto:${sendInvoiceModal.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(sendInvoiceModal.body)}`;
                                 window.location.href = url;
                             }
                             setSendInvoiceModal(null);
