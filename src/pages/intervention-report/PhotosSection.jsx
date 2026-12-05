@@ -1,10 +1,42 @@
-import { Plus, Camera, X, Images } from 'lucide-react';
+import { useState } from 'react';
+import { Plus, Camera, X, Images, ClipboardPaste } from 'lucide-react';
+import { imagesFromClipboard } from '../../utils/clipboardImages';
+
+// Le glisser-déposer ne concerne que des fichiers (pas un texte sélectionné).
+const isFileDrag = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
 
 export const PhotosSection = ({
     formData, uploadingPhotos, openCamera,
     handlePhotoUpload, removePhoto, setPhotoViewer,
-}) => (
-    <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-6 space-y-4">
+}) => {
+    const [dragOver, setDragOver] = useState(false);
+
+    const onDragOver = (e) => {
+        if (!isFileDrag(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        if (!dragOver) setDragOver(true);
+    };
+    const onDragLeave = (e) => {
+        // Ignore les sorties vers un élément enfant de la zone.
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        setDragOver(false);
+    };
+    const onDrop = (e) => {
+        if (!isFileDrag(e)) return;
+        e.preventDefault();
+        setDragOver(false);
+        const images = imagesFromClipboard(e.dataTransfer);
+        if (images.length) handlePhotoUpload({ target: { files: images, value: '' } });
+    };
+
+    return (
+    <div
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+        className={`bg-white dark:bg-gray-800 rounded-2xl border p-6 space-y-4 transition-colors ${dragOver ? 'border-blue-400 ring-2 ring-blue-400/40 dark:border-blue-500' : 'border-gray-200 dark:border-gray-700'}`}
+    >
         <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                 <Camera className="w-5 h-5 text-blue-500" />
@@ -76,5 +108,14 @@ export const PhotosSection = ({
                 </label>
             </div>
         )}
+
+        {/* Sur PC (souris) : rappel du collage et du glisser-déposer. */}
+        <p className="hidden pointer-fine:flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+            <ClipboardPaste className="w-3.5 h-3.5 flex-shrink-0" />
+            {dragOver
+                ? 'Relâchez pour ajouter les images au rapport'
+                : 'Astuce : collez une image ou une capture d’écran avec Ctrl+V, ou glissez-la ici.'}
+        </p>
     </div>
-);
+    );
+};
