@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Plus, Camera, X, Images, ClipboardPaste } from 'lucide-react';
-import { imagesFromClipboard } from '../../utils/clipboardImages';
+import { imagesFromClipboard, canReadClipboard } from '../../utils/clipboardImages';
 
 // Le glisser-déposer ne concerne que des fichiers (pas un texte sélectionné).
 const isFileDrag = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
 
 export const PhotosSection = ({
     formData, uploadingPhotos, openCamera,
-    handlePhotoUpload, removePhoto, setPhotoViewer,
+    handlePhotoUpload, pasteFromClipboard, removePhoto, setPhotoViewer,
 }) => {
+    // Bouton « Coller » seulement si le navigateur sait lire le presse-papiers.
+    const showPaste = !!pasteFromClipboard && canReadClipboard();
     const [dragOver, setDragOver] = useState(false);
 
     const onDragOver = (e) => {
@@ -57,6 +59,16 @@ export const PhotosSection = ({
                         <Images className="w-4 h-4" /> Galerie
                         <input type="file" accept="image/*" multiple className="hidden" onChange={handlePhotoUpload} />
                     </label>
+                    {showPaste && (
+                        <button
+                            type="button"
+                            onClick={pasteFromClipboard}
+                            title="Coller une image copiée ou une capture d'écran"
+                            className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg cursor-pointer transition-colors font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40"
+                        >
+                            <ClipboardPaste className="w-4 h-4" /> Coller
+                        </button>
+                    )}
                 </div>
             )}
         </div>

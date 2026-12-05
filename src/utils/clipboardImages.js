@@ -13,6 +13,11 @@ export const imagesFromClipboard = (data) => {
     const files = fromItems.length
         ? fromItems
         : Array.from(data.files || []).filter(f => f.type?.startsWith('image/'));
+    return nameClipboardImages(files);
+};
+
+/** Donne un nom daté aux images sans nom (ou nommées « image.png »). */
+export const nameClipboardImages = (files) => {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     return files.map((f, i) => {
         if (f.name && f.name !== 'image.png') return f;
@@ -24,4 +29,27 @@ export const imagesFromClipboard = (data) => {
             return f;
         }
     });
+};
+
+/** Le navigateur sait-il lire une image du presse-papiers sur un bouton ? */
+export const canReadClipboard = () =>
+    typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function';
+
+/**
+ * Lit les images du presse-papiers (bouton « Coller », indispensable sur
+ * téléphone où il n'y a pas de Ctrl+V). Le navigateur peut demander
+ * l'autorisation (Chrome) ou afficher une bulle « Coller » (iPhone).
+ * Renvoie [] si le presse-papiers ne contient pas d'image ; lève une
+ * erreur `NotAllowedError` si l'accès est refusé.
+ */
+export const readClipboardImages = async () => {
+    const items = await navigator.clipboard.read();
+    const files = [];
+    for (const item of items) {
+        const type = item.types.find(t => t.startsWith('image/'));
+        if (!type) continue;
+        const blob = await item.getType(type);
+        files.push(new File([blob], '', { type: blob.type || type }));
+    }
+    return nameClipboardImages(files);
 };
