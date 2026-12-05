@@ -7,7 +7,7 @@ import { supabase } from '../../utils/supabase';
 import { useBurstCamera } from '../../hooks/useBurstCamera';
 import { rotateSavedPhoto, rotationErrorMessage } from '../../utils/rotateSavedPhoto';
 import { blockIfOffline } from './reportFormUtils';
-import { imagesFromClipboard } from '../../utils/clipboardImages';
+import { imagesFromClipboard, readClipboardImages } from '../../utils/clipboardImages';
 
 /**
  * Photos de l'intervention : envoi (galerie, appareil photo en rafale ou
@@ -180,6 +180,25 @@ export const useReportPhotos = ({
         return () => window.removeEventListener('paste', onPaste);
     }, []);
 
-    return { nativePhotoRef, openCamera, camera, handlePhotoUpload, removePhoto, rotatePhoto };
+    // Bouton « Coller » : sur téléphone, pas de Ctrl+V. La lecture du
+    // presse-papiers doit partir directement du clic (exigence du navigateur).
+    const pasteFromClipboard = async () => {
+        let images;
+        try {
+            images = await readClipboardImages();
+        } catch (err) {
+            toast.error(err?.name === 'NotAllowedError'
+                ? "Accès au presse-papiers refusé : autorisez-le dans le navigateur, puis réessayez."
+                : 'Impossible de lire le presse-papiers.');
+            return;
+        }
+        if (images.length === 0) {
+            toast.error("Pas d'image dans le presse-papiers. Copiez d'abord une image ou une capture d'écran.");
+            return;
+        }
+        await handlePhotoUpload({ target: { files: images, value: '' } });
+    };
+
+    return { nativePhotoRef, openCamera, camera, handlePhotoUpload, pasteFromClipboard, removePhoto, rotatePhoto };
 };
 

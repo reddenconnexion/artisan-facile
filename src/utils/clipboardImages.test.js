@@ -33,3 +33,42 @@ describe('imagesFromClipboard', () => {
         expect(out[1].name).toMatch(/-2\.png$/);
     });
 });
+
+describe('readClipboardImages / canReadClipboard', () => {
+    const withClipboard = async (clipboard, fn) => {
+        const desc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+        Object.defineProperty(globalThis, 'navigator', { value: { clipboard }, configurable: true });
+        try { await fn(); } finally {
+            if (desc) Object.defineProperty(globalThis, 'navigator', desc);
+            else delete globalThis.navigator;
+        }
+    };
+
+    it('lit les images du presse-papiers et leur donne un nom daté', async () => {
+        const blob = new Blob(['x'], { type: 'image/png' });
+        await withClipboard({
+            read: async () => [
+                { types: ['text/plain'], getType: async () => new Blob(['t']) },
+                { types: ['text/html', 'image/png'], getType: async () => blob },
+            ],
+        }, async () => {
+            const { readClipboardImages, canReadClipboard } = await import('./clipboardImages');
+            expect(canReadClipboard()).toBe(true);
+            const files = await readClipboardImages();
+            expect(files).toHaveLength(1);
+            expect(files[0].type).toBe('image/png');
+            expect(files[0].name).toMatch(/^capture-.*\.png$/);
+        });
+    });
+
+    it('renvoie [] sans image et signale un navigateur sans lecture', async () => {
+        await withClipboard({ read: async () => [{ types: ['text/plain'], getType: async () => null }] }, async () => {
+            const { readClipboardImages } = await import('./clipboardImages');
+            expect(await readClipboardImages()).toEqual([]);
+        });
+        await withClipboard({}, async () => {
+            const { canReadClipboard } = await import('./clipboardImages');
+            expect(canReadClipboard()).toBe(false);
+        });
+    });
+});
