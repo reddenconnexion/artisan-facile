@@ -501,6 +501,42 @@ const DevisForm = () => {
         navigate(`/app/devis/${duplicateDraft.id}`, { replace: true });
     };
 
+    // Ouverture et abandon du formulaire d'un nouveau document : le rapport du
+    // 5 décembre a vu deux ouvertures de « Nouveau devis » et aucun
+    // enregistrement, en 42 s. On mesure le temps passé et le nombre de
+    // modifications avant de partir, pour savoir où le regard s'arrête.
+    const formOpenedAtRef = useRef(Date.now());
+    const formTouchesRef = useRef(0);
+    const formSavedRef = useRef(false);
+    const formLatestRef = useRef(formData);
+    useEffect(() => { formTouchesRef.current += 1; formLatestRef.current = formData; }, [formData]);
+    useEffect(() => {
+        if (isEditing) return undefined;
+        formOpenedAtRef.current = Date.now();
+        formTouchesRef.current = 0;
+        formSavedRef.current = false;
+        trackEvent('devis_formulaire_ouvert', { type: formData.type || 'quote' });
+        const reportAbandon = (how) => {
+            if (formSavedRef.current) return;
+            formSavedRef.current = true; // un seul signalement
+            trackEvent('devis_formulaire_abandonne', {
+                how,
+                seconds: Math.min(3600, Math.round((Date.now() - formOpenedAtRef.current) / 1000)),
+                touches: Math.max(0, formTouchesRef.current - 1),
+                has_client: !!formLatestRef.current?.client_id,
+                items: formLatestRef.current?.items?.length || 0,
+            });
+        };
+        const onPageHide = () => reportAbandon('fermeture');
+        window.addEventListener('pagehide', onPageHide);
+        return () => {
+            window.removeEventListener('pagehide', onPageHide);
+            reportAbandon('navigation');
+        };
+    // Ouverture unique par montage du formulaire d'un nouveau document.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isEditing]);
+
     const [showSituationModal, setShowSituationModal] = useState(false);
     const {
         signature,
@@ -1440,6 +1476,7 @@ const DevisForm = () => {
 
             // Heure d'enregistrement visible : l'artisan sait que c'est en base
             // et n'a pas à recréer le document « au cas où ».
+            formSavedRef.current = true; // enregistré : la sortie du formulaire n'est plus un abandon
             const savedAt = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
             toast.success(isEditing ? `Modifications enregistrées à ${savedAt}` : `Document créé et enregistré à ${savedAt}`, {
                 description: autoTitle ? `Titre proposé : « ${autoTitle} » (modifiable).` : undefined,

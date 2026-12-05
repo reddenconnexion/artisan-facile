@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   BarChart3, Users, UserCheck, UserPlus, FileText, Activity,
-  Loader2, RefreshCw, ShieldAlert, Crown,
+  Loader2, RefreshCw, ShieldAlert, Crown, FlaskConical,
 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -55,6 +57,28 @@ const AdminStats = () => {
     enabled: allowed,
     staleTime: 60 * 1000,
   });
+
+  // Marquage « compte de test » : exclu des statistiques, du suivi de
+  // navigation et des relances ; ses factures reçoivent un numéro hors
+  // séquence légale. Le contrôle d'accès est dans la fonction SQL.
+  const [togglingId, setTogglingId] = useState(null);
+  const toggleTest = async (artisan) => {
+    if (!artisan?.id) return;
+    const next = !artisan.is_test;
+    if (next && !window.confirm(`Marquer ${artisan.email} comme compte de test ?\n\nIl disparaîtra des statistiques et des relances, et ses prochaines factures porteront un numéro TEST-…`)) return;
+    setTogglingId(artisan.id);
+    try {
+      const { error: rpcError } = await supabase.rpc('set_test_account', { p_user_id: artisan.id, p_is_test: next });
+      if (rpcError) throw rpcError;
+      toast.success(next ? 'Compte marqué comme test' : 'Compte à nouveau compté comme artisan');
+      await refetch();
+    } catch (err) {
+      console.error('set_test_account failed:', err);
+      toast.error('Impossible de modifier le marquage');
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   // Garde-fou côté client (le vrai contrôle reste dans la fonction SQL).
   if (!allowed) {
@@ -161,6 +185,7 @@ const AdminStats = () => {
                     <th className="px-4 py-2 font-medium">Dernière activité</th>
                     <th className="px-4 py-2 font-medium text-right">Clients</th>
                     <th className="px-4 py-2 font-medium text-right">Devis</th>
+                    <th className="px-4 py-2 font-medium text-center" title="Un compte de test est exclu des statistiques, du suivi et des relances, et ne consomme pas la numérotation des factures">Test</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -186,6 +211,24 @@ const AdminStats = () => {
                       </td>
                       <td className="px-4 py-2.5 text-right tabular-nums text-gray-700 dark:text-gray-300">{a.nb_clients}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums text-gray-700 dark:text-gray-300">{a.nb_quotes}</td>
+                      <td className="px-4 py-2.5 text-center">
+                        {!a.is_owner && (
+                          <button
+                            type="button"
+                            onClick={() => toggleTest(a)}
+                            disabled={togglingId === a.id}
+                            title={a.is_test ? 'Compte de test : cliquer pour le compter à nouveau comme un artisan' : 'Marquer comme compte de test'}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium border transition-colors disabled:opacity-50 ${
+                              a.is_test
+                                ? 'bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800'
+                                : 'bg-white dark:bg-gray-900 text-gray-400 border-gray-200 dark:border-gray-700 hover:text-gray-700 dark:hover:text-gray-200'
+                            }`}
+                          >
+                            <FlaskConical className="w-3.5 h-3.5" />
+                            {a.is_test ? 'Test' : '—'}
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
