@@ -2,6 +2,7 @@
 import { enforceRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts';
 import { readSecret } from '../_shared/vault.ts';
 import { corsHeaders, corsPreflight, json, requireUser } from '../_shared/http.ts';
+import { recordServerEvent } from '../_shared/product-events.ts';
 
 const FREE_AI_LIMIT = 5;
 
@@ -271,6 +272,7 @@ Deno.serve(async (req) => {
         // Crédit épuisé (402) ou quota (429) sur la clé du serveur : c'est le
         // compte de l'éditeur, pas celui de l'artisan. Pas de message de
         // facturation Google sous ses yeux, la cause reste dans les logs.
+        await recordServerEvent(supabase, user.id, 'ia_erreur', { provider: 'gemini', status: response.status, server_key: usingServerKey, preset, detail }, 'ai-proxy');
         if (usingServerKey && (response.status === 402 || response.status === 429)) {
           return json({ error: "L'assistant IA est momentanément indisponible. Réessayez dans quelques minutes." }, 503);
         }
@@ -299,7 +301,8 @@ Deno.serve(async (req) => {
       });
 
       if (!response.ok) {
-        const errData = await response.json();
+        const errData = await response.json().catch(() => ({}));
+        await recordServerEvent(supabase, user.id, 'ia_erreur', { provider: 'openai', status: response.status, preset, detail: errData.error?.message }, 'ai-proxy');
         return json({ error: errData.error?.message || 'Erreur OpenAI API' }, 502);
       }
 
@@ -319,6 +322,7 @@ Deno.serve(async (req) => {
     return json(notice ? { rawResponse, notice } : { rawResponse });
 
   } catch (error) {
+    console.error('ai-proxy: échec', error);
     return json({ error: error.message }, 500);
   }
 });

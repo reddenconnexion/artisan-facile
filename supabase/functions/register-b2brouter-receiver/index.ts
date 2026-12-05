@@ -18,6 +18,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsPreflight, json, requireUser } from '../_shared/http.ts';
+import { recordServerEvent } from '../_shared/product-events.ts';
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return corsPreflight();
@@ -131,6 +132,7 @@ Deno.serve(async (req: Request) => {
       .from('profiles')
       .update({ b2b_receiver_status: 'error', b2b_receiver_error: errorMsg })
       .eq('id', user.id);
+    await recordServerEvent(supabaseAdmin, user.id, 'annuaire_dgfip_erreur', { status: res.status, detail: errorMsg }, 'register-b2brouter-receiver');
 
     return json({ success: false, error: errorMsg });
 

@@ -1,6 +1,7 @@
 import { enforceRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts';
 import { readSecret } from '../_shared/vault.ts';
 import { corsHeaders, corsPreflight, json, requireUser } from '../_shared/http.ts';
+import { recordServerEvent } from '../_shared/product-events.ts';
 
 // Les fournisseurs attendent un type MIME nu : « audio/webm;codecs=opus »
 // (ce que produit MediaRecorder) devient « audio/webm ».
@@ -263,6 +264,7 @@ Deno.serve(async (req) => {
           // Clé refusée, fichier invalide… : une autre tentative n'y changera rien.
           if (status !== 429 && status < 500) {
             await markMemo({ status: 'error' });
+            await recordServerEvent(supabase, userId, 'dictee_erreur', { provider: 'gemini', status, model: attempt.model, detail: message }, 'voice-transcribe');
             return json({ error: message }, 502);
           }
           emptyReason = message;
@@ -315,6 +317,7 @@ Deno.serve(async (req) => {
         const errMsg = await readErrorMessage(whisperResponse, `Erreur Whisper (${whisperResponse.status})`);
         console.error(`${logPrefix} whisper status=${whisperResponse.status} error=${errMsg}`);
         await markMemo({ status: 'error' });
+        await recordServerEvent(supabase, userId, 'dictee_erreur', { provider: 'openai', status: whisperResponse.status, detail: errMsg }, 'voice-transcribe');
         return json({ error: errMsg }, 502);
       }
 
@@ -326,6 +329,7 @@ Deno.serve(async (req) => {
     // client doit pouvoir réessayer au lieu de croire à un silence.
     if (!transcript && emptyReason) {
       await markMemo({ status: 'error' });
+      await recordServerEvent(supabase, userId, 'dictee_erreur', { provider: aiProvider, status: 502, detail: emptyReason }, 'voice-transcribe');
       return json({ error: emptyReason }, 502);
     }
 
@@ -348,6 +352,7 @@ Deno.serve(async (req) => {
   } catch (error) {
     console.error(`[voice-transcribe] failure ms=${Date.now() - startedAt}`, error);
     await markMemo({ status: 'error' }).catch(() => {});
+    await recordServerEvent(supabase, userId, 'dictee_erreur', { status: 500, detail: (error as Error)?.message }, 'voice-transcribe');
     return json({ error: (error as Error)?.message || 'Erreur interne' }, 500);
   }
 });
