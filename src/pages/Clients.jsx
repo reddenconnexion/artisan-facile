@@ -1,8 +1,8 @@
-import { useState, Fragment } from 'react';
-import { Search, Plus, Phone, Mail, MapPin, Edit, Trash2, ArrowUpDown, Users, AlertTriangle, Download, X } from 'lucide-react';
+import { useState, Fragment, Suspense, lazy } from 'react';
+import { Search, Plus, Phone, Mail, MapPin, Edit, Trash2, ArrowUpDown, Users, AlertTriangle, Download, Upload, X } from 'lucide-react';
 import { Button, EmptyState, LoadingState, OverflowMenu } from '../components/ui';
 import { exportToCSV } from '../utils/csvExport';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../utils/supabase';
 import { toast } from 'sonner';
 import { useClients, useQuotes, useInvalidateCache } from '../hooks/useDataCache';
@@ -11,8 +11,24 @@ import { useProgressiveList } from '../hooks/useProgressiveList';
 import { useTestMode } from '../context/TestModeContext';
 import { formatDate, normalizeSearch } from '../utils/format';
 
+// Chargé à la demande : la lecture des fichiers (CSV, Excel, vCard) ne pèse
+// pas sur l'ouverture de la liste.
+const ClientImportModal = lazy(() => import('../components/ClientImportModal'));
+
 const Clients = () => {
     const navigate = useNavigate();
+    // « /app/clients?import=1 » ouvre directement l'import (lien de la liste
+    // de démarrage, d'un e-mail de bienvenue…).
+    const [searchParams, setSearchParams] = useSearchParams();
+    const showImport = searchParams.get('import') === '1';
+    const setShowImport = (open) => {
+        setSearchParams((params) => {
+            const next = new URLSearchParams(params);
+            if (open) next.set('import', '1');
+            else next.delete('import');
+            return next;
+        }, { replace: true });
+    };
 
     // Utilisation du cache React Query
     const { data: clients = [], isLoading: loading } = useClients();
@@ -251,6 +267,12 @@ const Clients = () => {
                         label="Plus d'options"
                         items={[
                             {
+                                label: 'Importer des clients',
+                                description: 'Excel, CSV ou contacts du téléphone',
+                                icon: Upload,
+                                onClick: () => setShowImport(true),
+                            },
+                            {
                                 label: 'Exporter en CSV',
                                 description: 'Pour Excel ou votre comptable',
                                 icon: Download,
@@ -360,9 +382,16 @@ const Clients = () => {
                         size="lg"
                         icon={Users}
                         title="Vous n'avez pas encore de clients"
-                        description="Ajoutez votre premier client pour lui créer un devis professionnel en 2 minutes."
+                        description="Ajoutez votre premier client pour lui créer un devis professionnel en 2 minutes — ou reprenez d'un coup votre fichier clients."
                         action={{ label: 'Ajouter mon premier client', icon: Plus, onClick: () => navigate('/app/clients/new') }}
-                    />
+                    >
+                        <div className="mt-3">
+                            <Button variant="plain" onClick={() => setShowImport(true)}>
+                                <Upload className="w-4 h-4" />
+                                Importer mes clients (Excel, CSV, téléphone)
+                            </Button>
+                        </div>
+                    </EmptyState>
                 ) : (
                     /* Aucun résultat pour la recherche */
                     <EmptyState
@@ -371,6 +400,16 @@ const Clients = () => {
                         description={<>Aucun client ne correspond à "<span className="font-medium">{searchTerm}</span>".</>}
                     />
                 )
+            )}
+
+            {showImport && (
+                <Suspense fallback={null}>
+                    <ClientImportModal
+                        existingClients={clients}
+                        onClose={() => setShowImport(false)}
+                        onImported={() => invalidateClients()}
+                    />
+                </Suspense>
             )}
         </div >
     );

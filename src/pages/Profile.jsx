@@ -25,6 +25,7 @@ import PreferencesSection from './profile/PreferencesSection';
 import AdminSection from './profile/AdminSection';
 import AdvancedSettingsSection from './profile/AdvancedSettingsSection';
 import PdpSection from './profile/PdpSection';
+import InvoiceNumberingSection from './profile/InvoiceNumberingSection';
 import LoginEmailSection from './profile/LoginEmailSection';
 import TotpSection from './profile/TotpSection';
 import ConnectedAiSection from './profile/ConnectedAiSection';
@@ -222,6 +223,9 @@ const Profile = () => {
                 handleSavePdpConfig={pdp.handleSavePdpConfig}
                 handleDeletePdpConfig={pdp.handleDeletePdpConfig}
             />
+
+            {/* Reprise de la numérotation des factures (arrivée d'un autre logiciel) */}
+            <InvoiceNumberingSection />
             </>)}
 
             {settingsTab === 'modules' && <ActivitySettings embedded />}
