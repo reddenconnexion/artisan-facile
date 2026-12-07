@@ -9,7 +9,7 @@ import MarginCoefficientSetting from '../components/MarginCoefficientSetting';
 import { toast } from 'sonner';
 import { Plus, Upload, Download, Trash2, Search, FileSpreadsheet, X, Save, Pencil, BookOpen, ChevronDown } from 'lucide-react';
 import Papa from 'papaparse';
-import readXlsxFile from 'read-excel-file/browser';
+import { readSheet } from 'read-excel-file/browser';
 import { exportToCSV } from '../utils/csvExport';
 import { OverflowMenu } from '../components/ui';
 import { mapImportedRows, splitUpsert, suggestedSellingPrice, priceLibraryCsvColumns } from '../utils/priceLibraryCsv';
@@ -109,7 +109,10 @@ const PriceLibrary = () => {
 
     const parseExcel = async (file) => {
         try {
-            const rows = await readXlsxFile(file);
+            // readSheet = lignes de la première feuille. L'export par défaut de
+            // read-excel-file (v8) renvoie la liste des feuilles [{ sheet, data }] :
+            // tout fichier valide passait alors pour « vide ».
+            const rows = await readSheet(file);
             if (rows.length < 2) {
                 toast.error("Le fichier Excel est vide ou ne contient que des en-têtes.");
                 return;
