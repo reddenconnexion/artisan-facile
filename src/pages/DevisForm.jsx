@@ -1742,7 +1742,7 @@ const DevisForm = () => {
                     duration: 8000,
                     action: {
                         label: 'Compléter mon profil',
-                        onClick: () => navigate('/app/profile'),
+                        onClick: () => navigate('/app/settings?tab=entreprise'),
                     },
                 });
             }
@@ -1753,7 +1753,7 @@ const DevisForm = () => {
                     duration: 5000,
                     action: {
                         label: 'Configurer',
-                        onClick: () => navigate('/app/profile')
+                        onClick: () => navigate('/app/settings?tab=entreprise')
                     }
                 });
             }

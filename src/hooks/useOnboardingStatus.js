@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useUserProfile, useClients, useQuotes, usePriceLibrary } from './useDataCache';
+import { countRealDocuments, isExampleClient } from '../utils/firstSteps';
 
 const STORAGE_PREFIX = 'onboarding_dismissed_';
 
@@ -35,8 +36,9 @@ export function useOnboardingStatus() {
 
     const steps = useMemo(() => {
         const profileComplete = !!profile?.company_name && !!profile?.siret;
-        const hasClient       = clients.length > 0;
-        const hasQuote        = quotes.length > 0;
+        const hasClient       = clients.some(c => !isExampleClient(c));
+        // Le devis d'exemple des premiers pas ne compte pas comme le premier devis.
+        const hasQuote        = countRealDocuments(quotes) > 0;
         const hasLibrary      = library.length > 0;
 
         // Le premier devis d'abord : c'est la récompense qui donne envie de
@@ -82,7 +84,7 @@ export function useOnboardingStatus() {
                 hint: isInstalled ? null : 'Menu du navigateur → "Ajouter à l\'écran d\'accueil"',
             },
         ];
-    }, [profile, clients.length, quotes.length, library.length, isInstalled]);
+    }, [profile, clients, quotes, library.length, isInstalled]);
 
     const completedCount = steps.filter(s => s.done).length;
     const totalCount     = steps.length;

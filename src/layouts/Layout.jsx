@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, FileText, Users, Calendar, LogOut, Menu, X, Save, Box, ClipboardList, FlaskConical, Inbox, Calculator, Crown, Zap, ChevronDown, ChevronRight, Plus, MessageSquare, MessageSquarePlus, Search, Sun, Moon, ShoppingCart, PanelLeftClose, PanelLeftOpen, Timer, Kanban, Truck, Bot } from 'lucide-react';
+import { LayoutDashboard, FileText, Users, Calendar, LogOut, Menu, X, Save, Box, ClipboardList, FlaskConical, Inbox, Calculator, Crown, Zap, ChevronDown, ChevronRight, Plus, MessageSquare, MessageSquarePlus, Search, Sun, Moon, ShoppingCart, PanelLeftClose, PanelLeftOpen, Timer, Kanban, Truck, Bot, LayoutGrid } from 'lucide-react';
 import VoiceRecorderButton from '../components/VoiceRecorderButton';
 import QuickCreateMenu from '../components/QuickCreateMenu';
 import SearchPalette from '../components/SearchPalette';
@@ -21,6 +21,7 @@ import { useAchievements } from '../hooks/useAchievements';
 import { usePendingCounts, useUserProfile, useNewReceivedInvoicesCount, useUnreadPortalMessagesCount, useNewFeedbackCount } from '../hooks/useDataCache';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useTrackUsage } from '../hooks/useUsageTracking';
+import { useFirstSteps } from '../hooks/useFirstSteps';
 import KeyboardShortcutsHelp from '../components/KeyboardShortcutsHelp';
 import NotificationCenter from '../components/NotificationCenter';
 import FeedbackModal from '../components/FeedbackModal';
@@ -212,7 +213,19 @@ const Layout = () => {
     initLibrary();
   }, [user]);
 
+  // Premiers pas : tant que le nouvel inscrit n'a pas fait son premier devis,
+  // le menu se limite à l'essentiel (voir utils/firstSteps.js).
+  const firstSteps = useFirstSteps();
+
   const navigationGroups = React.useMemo(() => {
+    if (firstSteps.active) {
+      return [
+        { name: "Aujourd'hui", href: '/app', icon: LayoutDashboard },
+        { name: 'Devis', href: '/app/devis', icon: FileText },
+        { name: 'Clients', href: '/app/clients', icon: Users },
+      ];
+    }
+
     const userSettings = user?.user_metadata?.activity_settings || {};
 
     // Smart defaults equivalent to ActivitySettings.jsx to avoid flickering empty nav
@@ -266,7 +279,7 @@ const Layout = () => {
       // vocaux…) servent dès le premier jour : visibles quel que soit le niveau.
       { name: 'Outils', href: '/app/ressources', icon: Zap },
     ];
-  }, [user]);
+  }, [user, firstSteps.active]);
 
   // Barre de navigation mobile : Accueil + Devis + Clients + Agenda (si activé)
   // + Menu. L'ordre est fixe pour que chaque onglet reste à sa place.
@@ -709,6 +722,18 @@ const Layout = () => {
           {/* Liste de navigation */}
           <nav className="flex-1 px-3 space-y-0.5 mt-1 overflow-y-auto">
             {navigationGroups.map(renderNavGroup)}
+
+            {firstSteps.active && (
+              <button
+                type="button"
+                onClick={firstSteps.showAll}
+                title="Afficher toutes les fonctions"
+                className={`flex items-center gap-3 w-full px-3 py-2.5 text-[15px] font-medium rounded-xl text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap ${railCollapsed ? 'nav:justify-center nav:px-2' : ''}`}
+              >
+                <LayoutGrid className="w-[22px] h-[22px] flex-shrink-0" />
+                <span className={railCollapsed ? 'nav:hidden' : ''}>Toutes les fonctions</span>
+              </button>
+            )}
 
             {secondaryGroup && renderNavGroup(secondaryGroup)}
           </nav>
