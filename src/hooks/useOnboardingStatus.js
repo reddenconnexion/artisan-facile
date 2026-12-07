@@ -60,10 +60,11 @@ export function useOnboardingStatus() {
             },
             {
                 id: 'client',
-                label: 'Ajouter votre premier client',
-                description: 'Coordonnées et adresse pour pouvoir lui faire un devis',
+                label: 'Ajouter ou importer vos clients',
+                description: 'Un par un, ou tout votre fichier d\'un coup (Excel, CSV, contacts du téléphone)',
                 done: hasClient,
-                action: '/app/clients/new',
+                // La liste vide propose les deux : créer une fiche ou importer.
+                action: '/app/clients',
             },
             {
                 id: 'library',
