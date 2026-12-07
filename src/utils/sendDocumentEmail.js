@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { classifyEmailSendResponse, EMAIL_SEND_CLOCK_MARGIN_MS } from './emailSendOutcome';
+import { splitRecipients } from './emailRecipients';
 
 /**
  * Envoi d'un mail depuis l'adresse pro de l'artisan (Edge Function
@@ -61,7 +62,7 @@ export const sendDocumentEmail = async (payload) => {
     if (outcome === 'failed') return { status: 'failed', error };
 
     try {
-        const recipient = String(payload.to || '').split(',')[0].trim();
+        const recipient = splitRecipients(payload.to)[0] || '';
         let query = supabase
             .from('email_sends')
             .select('id')

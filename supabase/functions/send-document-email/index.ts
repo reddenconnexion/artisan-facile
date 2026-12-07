@@ -43,10 +43,14 @@ import { enforceRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts';
 import { buildHtmlSignature, injectTrackingPixel, sendViaPlatform, splitBodyAndSignature, textToHtml, toAsciiSubject } from '../_shared/email.ts';
 import { isValidEmail } from '../_shared/lib/autopilot.js';
 
+// Plusieurs adresses dans un même champ : séparées par des virgules ou des
+// points-virgules (Outlook et beaucoup d'artisans utilisent « ; »). Avant,
+// seule la virgule coupait : « a@x.fr;b@y.fr » restait une seule adresse
+// invalide et le SMTP refusait tout l'envoi.
 function normalizeRecipients(v: unknown): string[] {
     if (!v) return [];
-    if (Array.isArray(v)) return v.map(String).map(s => s.trim()).filter(Boolean);
-    return String(v).split(',').map(s => s.trim()).filter(Boolean);
+    const parts = Array.isArray(v) ? v.map(String) : [String(v)];
+    return parts.flatMap(s => s.split(/[,;]/)).map(s => s.trim()).filter(Boolean);
 }
 
 // ── Pièces jointes ──
@@ -105,6 +109,11 @@ Deno.serve(async (req) => {
     if (req.method !== 'POST') return json({ error: 'Méthode non autorisée' }, 405);
 
     let client: SMTPClient | null = null;
+    // Ligne de suivi créée avant l'envoi : retirée si le mail n'est pas parti,
+    // pour qu'aucune trace ne fasse croire à un envoi réussi.
+    let emailSendId: string | null = null;
+    // deno-lint-ignore no-explicit-any
+    let supabaseAdmin: any = null;
 
     try {
         const auth = await requireUser(req);
@@ -128,7 +137,7 @@ Deno.serve(async (req) => {
             return json({ error: message }, 400);
         }
 
-        const supabaseAdmin = createClient(
+        supabaseAdmin = createClient(
             Deno.env.get('SUPABASE_URL') ?? '',
             Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
         );
@@ -160,6 +169,10 @@ Deno.serve(async (req) => {
 
         const toList = test ? [cfg.from_email] : normalizeRecipients(to);
         if (toList.length === 0) return json({ error: 'Destinataire requis' }, 400);
+        const invalid = [...toList, ...normalizeRecipients(cc), ...normalizeRecipients(bcc)].filter(a => !isValidEmail(a));
+        if (invalid.length) {
+            return json({ error: `Adresse mail invalide : ${invalid.join(', ')}` }, 400);
+        }
 
         // Garde-fous de l'envoi par la plateforme : il engage la réputation du
         // domaine commun à tous les artisans. Uniquement pour un document ou
@@ -174,7 +187,6 @@ Deno.serve(async (req) => {
 
         // ── Création de l'entrée de tracking + token (sauf mode test) ──
         let trackingToken: string | null = null;
-        let emailSendId: string | null = null;
         if (!test) {
             const { data: sendRow, error: sendErr } = await supabaseAdmin
                 .from('email_sends')
@@ -281,6 +293,10 @@ Deno.serve(async (req) => {
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error('send-document-email error:', message);
+        if (emailSendId && supabaseAdmin) {
+            const { error: cleanupErr } = await supabaseAdmin.from('email_sends').delete().eq('id', emailSendId);
+            if (cleanupErr) console.error('email_sends cleanup failed:', cleanupErr);
+        }
         return json({ error: `Échec de l'envoi : ${message}` }, 500);
     } finally {
         if (client) {

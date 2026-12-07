@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    invoiceEmailKind, invoiceEmailProjectName, invoiceEmailSubjectPrefix, buildInvoiceEmailIntro,
+    invoiceEmailKind, invoiceEmailProjectName, invoiceEmailSubjectPrefix, buildInvoiceEmailIntro, withLegalNumber,
 } from './invoiceEmail';
 
 const closing = { type: 'invoice', status: 'billed', title: 'Facture de Clôture - Mise en Conformité Électrique 4 Appartements' };
@@ -60,5 +60,23 @@ describe('buildInvoiceEmailIntro', () => {
         const intro = buildInvoiceEmailIntro({ kind: 'closing', projectName: 'Garage', greetingName: 'M. Durand', paid: true, paidDate: '05/11/2026' });
         expect(intro).toContain('Votre règlement du 05/11/2026 a bien été reçu, je vous en remercie.');
         expect(intro).toContain('la facture de clôture acquittée des travaux « Garage »');
+    });
+});
+
+describe('withLegalNumber', () => {
+    it("remplace la référence interne par le numéro légal dans l'objet", () => {
+        expect(withLegalNumber('Facture N°334 - Dépannage - Red Den Connexion', 334, 'FAC-2026-0176'))
+            .toBe('Facture N°FAC-2026-0176 - Dépannage - Red Den Connexion');
+        expect(withLegalNumber('Avoir N°333 - Dépannage', '333', 'AV-2026-0004'))
+            .toBe('Avoir N°AV-2026-0004 - Dépannage');
+    });
+
+    it('ne touche pas un numéro plus long qui commence pareil', () => {
+        expect(withLegalNumber('Facture N°3345 - X', 334, 'FAC-2026-0176')).toBe('Facture N°3345 - X');
+    });
+
+    it("laisse l'objet tel quel sans numéro légal ou si l'artisan a retiré le numéro", () => {
+        expect(withLegalNumber('Facture N°334 - X', 334, null)).toBe('Facture N°334 - X');
+        expect(withLegalNumber('Votre facture - X', 334, 'FAC-2026-0176')).toBe('Votre facture - X');
     });
 });
