@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { FileText, Sparkles, Loader2, Building2, ChevronRight, LayoutGrid } from 'lucide-react';
+import { FileText, Sparkles, Loader2, Building2, ChevronRight, LayoutGrid, Users, Tags, Hash, Upload } from 'lucide-react';
 import { useUserProfile } from '../hooks/useDataCache';
 import { useExampleQuote } from '../hooks/useExampleQuote';
 import { trackEvent } from '../utils/analytics';
@@ -8,7 +8,36 @@ import { trackEvent } from '../utils/analytics';
  * Accueil des premiers pas : une seule chose à faire, le premier devis.
  * Deux portes d'entrée : un vrai devis, ou un devis d'exemple déjà rempli
  * pour le métier de l'artisan (client fictif, rien n'est envoyé).
+ *
+ * En dessous, pour celui qui arrive d'un autre logiciel ou d'un tableau Excel :
+ * reprendre ses clients, ses prix et son numéro de facture. Proposé dès
+ * l'inscription (ressaisir 200 fiches est le premier motif d'abandon de qui a
+ * déjà une clientèle), mais sous le premier devis, qui reste l'objectif.
  */
+const IMPORTS = [
+    {
+        id: 'clients',
+        to: '/app/clients?import=1',
+        Icon: Users,
+        label: 'Mes clients',
+        hint: 'Excel, CSV ou contacts du téléphone',
+    },
+    {
+        id: 'prix',
+        to: '/app/library?import=1',
+        Icon: Tags,
+        label: 'Mes prix',
+        hint: 'Vos prestations et fournitures, en Excel ou CSV',
+    },
+    {
+        id: 'numerotation',
+        to: '/app/settings?tab=envoi#numerotation',
+        Icon: Hash,
+        label: 'Mon numéro de facture',
+        hint: 'Pour continuer à la suite de votre dernière facture',
+    },
+];
+
 const FirstQuoteHero = ({ onShowAll }) => {
     const navigate = useNavigate();
     const { data: profile } = useUserProfile();
@@ -84,6 +113,32 @@ const FirstQuoteHero = ({ onShowAll }) => {
                     <ChevronRight className="w-4 h-4 text-amber-600 shrink-0" />
                 </Link>
             )}
+
+            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 sm:p-6">
+                <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                    <Upload className="w-4 h-4 text-[#007AFF]" />
+                    Vous aviez déjà un logiciel ou un tableau Excel ?
+                </h3>
+                <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                    Reprenez ce que vous avez déjà, sans rien ressaisir. Rien n'est enregistré avant votre accord.
+                </p>
+                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                    {IMPORTS.map(({ id, to, Icon, label, hint }) => (
+                        <Link
+                            key={id}
+                            to={to}
+                            onClick={() => trackEvent('premiers_pas_import', { type: id })}
+                            className="flex items-start gap-3 p-3 rounded-xl border border-gray-200 dark:border-gray-700 hover:border-[#007AFF] hover:bg-[#007AFF]/5 transition-colors"
+                        >
+                            <Icon className="w-5 h-5 shrink-0 mt-0.5 text-[#007AFF]" />
+                            <span>
+                                <span className="block text-sm font-semibold text-gray-900 dark:text-white">{label}</span>
+                                <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">{hint}</span>
+                            </span>
+                        </Link>
+                    ))}
+                </div>
+            </div>
 
             <button
                 type="button"

@@ -31,7 +31,11 @@ const PriceLibrary = () => {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
-    const [showImportModal, setShowImportModal] = useState(false);
+    // « /app/library?import=1 » ouvre directement l'import (suggestion faite
+    // à l'inscription : reprendre ses prix d'un autre logiciel).
+    const [showImportModal, setShowImportModal] = useState(
+        () => new URLSearchParams(window.location.search).get('import') === '1'
+    );
     const [showAddModal, setShowAddModal] = useState(false);
     const [showAdvancedFields, setShowAdvancedFields] = useState(false);
     const fileInputRef = useRef(null);
