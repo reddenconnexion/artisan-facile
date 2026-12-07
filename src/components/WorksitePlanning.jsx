@@ -78,6 +78,8 @@ const WorksitePlanning = ({ worksites }) => {
     const [loading, setLoading] = useState(true);
     // Décalage en semaines par rapport à aujourd'hui (0 = semaine courante en 2e position)
     const [offset, setOffset] = useState(0);
+    // Pastille touchée : { name, day, rdvs, affaireId } — affiche le détail du jour.
+    const [detail, setDetail] = useState(null);
     const isMobile = useIsMobile();
     const labelWidth = isMobile ? LABEL_WIDTH_MOBILE : LABEL_WIDTH_DESKTOP;
     // Conteneur scrollable de la timeline — on le recentre sur « aujourd'hui ».
@@ -251,6 +253,10 @@ const WorksitePlanning = ({ worksites }) => {
                 prefill: {
                     client_id: job.client_id,
                     client_name: job.clients?.name,
+                    // Rattache le RDV à ce chantier précis : sans ça, un client
+                    // avec deux chantiers actifs voyait son RDV partir en
+                    // « Hors chantier » et le chantier rester « À planifier ».
+                    quote_id: job.id,
                     address: address.trim(),
                     title: `Intervention ${job.clients?.name || ''} - ${job.title || ''}`.trim(),
                 },
@@ -262,7 +268,7 @@ const WorksitePlanning = ({ worksites }) => {
     // RDV. Chaque pastille occupe exactement la case de son jour et porte le
     // numéro du jour : on voit d'un coup d'œil quels jours sont pris, même
     // quand plusieurs RDV se suivent (un fin trait relie alors les pastilles).
-    const renderRow = ({ key, name, subtitle, badge, color, rdvs, onOpen }) => {
+    const renderRow = ({ key, name, subtitle, badge, color, rdvs, onOpen, affaireId }) => {
         const byDay = groupByDay(rdvs);
         const visibleIdx = new Set(
             Object.keys(byDay)
@@ -324,19 +330,29 @@ const WorksitePlanning = ({ worksites }) => {
                                         style={{ left: i * DAY_WIDTH + DAY_WIDTH - 3, width: 6 }}
                                     />
                                 )}
+                                {/* Zone tactile = toute la case du jour (hauteur de ligne) ;
+                                    le visuel reste la pastille de 28 px. Au toucher, on
+                                    affiche le détail du jour (l'infobulle `title` n'existe
+                                    qu'à la souris). */}
                                 <button
-                                    onClick={onOpen}
-                                    className={`absolute top-1/2 -translate-y-1/2 h-7 rounded-lg ${color} text-white text-[11px] font-bold tabular-nums shadow-sm ring-1 ring-black/5 hover:brightness-110 hover:scale-105 transition flex items-center justify-center`}
-                                    style={{ left: i * DAY_WIDTH + 3, width: DAY_WIDTH - 6 }}
+                                    type="button"
+                                    onClick={() => setDetail({ name, day, rdvs: dayRdvs, affaireId })}
+                                    className="absolute inset-y-0 flex items-center justify-center group/dot"
+                                    style={{ left: i * DAY_WIDTH, width: DAY_WIDTH }}
                                     title={tooltip}
                                     aria-label={tooltip}
                                 >
-                                    {days[i].getDate()}
-                                    {dayRdvs.length > 1 && (
-                                        <span className="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[9px] leading-[14px] text-center">
-                                            {dayRdvs.length}
-                                        </span>
-                                    )}
+                                    <span
+                                        className={`relative h-7 rounded-lg ${color} text-white text-[11px] font-bold tabular-nums shadow-sm ring-1 ring-black/5 group-hover/dot:brightness-110 group-hover/dot:scale-105 transition flex items-center justify-center`}
+                                        style={{ width: DAY_WIDTH - 6 }}
+                                    >
+                                        {days[i].getDate()}
+                                        {dayRdvs.length > 1 && (
+                                            <span className="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[9px] leading-[14px] text-center">
+                                                {dayRdvs.length}
+                                            </span>
+                                        )}
+                                    </span>
                                 </button>
                             </span>
                         );
@@ -360,7 +376,7 @@ const WorksitePlanning = ({ worksites }) => {
                 <div className="flex items-center gap-1">
                     <button
                         onClick={() => setOffset(o => o - 2)}
-                        className="p-2 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                        className="tap-target flex items-center justify-center p-2 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                         aria-label="Semaines précédentes"
                     >
                         <ChevronLeft className="w-4 h-4" />
@@ -368,14 +384,14 @@ const WorksitePlanning = ({ worksites }) => {
                     {offset !== 0 && (
                         <button
                             onClick={() => setOffset(0)}
-                            className="text-xs font-medium text-blue-600 px-2 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20"
+                            className="tap-target text-sm font-medium text-blue-600 px-3 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20"
                         >
                             Aujourd'hui
                         </button>
                     )}
                     <button
                         onClick={() => setOffset(o => o + 2)}
-                        className="p-2 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                        className="tap-target flex items-center justify-center p-2 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                         aria-label="Semaines suivantes"
                     >
                         <ChevronRight className="w-4 h-4" />
@@ -429,6 +445,7 @@ const WorksitePlanning = ({ worksites }) => {
                                 color: STAGE_COLORS[w.work_stage || 'planned'] || STAGE_COLORS.planned,
                                 rdvs,
                                 onOpen: () => navigate(`/app/affaires/${w.id}`),
+                                affaireId: w.id,
                             }))}
                             {others.length > 0 && (
                                 <div className="flex border-b border-gray-100 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/30">
@@ -452,6 +469,65 @@ const WorksitePlanning = ({ worksites }) => {
                     )}
                 </div>
             </div>
+
+            {/* Détail du jour touché : heure et intitulé des RDV, puis deux raccourcis */}
+            {detail && (
+                <div
+                    className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40"
+                    onClick={() => setDetail(null)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`Rendez-vous du ${formatDate(`${detail.day}T12:00:00`, { weekday: 'long', day: 'numeric', month: 'long' })}`}
+                        className="w-full sm:max-w-sm bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <p className="text-base font-semibold text-gray-900 dark:text-white truncate">{detail.name}</p>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 capitalize">
+                            {formatDate(`${detail.day}T12:00:00`, { weekday: 'long', day: 'numeric', month: 'long' })}
+                        </p>
+                        <ul className="mt-3 space-y-2">
+                            {[...detail.rdvs]
+                                .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+                                .map(r => (
+                                    <li key={r.id} className="flex items-baseline gap-3 text-base text-gray-900 dark:text-gray-100">
+                                        <span className="shrink-0 w-12 font-bold tabular-nums">
+                                            {r.time ? r.time.slice(0, 5) : '—'}
+                                        </span>
+                                        <span className="min-w-0 break-words">{r.title || 'RDV'}</span>
+                                    </li>
+                                ))}
+                        </ul>
+                        <div className="mt-5 flex flex-col gap-2">
+                            <button
+                                type="button"
+                                onClick={() => navigate('/app/agenda', { state: { focusDate: `${detail.day}T12:00:00` } })}
+                                className="tap-target flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl"
+                            >
+                                <Calendar className="w-4 h-4" />
+                                Voir ce jour dans l'agenda
+                            </button>
+                            {detail.affaireId != null && (
+                                <button
+                                    type="button"
+                                    onClick={() => navigate(`/app/affaires/${detail.affaireId}`)}
+                                    className="tap-target px-4 py-2.5 text-sm font-semibold text-blue-600 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-xl"
+                                >
+                                    Ouvrir l'affaire
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setDetail(null)}
+                                className="tap-target px-4 py-2.5 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl"
+                            >
+                                Fermer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Légende des couleurs */}
             <div className="flex flex-wrap gap-x-4 gap-y-1.5 -mt-3">
@@ -488,7 +564,7 @@ const WorksitePlanning = ({ worksites }) => {
                                     <UrgencyBadge value={w.urgency} onChange={(u) => handleUrgencyChange(w.id, u)} />
                                     <button
                                         onClick={() => planWorksite(w)}
-                                        className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 px-3 py-1.5 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                                        className="tap-target flex items-center gap-1.5 text-sm font-semibold text-blue-600 px-3 py-1.5 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
                                     >
                                         <Calendar className="w-3.5 h-3.5" />
                                         Planifier
