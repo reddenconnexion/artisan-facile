@@ -7,7 +7,24 @@ import { supabase } from '../../utils/supabase';
  * d'intervention) : pré-remplit le devis en conséquence.
  */
 export const applyNavigationState = async (state, loadedClients, { setFormData, processImportedFile }) => {
-    const { client_id, voiceData, importFile, importMode, mergeIds, siteVisitItems, siteVisitTitle, siteVisitWorkObject, fromReport } = state;
+    const { client_id, voiceData, importFile, importMode, mergeIds, siteVisitItems, siteVisitTitle, siteVisitWorkObject, fromReport, exampleQuote } = state;
+
+    // Devis d'exemple des premiers pas (accueil d'un nouvel inscrit) : déjà
+    // rempli pour son métier, adressé au client fictif passé dans client_id.
+    if (exampleQuote?.items?.length > 0) {
+        const now = Date.now();
+        setFormData(prev => ({
+            ...prev,
+            type: 'quote',
+            title: exampleQuote.title || prev.title,
+            work_object: exampleQuote.work_object || prev.work_object,
+            items: exampleQuote.items.map((item, i) => ({ ...item, id: now + i })),
+        }));
+        toast.success('Devis d\'exemple prêt', {
+            description: 'Changez une ligne ou un prix, puis ouvrez l\'aperçu PDF. Rien n\'est envoyé.',
+            duration: 7000,
+        });
+    }
 
     // Pré-remplissage depuis un rapport d'intervention
     if (fromReport) {

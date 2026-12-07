@@ -49,6 +49,8 @@ import StorageUsageWidget from '../components/StorageUsageWidget';
 import QuickActions from '../components/QuickActions';
 import TodayPanel from '../components/TodayPanel';
 import OnboardingChecklist from '../components/OnboardingChecklist';
+import FirstQuoteHero from '../components/FirstQuoteHero';
+import { useFirstSteps } from '../hooks/useFirstSteps';
 import DemoDataBanner from '../components/DemoDataBanner';
 import FounderOfferBanner from '../components/FounderOfferBanner';
 import AutopilotCard from '../components/AutopilotCard';
@@ -1009,6 +1011,7 @@ const RevenueBar = ({ label, value, max, color, onClick, formatter }) => {
 
 const Dashboard = () => {
     const { user } = useAuth();
+    const firstSteps = useFirstSteps();
     const navigate = useNavigate();
     const [detailsView, setDetailsView] = useState(null);
     const [statsExpanded, setStatsExpanded] = useState(() => localStorage.getItem('dashboard_stats_expanded') === '1');
@@ -1330,6 +1333,21 @@ const Dashboard = () => {
             );
         },
     };
+
+    // Premiers pas : un nouvel inscrit sans devis ne voit que le premier
+    // devis à faire (voir utils/firstSteps.js), pas les outils terrain, le
+    // pilote automatique ni les statistiques — vides pour lui de toute façon.
+    if (firstSteps.active) {
+        return (
+            <div className="space-y-6 relative">
+                <h1 className="text-[34px] leading-none font-bold tracking-tight text-gray-900 dark:text-white">
+                    Bienvenue
+                </h1>
+                <DemoDataBanner />
+                <FirstQuoteHero onShowAll={firstSteps.showAll} />
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6 relative">
