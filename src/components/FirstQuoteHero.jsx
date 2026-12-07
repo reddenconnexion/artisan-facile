@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { FileText, Sparkles, Loader2, Building2, ChevronRight, LayoutGrid, Users, Tags, Hash, Upload } from 'lucide-react';
+import { FileText, Sparkles, Loader2, Building2, ChevronRight, LayoutGrid, Users, Tags, Hash, Upload, TrendingUp } from 'lucide-react';
 import { useUserProfile } from '../hooks/useDataCache';
 import { useExampleQuote } from '../hooks/useExampleQuote';
 import { trackEvent } from '../utils/analytics';
@@ -35,6 +35,13 @@ const IMPORTS = [
         Icon: Hash,
         label: 'Mon numéro de facture',
         hint: 'Pour continuer à la suite de votre dernière facture',
+    },
+    {
+        id: 'chiffre_affaires',
+        to: '/app/accounting#ca-anterieur',
+        Icon: TrendingUp,
+        label: "Mon chiffre d'affaires de l'année",
+        hint: 'Ce que vous avez déjà encaissé, pour suivre vos plafonds',
     },
 ];
 
@@ -122,7 +129,7 @@ const FirstQuoteHero = ({ onShowAll }) => {
                 <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
                     Reprenez ce que vous avez déjà, sans rien ressaisir. Rien n'est enregistré avant votre accord.
                 </p>
-                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
                     {IMPORTS.map(({ id, to, Icon, label, hint }) => (
                         <Link
                             key={id}
