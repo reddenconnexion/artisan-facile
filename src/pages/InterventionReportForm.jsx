@@ -240,7 +240,12 @@ const InterventionReportForm = () => {
         }));
     };
 
-    const updateField = (field, value) => setFormData(prev => ({ ...prev, [field]: value }));
+    // Statut choisi à la main dans le formulaire (sinon il vient du rapport chargé)
+    const statusChosenRef = useRef(false);
+    const updateField = (field, value) => {
+        if (field === 'status') statusChosenRef.current = true;
+        setFormData(prev => ({ ...prev, [field]: value }));
+    };
 
     // Materials management
     const addMaterial = () => {
@@ -313,7 +318,21 @@ const InterventionReportForm = () => {
             return false;
         }
 
-        const targetStatus = statusOverride || formData.status;
+        let targetStatus = statusOverride || formData.status;
+        // Un rapport terminé ou signé ailleurs (autre appareil, copie restée
+        // sur le téléphone) ne repasse pas en brouillon par un simple
+        // enregistrement : seul un choix explicite du statut le fait.
+        if (isEditing && !statusOverride && !statusChosenRef.current && targetStatus === 'draft' && !isOffline()) {
+            const { data: current } = await supabase
+                .from('intervention_reports')
+                .select('status')
+                .eq('id', id)
+                .maybeSingle();
+            if (current && ['completed', 'signed'].includes(current.status)) {
+                targetStatus = current.status;
+                setFormData(prev => ({ ...prev, status: current.status }));
+            }
+        }
         if ((targetStatus === 'completed' || targetStatus === 'signed') && !hasInterventionLocation()) {
             toast.error('Le code postal et la ville sont obligatoires pour clôturer ou faire signer un rapport');
             return false;
@@ -354,7 +373,7 @@ const InterventionReportForm = () => {
                 materials_used: formData.materials_used.filter(m => m.description.trim()),
                 milestones: formData.milestones || [],
                 notes: formData.notes || null,
-                status: statusOverride || formData.status,
+                status: targetStatus,
                 client_signature: formData.client_signature || null,
                 signed_at: formData.signed_at || null,
                 signer_name: formData.signer_name || null,
