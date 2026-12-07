@@ -1,17 +1,20 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../utils/supabase';
 import { toast } from 'sonner';
-import { Calendar, Bell } from 'lucide-react';
+import { Calendar, Bell, Check } from 'lucide-react';
 import { sendInstallmentReminder } from '../utils/followUpService';
 import { useTestMode } from '../context/TestModeContext';
 import { formatDate } from '../utils/format';
+import { useConfirm } from '../context/ConfirmContext';
 
 const PaymentSchedule = ({ invoiceId, totalAmount, onScheduleChange }) => {
     const { isTestMode, captureEmail } = useTestMode();
+    const confirm = useConfirm();
     const [installments, setInstallments] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [showPayModal, setShowPayModal] = useState(false);
-    const [selectedInstallment, setSelectedInstallment] = useState(null);
+    // Échéance dont le rappel est en cours d'envoi : évite le double envoi.
+    const [remindingId, setRemindingId] = useState(null);
+    const [generating, setGenerating] = useState(false);
 
     useEffect(() => {
         if (invoiceId) {
@@ -41,19 +44,57 @@ const PaymentSchedule = ({ invoiceId, totalAmount, onScheduleChange }) => {
     };
 
     const handleRemind = async (inst) => {
-        if (!inst.quotes?.user_id) return;
+        if (remindingId) return;
+        if (!inst.quotes?.user_id) {
+            toast.error("Rappel impossible : facture introuvable. Rechargez la page.");
+            return;
+        }
+        // L'e-mail part chez le client : on demande avant d'envoyer.
+        const clientName = inst.quotes?.clients?.name;
+        const already = inst.reminded_count > 0 ? ` (déjà ${inst.reminded_count} rappel${inst.reminded_count > 1 ? 's' : ''} envoyé${inst.reminded_count > 1 ? 's' : ''})` : '';
+        const okToSend = await confirm({
+            title: `Envoyer un rappel${clientName ? ` à ${clientName}` : ''} ?`,
+            message: `Un e-mail de rappel sera envoyé pour l'échéance de ${inst.amount.toFixed(2)} €${already}.`,
+            confirmLabel: 'Envoyer le rappel',
+        });
+        if (!okToSend) return;
+        setRemindingId(inst.id);
         try {
             await sendInstallmentReminder(inst, inst.quotes.user_id, isTestMode ? captureEmail : null);
             toast.success("Rappel envoyé par email");
             fetchInstallments(); // Refresh to update reminder count/status
         } catch (e) {
             console.error(e);
-            toast.error("Erreur envoi rappel");
+            toast.error("Le rappel n'a pas pu être envoyé. Vérifiez la connexion et réessayez.");
+        } finally {
+            setRemindingId(null);
         }
     };
 
     const generateSchedule = async (count) => {
-        if (!totalAmount) return;
+        if (generating) return;
+        if (!invoiceId) {
+            toast.error("Enregistrez d'abord la facture pour créer un échéancier.");
+            return;
+        }
+        if (!totalAmount) {
+            toast.error("Le montant de la facture est à 0 € : rien à échelonner.");
+            return;
+        }
+        // Régénérer remplace tout : on prévient, surtout si des échéances sont déjà pointées.
+        if (installments.length > 0) {
+            const paid = installments.filter(i => i.status === 'paid' || i.status === 'partial').length;
+            const detail = paid > 0
+                ? ` ${paid} échéance${paid > 1 ? 's' : ''} déjà pointée${paid > 1 ? 's' : ''} (payée ou partielle) ser${paid > 1 ? 'ont' : 'a'} remise${paid > 1 ? 's' : ''} à « En attente ».`
+                : '';
+            const okToReplace = await confirm({
+                title: `Remplacer l'échéancier par ${count} échéances ?`,
+                message: `L'échéancier actuel (${installments.length} échéance${installments.length > 1 ? 's' : ''}) sera remplacé.${detail}`,
+                confirmLabel: 'Remplacer',
+                danger: true,
+            });
+            if (!okToReplace) return;
+        }
         const amountPerInst = totalAmount / count;
         const today = new Date();
 
@@ -78,20 +119,30 @@ const PaymentSchedule = ({ invoiceId, totalAmount, onScheduleChange }) => {
             newInstallments[newInstallments.length - 1].amount += diff;
         }
 
+        const previousIds = installments.map(i => i.id);
+        setGenerating(true);
         try {
-            // Delete existing
-            await supabase.from('invoice_installments').delete().eq('quote_id', invoiceId);
-
-            // Insert new
-            const { data, error } = await supabase.from('invoice_installments').insert(newInstallments).select();
+            // On crée d'abord le nouvel échéancier, puis on retire l'ancien :
+            // si la création échoue, l'échéancier existant reste intact.
+            const { error } = await supabase.from('invoice_installments').insert(newInstallments).select();
             if (error) throw error;
 
-            setInstallments(data);
-            toast.success("Échéancier généré");
-            onScheduleChange && onScheduleChange(data);
+            if (previousIds.length > 0) {
+                const { error: deleteError } = await supabase
+                    .from('invoice_installments')
+                    .delete()
+                    .in('id', previousIds);
+                if (deleteError) throw deleteError;
+            }
+
+            toast.success(`Échéancier en ${count} fois généré`);
         } catch (e) {
             console.error(e);
-            toast.error("Erreur génération");
+            toast.error("L'échéancier n'a pas pu être généré. Vérifiez la connexion et réessayez.");
+        } finally {
+            // Recharge avec les infos client (nécessaires à « Relancer »).
+            await fetchInstallments();
+            setGenerating(false);
         }
     };
 
@@ -104,9 +155,23 @@ const PaymentSchedule = ({ invoiceId, totalAmount, onScheduleChange }) => {
 
             if (error) throw error;
             fetchInstallments();
+            return true;
         } catch (e) {
-            toast.error("Erreur mise à jour statut");
+            console.error(e);
+            toast.error("Le statut n'a pas pu être mis à jour. Vérifiez la connexion et réessayez.");
+            return false;
         }
+    };
+
+    // Pointage en un appui, avec retour en arrière possible.
+    const markPaid = async (inst) => {
+        const previous = inst.status;
+        const ok = await updateStatus(inst, 'paid');
+        if (!ok) return;
+        toast.success(`Échéance de ${inst.amount.toFixed(2)} € marquée payée`, {
+            duration: 8000,
+            action: { label: 'Annuler', onClick: () => updateStatus(inst, previous) },
+        });
     };
 
     const getStatusColor = (status, date) => {
@@ -128,33 +193,31 @@ const PaymentSchedule = ({ invoiceId, totalAmount, onScheduleChange }) => {
                     <Calendar className="w-4 h-4 mr-2" />
                     Échéancier de paiement
                 </h3>
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => generateSchedule(2)}
-                        className="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded"
-                    >
-                        2x
-                    </button>
-                    <button
-                        onClick={() => generateSchedule(3)}
-                        className="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded"
-                    >
-                        3x
-                    </button>
-                    <button
-                        onClick={() => generateSchedule(4)}
-                        className="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded"
-                    >
-                        4x
-                    </button>
-                </div>
+                {invoiceId && (
+                    <div className="flex gap-2">
+                        {[2, 3, 4].map(count => (
+                            <button
+                                key={count}
+                                type="button"
+                                onClick={() => generateSchedule(count)}
+                                disabled={generating}
+                                aria-label={`Générer un échéancier en ${count} fois`}
+                                className="tap-target text-sm font-medium px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-100 rounded-lg disabled:opacity-50"
+                            >
+                                {count}x
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {installments.length === 0 ? (
                 <div className="text-center py-4 text-gray-500 text-sm">
                     Aucun échéancier défini.
                     <br />
-                    Cliquez sur une option ci-dessus pour générer automatiquement.
+                    {invoiceId
+                        ? 'Touchez 2x, 3x ou 4x ci-dessus pour le générer automatiquement.'
+                        : "Enregistrez d'abord la facture pour pouvoir créer un échéancier."}
                 </div>
             ) : (
                 <div className="space-y-2">
@@ -170,21 +233,36 @@ const PaymentSchedule = ({ invoiceId, totalAmount, onScheduleChange }) => {
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-end gap-2">
                                 {(new Date(inst.due_date) < new Date() && inst.status !== 'paid') && (
                                     <button
+                                        type="button"
                                         onClick={() => handleRemind(inst)}
-                                        className="p-1 px-2 flex items-center gap-1 text-xs text-red-600 bg-red-100 hover:bg-red-200 rounded border border-red-200"
+                                        disabled={remindingId !== null}
+                                        className="tap-target px-3 py-1.5 flex items-center gap-1.5 text-sm font-medium text-red-600 bg-red-100 hover:bg-red-200 rounded-lg border border-red-200 disabled:opacity-50"
                                         title="Envoyer un rappel par email"
                                     >
-                                        <Bell className="w-3 h-3" />
-                                        Relancer {inst.reminded_count > 0 && `(${inst.reminded_count})`}
+                                        <Bell className="w-4 h-4" />
+                                        {remindingId === inst.id
+                                            ? 'Envoi…'
+                                            : <>Relancer {inst.reminded_count > 0 && `(${inst.reminded_count})`}</>}
+                                    </button>
+                                )}
+                                {inst.status !== 'paid' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => markPaid(inst)}
+                                        className="tap-target px-3 py-1.5 flex items-center gap-1.5 text-sm font-medium text-green-700 bg-green-100 hover:bg-green-200 rounded-lg border border-green-200"
+                                    >
+                                        <Check className="w-4 h-4" />
+                                        Payé
                                     </button>
                                 )}
                                 <select
                                     value={inst.status}
                                     onChange={(e) => updateStatus(inst, e.target.value)}
-                                    className="text-xs border-none bg-transparent focus:ring-0 font-medium cursor-pointer"
+                                    aria-label={`Statut de l'échéance ${idx + 1}`}
+                                    className="tap-target text-sm border border-current/20 rounded-lg px-2 py-1.5 bg-transparent focus:ring-0 font-medium cursor-pointer"
                                 >
                                     <option value="pending">En attente</option>
                                     <option value="paid">Payé</option>

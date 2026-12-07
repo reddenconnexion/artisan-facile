@@ -132,11 +132,14 @@ const Agenda = () => {
             window.history.replaceState({}, document.title);
         } else if (location.state?.prefill) {
             // Handle direct prefill (e.g. from ClientForm)
-            const { client_id, client_name, address, title } = location.state.prefill;
+            // quote_id : transmis par « Planifier » du planning chantiers, pour
+            // que le RDV soit rattaché au bon chantier (« Devis associé »).
+            const { client_id, client_name, address, title, quote_id } = location.state.prefill;
             setNewEvent(prev => ({
                 ...prev,
                 client_id: client_id,
                 client_name: client_name,
+                quote_id: quote_id != null ? Number(quote_id) : null,
                 address: address || '',
                 title: title || prev.title || (client_name ? defaultTitleFor(client_name) : ''),
                 date: format(new Date(), 'yyyy-MM-dd'), // Default to today

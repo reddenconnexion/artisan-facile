@@ -612,6 +612,28 @@ const ClientForm = () => {
         toast.success(`Champs remplis : ${found.join(', ')}`);
     };
 
+    // Contacts : sur une fiche existante, chaque ajout / modification /
+    // suppression est enregistré tout de suite (seule la colonne `contacts`
+    // est touchée). Sur un nouveau client, ils partent avec « Enregistrer ».
+    const handleContactsChange = async (newContacts) => {
+        setFormData(prev => ({ ...prev, contacts: newContacts }));
+        if (!isEditing) return;
+        try {
+            const { data, error } = await supabase
+                .from('clients')
+                .update({ contacts: newContacts, updated_at: new Date() })
+                .eq('id', id)
+                .select('id');
+            if (error) throw error;
+            if (!data || data.length === 0) {
+                throw new Error("L'enregistrement a échoué (client introuvable ou permissions insuffisantes).");
+            }
+        } catch (error) {
+            toastError(error, "Contacts non enregistrés — appuyez sur « Enregistrer les contacts » pour réessayer");
+            console.error('Error saving contacts:', error);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
@@ -1120,7 +1142,10 @@ const ClientForm = () => {
                 <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
                     <ClientContacts
                         contacts={formData.contacts}
-                        onChange={(newContacts) => setFormData(prev => ({ ...prev, contacts: newContacts }))}
+                        onChange={handleContactsChange}
+                        saveHint={isEditing
+                            ? 'Chaque changement est enregistré automatiquement.'
+                            : 'Les contacts seront enregistrés avec la fiche client.'}
                     />
                     <div className="sticky bottom-0 z-10 flex justify-end pt-3 mt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900">
                         <button
