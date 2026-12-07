@@ -82,3 +82,20 @@ export const buildInvoiceEmailIntro = ({ kind = 'standard', projectName = '', gr
     }
     return `Bonjour ${greetingName},\n\n${first}\nVous pouvez la consulter et la télécharger via le lien ci-dessous.`;
 };
+
+/**
+ * Remplace la référence interne d'un document (« Facture N°334 ») par son
+ * numéro légal (« Facture N°FAC-2026-0176 ») dans l'objet du mail. L'objet
+ * est préparé avant l'émission, quand la facture n'a pas encore de numéro.
+ * Si l'artisan a retiré le numéro de l'objet, il est laissé tel quel.
+ * @param {string} subject
+ * @param {string|number} internalNo référence interne (quote_number ou id)
+ * @param {string} legalNo numéro légal (FAC-…, AV-…)
+ * @returns {string}
+ */
+export const withLegalNumber = (subject, internalNo, legalNo) => {
+    if (!subject || !legalNo || internalNo == null || internalNo === '') return subject;
+    const escaped = String(internalNo).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`N°\\s?${escaped}(?!\\d)`);
+    return subject.replace(re, `N°${legalNo}`);
+};

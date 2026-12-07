@@ -8,7 +8,7 @@ import { isOffline } from '../../utils/offlineSave';
 import { blobToBase64 } from '../../utils/mediaConverters';
 import { trackEvent } from '../../utils/analytics';
 import { formatDate } from '../../utils/format';
-import { buildInvoiceEmailIntro, invoiceEmailKind, invoiceEmailProjectName, invoiceEmailSubjectPrefix } from '../../utils/invoiceEmail';
+import { buildInvoiceEmailIntro, invoiceEmailKind, invoiceEmailProjectName, invoiceEmailSubjectPrefix, withLegalNumber } from '../../utils/invoiceEmail';
 import { buildDocumentEmailHtml } from './quoteEmailHtml';
 import { sendDocumentEmail, probablySentMessage, sendingLabel, sendsFromOwnAddress } from '../../utils/sendDocumentEmail';
 import { splitRecipients, invalidRecipients } from '../../utils/emailRecipients';
@@ -550,7 +550,9 @@ export const useQuoteEmail = ({
         }
 
         const smtpConfigured = sendsFromOwnAddress(userProfile);
-        const mailtoUrl = `mailto:${recipientEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        // Objet réellement envoyé : peut recevoir le numéro légal ci-dessous.
+        let mailSubject = subject;
+        const mailtoUrl = () => `mailto:${recipientEmail}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(body)}`;
 
         // Suite d'un envoi effectif : historique, relance, archive de la
         // version transmise et passage en « envoyé ». Jamais appelée quand
@@ -619,10 +621,39 @@ export const useQuoteEmail = ({
             return;
         }
 
+        // Facture ou avoir en brouillon : le numéro légal (FAC-…, AV-…) n'est
+        // attribué qu'à l'émission (trigger set_invoice_number). L'objet du mail,
+        // préparé avant, portait la référence interne (« Facture N°334 » pour
+        // FAC-2026-0176). On émet donc juste avant l'envoi et on met le numéro
+        // légal dans l'objet. Si l'envoi échoue, le document repasse en
+        // brouillon et garde son numéro, réutilisé au prochain envoi.
+        let issuedHere = false;
+        if (channel !== 'share' && !isTestMode && !isWithdrawal
+            && ['invoice', 'credit_note'].includes(formData.type)
+            && (formData.status || 'draft') === 'draft'
+            && !formData.invoice_number && id && id !== 'new') {
+            const { data: issued, error: issueError } = await supabase
+                .from('quotes')
+                .update({ status: 'sent', updated_at: new Date() })
+                .eq('id', id)
+                .select('invoice_number')
+                .single();
+            if (issueError) {
+                console.error('Issue before send failed:', issueError);
+                toast.error("Le document n'a pas pu être émis : rien n'a été envoyé.");
+                return;
+            }
+            issuedHere = true;
+            if (issued?.invoice_number) {
+                mailSubject = withLegalNumber(subject, formData.quote_number || id, issued.invoice_number);
+                setFormData(prev => ({ ...prev, invoice_number: issued.invoice_number }));
+            }
+        }
+
         if (channel === 'share') {
             // Message déjà parti par la feuille de partage (début de fonction).
         } else if (isTestMode) {
-            captureEmail({ email: recipientEmail, subject, body });
+            captureEmail({ email: recipientEmail, subject: mailSubject, body });
             toast.success('📬 Email capturé dans l\'inbox test', { duration: 4000 });
         } else if (recipientEmail) {
             // Envoi direct via Edge Function : depuis l'adresse pro de l'artisan
@@ -662,7 +693,7 @@ export const useQuoteEmail = ({
 
             const { status, error } = await sendDocumentEmail({
                 to: recipientEmail,
-                subject,
+                subject: mailSubject,
                 text: body,
                 ...(htmlBody ? { html: htmlBody } : {}),
                 quote_id: id,
@@ -679,12 +710,24 @@ export const useQuoteEmail = ({
                 // Le mail n'est pas parti : le document ne passe pas en
                 // « envoyé » et la fenêtre reste ouverte pour corriger
                 // l'adresse et renvoyer. La messagerie reste proposée en secours.
-                toast.error(`Mail non envoyé : ${error || "l'envoi direct a échoué"}. Le document n'est pas marqué envoyé.`, {
+                let keptNumber = '';
+                if (issuedHere) {
+                    const { data: reverted, error: revertError } = await supabase
+                        .from('quotes')
+                        .update({ status: 'draft', updated_at: new Date() })
+                        .eq('id', id)
+                        .select('invoice_number')
+                        .single();
+                    if (revertError) console.error('Revert to draft failed:', revertError);
+                    keptNumber = reverted?.invoice_number || '';
+                }
+                const numberNote = keptNumber ? ` Il garde son numéro ${keptNumber} pour le prochain envoi.` : '';
+                toast.error(`Mail non envoyé : ${error || "l'envoi direct a échoué"}. Le document n'est pas marqué envoyé.${numberNote}`, {
                     duration: 15000,
                     action: {
                         label: 'Ouvrir ma messagerie',
                         onClick: () => {
-                            window.location.href = mailtoUrl;
+                            window.location.href = mailtoUrl();
                             finishSend();
                         },
                     },
@@ -692,7 +735,7 @@ export const useQuoteEmail = ({
                 return;
             }
         } else {
-            window.location.href = mailtoUrl;
+            window.location.href = mailtoUrl();
             toast.success('Application de messagerie ouverte');
         }
 
