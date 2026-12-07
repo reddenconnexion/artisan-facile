@@ -11,7 +11,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import ReviewRequestModal from '../components/ReviewRequestModal';
 import { generateInterventionReportPDF } from '../utils/pdfGenerator';
 import { isOffline, isNetworkError } from '../utils/offlineSave';
-import { EMPTY_MATERIAL, contentSnapshot, createInitialFormData } from './intervention-report/reportFormUtils';
+import { EMPTY_MATERIAL, contentSnapshot, createInitialFormData, reportFromInvoice } from './intervention-report/reportFormUtils';
 import { useReportDictation } from './intervention-report/useReportDictation';
 import { useReportDraft } from './intervention-report/useReportDraft';
 import { useReportInvoice } from './intervention-report/useReportInvoice';
@@ -161,6 +161,46 @@ const InterventionReportForm = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [linkedInvoiceChecked, linkedInvoice, existingReport, formData.id]);
 
+    // Rapport rédigé depuis une facture déjà faite (?facture=ID) : s'il
+    // existe déjà, on l'ouvre ; sinon le formulaire reprend la facture et lui
+    // reste rattaché (la clôture n'en créera pas de seconde).
+    const sourceInvoiceRef = useRef(isEditing ? null : searchParams.get('facture'));
+    useEffect(() => {
+        const invoiceId = sourceInvoiceRef.current;
+        if (!invoiceId || !user) return;
+        sourceInvoiceRef.current = null;
+        (async () => {
+            const { data: existing } = await supabase
+                .from('intervention_reports')
+                .select('id')
+                .eq('invoice_id', invoiceId)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (existing) {
+                navigate(`/app/interventions/${existing.id}`, { replace: true });
+                return;
+            }
+            const { data: invoice } = await supabase
+                .from('quotes')
+                .select('id, title, invoice_number, client_id, client_name, intervention_address, intervention_postal_code, intervention_city, work_object, notes')
+                .eq('id', invoiceId)
+                .eq('type', 'invoice')
+                .maybeSingle();
+            if (!invoice) {
+                toast.error('Facture introuvable : le rapport ne lui sera pas rattaché.');
+                return;
+            }
+            setFormData(prev => ({ ...prev, ...reportFromInvoice(invoice) }));
+            if (invoice.client_name) setClientSearch(invoice.client_name);
+            toast.info(`Rapport rattaché à la facture${invoice.invoice_number ? ` ${invoice.invoice_number}` : ''}`, {
+                description: 'Client, adresse et réserves repris de la facture. Complétez puis « Envoyer le rapport ».',
+                duration: 8000,
+            });
+        })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user]);
+
     // Sync client_name + adresse when client_id changes
     const handleClientChange = (clientId) => {
         const client = clients.find(c => String(c.id) === String(clientId));
@@ -200,7 +240,12 @@ const InterventionReportForm = () => {
         }));
     };
 
-    const updateField = (field, value) => setFormData(prev => ({ ...prev, [field]: value }));
+    // Statut choisi à la main dans le formulaire (sinon il vient du rapport chargé)
+    const statusChosenRef = useRef(false);
+    const updateField = (field, value) => {
+        if (field === 'status') statusChosenRef.current = true;
+        setFormData(prev => ({ ...prev, [field]: value }));
+    };
 
     // Materials management
     const addMaterial = () => {
@@ -273,7 +318,21 @@ const InterventionReportForm = () => {
             return false;
         }
 
-        const targetStatus = statusOverride || formData.status;
+        let targetStatus = statusOverride || formData.status;
+        // Un rapport terminé ou signé ailleurs (autre appareil, copie restée
+        // sur le téléphone) ne repasse pas en brouillon par un simple
+        // enregistrement : seul un choix explicite du statut le fait.
+        if (isEditing && !statusOverride && !statusChosenRef.current && targetStatus === 'draft' && !isOffline()) {
+            const { data: current } = await supabase
+                .from('intervention_reports')
+                .select('status')
+                .eq('id', id)
+                .maybeSingle();
+            if (current && ['completed', 'signed'].includes(current.status)) {
+                targetStatus = current.status;
+                setFormData(prev => ({ ...prev, status: current.status }));
+            }
+        }
         if ((targetStatus === 'completed' || targetStatus === 'signed') && !hasInterventionLocation()) {
             toast.error('Le code postal et la ville sont obligatoires pour clôturer ou faire signer un rapport');
             return false;
@@ -301,6 +360,8 @@ const InterventionReportForm = () => {
                 client_id: formData.client_id ? Number(formData.client_id) : null,
                 client_name: formData.client_name || null,
                 quote_id: formData.quote_id ? Number(formData.quote_id) : null,
+                // Facture d'origine (rapport créé depuis la facture)
+                ...(formData.invoice_id ? { invoice_id: Number(formData.invoice_id) } : {}),
                 intervention_address: formData.intervention_address || null,
                 intervention_postal_code: formData.intervention_postal_code || null,
                 intervention_city: formData.intervention_city || null,
@@ -312,7 +373,7 @@ const InterventionReportForm = () => {
                 materials_used: formData.materials_used.filter(m => m.description.trim()),
                 milestones: formData.milestones || [],
                 notes: formData.notes || null,
-                status: statusOverride || formData.status,
+                status: targetStatus,
                 client_signature: formData.client_signature || null,
                 signed_at: formData.signed_at || null,
                 signer_name: formData.signer_name || null,

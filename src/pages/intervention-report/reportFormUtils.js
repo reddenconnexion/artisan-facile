@@ -29,6 +29,28 @@ export const createInitialFormData = () => ({
     signer_name: '',
 });
 
+/**
+ * Rapport rédigé après coup pour une facture déjà faite (« Rapport
+ * d'intervention » depuis la facture) : il reprend le client, le lieu,
+ * l'objet des travaux et les réserves de la facture, et lui reste rattaché
+ * (invoice_id) pour ne jamais en créer une seconde à la clôture.
+ */
+export const reportFromInvoice = (invoice = {}) => {
+    const fields = {
+        invoice_id: invoice.id,
+        title: (invoice.title || '').trim(),
+        client_id: invoice.client_id ? String(invoice.client_id) : '',
+        client_name: invoice.client_name || '',
+        intervention_address: (invoice.intervention_address || '').trim(),
+        intervention_postal_code: invoice.intervention_postal_code || '',
+        intervention_city: invoice.intervention_city || '',
+        description: invoice.work_object || '',
+        notes: invoice.notes || '',
+    };
+    // Rien d'écrasé par du vide : la facture n'a pas toujours tout.
+    return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== '' && v != null));
+};
+
 // Champs saisis à la main, gardés en brouillon sur le téléphone tant que le
 // rapport n'est pas enregistré (appel entrant, appareil photo, onglet
 // rechargé par le navigateur mobile…).
@@ -37,6 +59,7 @@ export const DRAFT_FIELDS = [
     'intervention_address', 'intervention_postal_code', 'intervention_city',
     'start_time', 'end_time', 'duration_hours', 'description', 'work_done',
     'materials_used', 'photos', 'milestones', 'notes', 'signer_name',
+    'invoice_id',
 ];
 
 export const pickDraftFields = (data) =>

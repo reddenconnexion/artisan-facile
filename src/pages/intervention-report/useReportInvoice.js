@@ -5,12 +5,23 @@ import { clientGreetingName } from '../../utils/clientGreeting';
 import { generateInterventionReportPDF } from '../../utils/pdfGenerator';
 import { formatDate } from '../../utils/format';
 import { blobToBase64 } from '../../utils/mediaConverters';
-import { buildReportEmailSubject, buildReportEmailBody } from '../../utils/reportEmail';
+import { buildReportEmailSubject, buildReportEmailBody, REPORT_ATTACHMENT_MAX_BYTES } from '../../utils/reportEmail';
 import { forfaitInvoiceItems, splitReportLines } from '../../utils/reportForfaits';
 
-// Au-delà, le PDF (photos comprises) part en lien seulement : le serveur
-// d'envoi refuse plus de 8 Mo de pièces jointes, base64 compris.
-const REPORT_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+const reportFileName = (data) =>
+    `rapport-${data.report_number || 'intervention'}.pdf`.replace(/[^\w.-]+/g, '-');
+
+// PDF du rapport en pièce jointe, s'il n'est pas trop lourd.
+const reportAttachments = async (blob, filename) => (blob && blob.size <= REPORT_ATTACHMENT_MAX_BYTES)
+    ? [{ filename, contentType: 'application/pdf', content_base64: await blobToBase64(blob) }]
+    : [];
+
+// Phrase du mail de facture qui annonce le rapport.
+const reportLine = (attached, reportUrl) => {
+    if (attached) return `Le rapport d'intervention est joint à ce mail (PDF).\n\n`;
+    if (reportUrl) return `Le rapport d'intervention est également disponible depuis ce lien.\n\n`;
+    return '';
+};
 
 /**
  * Facturation depuis le rapport : facture liée, clôture (facture générée +
@@ -37,7 +48,8 @@ export const useReportInvoice = ({
     useEffect(() => {
         if (!isEditing || !user) return;
         const status = formData.status;
-        if (status !== 'completed' && status !== 'signed') return;
+        // Rapport créé depuis une facture : rattaché dès le brouillon.
+        if (status !== 'completed' && status !== 'signed' && !formData.invoice_id) return;
 
         const fetchLinkedInvoice = async () => {
             const base = supabase
@@ -81,13 +93,16 @@ export const useReportInvoice = ({
             return;
         }
 
-        // Générer et uploader le PDF du rapport s'il n'existe pas encore
+        // PDF du rapport : joint au mail, et uploadé s'il n'a pas encore de lien
         let reportUrl = linkedInvoice.report_pdf_url || formData.report_pdf_url;
-        if (!reportUrl) {
-            const toastId = 'uploading-report-pdf';
-            toast.loading('Génération du rapport PDF…', { id: toastId });
-            try {
-                const reportBlob = await generateInterventionReportPDF(formData, userProfile, true);
+        let attachments = [];
+        const fileName = reportFileName(formData);
+        const toastId = 'uploading-report-pdf';
+        toast.loading('Préparation du rapport PDF…', { id: toastId });
+        try {
+            const reportBlob = await generateInterventionReportPDF(formData, userProfile, true);
+            attachments = await reportAttachments(reportBlob, fileName);
+            if (!reportUrl) {
                 const reportPath = `interventions/${user.id}/rapport-${formData.report_number || 'INT'}-${Date.now()}.pdf`;
                 const { error: uploadError } = await supabase.storage
                     .from('quote_files')
@@ -100,13 +115,12 @@ export const useReportInvoice = ({
                 await supabase.from('quotes').update({ report_pdf_url: reportUrl }).eq('id', linkedInvoice.id);
                 setFormData(prev => ({ ...prev, report_pdf_url: reportUrl }));
                 setLinkedInvoice(prev => ({ ...prev, report_pdf_url: reportUrl }));
-                toast.dismiss(toastId);
-            } catch (err) {
-                toast.dismiss(toastId);
-                console.error('Upload rapport PDF échoué :', err);
-                toast.warning(`PDF non uploadé : ${err?.message || 'erreur inconnue'}`, { duration: 5000 });
             }
+        } catch (err) {
+            console.error('Rapport PDF non préparé :', err);
+            toast.warning(`Rapport PDF non préparé : ${err?.message || 'erreur inconnue'}`, { duration: 5000 });
         }
+        toast.dismiss(toastId);
 
         const invoiceUrl = `${window.location.origin}/q/${linkedInvoice.public_token}`;
         const companyName = userProfile?.company_name || userProfile?.full_name || 'Votre Artisan';
@@ -117,7 +131,7 @@ export const useReportInvoice = ({
             `Le rapport d'intervention "${formData.title}" est terminé.\n\n` +
             `Vous trouverez ci-dessous le lien pour consulter et télécharger les documents :\n\n` +
             `Facture :\n${invoiceUrl}\n\n` +
-            (reportUrl ? `Le rapport d'intervention est également disponible depuis ce lien.\n\n` : '') +
+            reportLine(attachments.length > 0, reportUrl) +
             `Cordialement,\n\n-- \n${signatureBlock}`;
         setSendInvoiceModal({
             email: client.email,
@@ -126,6 +140,8 @@ export const useReportInvoice = ({
             invoice_id: linkedInvoice.id,
             invoice_draft: linkedInvoice.status === 'draft',
             client_id: client.id,
+            attachments,
+            attachmentName: attachments.length ? fileName : null,
         });
     };
 
@@ -186,7 +202,7 @@ export const useReportInvoice = ({
         let fileName = '';
         try {
             const reportBlob = await generateInterventionReportPDF(formData, userProfile, true);
-            fileName = `rapport-${formData.report_number || 'intervention'}.pdf`.replace(/[^\w.-]+/g, '-');
+            fileName = reportFileName(formData);
             const reportPath = `interventions/${user.id}/rapport-${formData.report_number || 'INT'}-${Date.now()}.pdf`;
             const { error: uploadError } = await supabase.storage
                 .from('quote_files')
@@ -199,13 +215,7 @@ export const useReportInvoice = ({
                 setFormData(prev => ({ ...prev, report_pdf_url: reportUrl }));
             }
             // Pièce jointe si le PDF reste raisonnable (photos lourdes : lien seul).
-            if (reportBlob.size <= REPORT_ATTACHMENT_MAX_BYTES) {
-                attachments = [{
-                    filename: fileName,
-                    contentType: 'application/pdf',
-                    content_base64: await blobToBase64(reportBlob),
-                }];
-            }
+            attachments = await reportAttachments(reportBlob, fileName);
         } catch (err) {
             console.error('Génération du rapport PDF échouée :', err);
         }
@@ -232,12 +242,14 @@ export const useReportInvoice = ({
         if (!savedId) return;
 
         const toastId = 'completing-invoice';
-        toast.loading('Génération de la facture de clôture…', { id: toastId });
+        toast.loading(formData.invoice_id ? 'Clôture du rapport…' : 'Génération de la facture de clôture…', { id: toastId });
 
         try {
             // Rapport PDF : uploadé, lié au rapport et au document rattaché.
+            // Le fichier est gardé pour être joint au mail de la facture.
+            let reportBlob = null;
             const uploadReportPdf = async () => {
-                const reportBlob = await generateInterventionReportPDF(formData, userProfile, true);
+                reportBlob = await generateInterventionReportPDF(formData, userProfile, true);
                 const reportPath = `interventions/${user.id}/rapport-${formData.report_number || 'INT'}-${Date.now()}.pdf`;
                 const { error: uploadError } = await supabase.storage
                     .from('quote_files')
@@ -265,14 +277,32 @@ export const useReportInvoice = ({
                 }
 
                 // Si un devis/facture est lié au rapport, on lui affecte aussi le lien du PDF
-                if (reportUrl && formData.quote_id) {
+                const linkedDocId = formData.invoice_id || formData.quote_id;
+                if (reportUrl && linkedDocId) {
                     await supabase
                         .from('quotes')
                         .update({ report_pdf_url: reportUrl })
-                        .eq('id', formData.quote_id);
+                        .eq('id', linkedDocId);
                 }
                 return reportUrl;
             };
+
+            // Rapport rédigé pour une facture déjà faite : il se clôt sans
+            // créer de seconde facture et reste rattaché à la sienne.
+            if (formData.invoice_id) {
+                const reportUrl = await uploadReportPdf();
+                setFormData(prev => ({
+                    ...prev,
+                    status: 'completed',
+                    ...(reportUrl ? { report_pdf_url: reportUrl } : {}),
+                }));
+                toast.dismiss(toastId);
+                toast.success('Rapport terminé', {
+                    description: 'Il reste rattaché à sa facture. Envoyez-le au client avec « Envoyer le rapport ».',
+                    duration: 8000,
+                });
+                return;
+            }
 
             // --- Résoudre le devis lié ---
             const linkedQuote = formData.quote_id
@@ -360,6 +390,8 @@ export const useReportInvoice = ({
             const invoiceToken = crypto.randomUUID();
 
             const reportUrl = await uploadReportPdf();
+            const fileName = reportFileName(formData);
+            const attachments = await reportAttachments(reportBlob, fileName);
 
             const invoicePayload = {
                 user_id: user.id,
@@ -417,7 +449,7 @@ export const useReportInvoice = ({
                 `Le rapport d'intervention "${formData.title}" est terminé.\n\n` +
                 `Vous trouverez ci-dessous le lien pour consulter et télécharger les documents :\n\n` +
                 `Facture de clôture :\n${invoiceUrl}\n\n` +
-                (reportUrl ? `Le rapport d'intervention est également disponible depuis ce lien.\n\n` : '') +
+                reportLine(attachments.length > 0, reportUrl) +
                 `Cordialement,\n\n-- \n${signatureBlock}`;
 
             if (hasEmail) {
@@ -428,6 +460,8 @@ export const useReportInvoice = ({
                     invoice_id: newInvoice.id,
                     invoice_draft: true,
                     client_id: client.id,
+                    attachments,
+                    attachmentName: attachments.length ? fileName : null,
                 });
             }
 

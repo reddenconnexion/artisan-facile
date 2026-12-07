@@ -2149,13 +2149,18 @@ const DevisForm = () => {
     const canCreateLinkedDocs = !!id && ['accepted', 'sent', 'billed'].includes(formData.status)
         && !formData.parent_id;
     const canCreateCreditNote = id && id !== 'new' && formData.type === 'invoice' && !!formData.invoice_number;
-    const hasDocumentActions = canConvertToInvoice || canCreateLinkedDocs || canCreateCreditNote;
+    // Rapport d'intervention d'une facture (dépannage facturé directement) :
+    // ouvre celui qui lui est rattaché, ou en crée un pré-rempli.
+    const canOpenReport = !!id && id !== 'new' && formData.type === 'invoice';
+    const handleOpenReport = () => navigate(`/app/interventions/new?facture=${id}`);
+    const hasDocumentActions = canConvertToInvoice || canCreateLinkedDocs || canCreateCreditNote || canOpenReport;
 
     const renderDocumentActions = (closeMenu = () => {}) => (
         <DocumentActionsMenuItems
             canConvertToInvoice={canConvertToInvoice}
             canCreateCreditNote={canCreateCreditNote}
             canCreateLinkedDocs={canCreateLinkedDocs}
+            canOpenReport={canOpenReport}
             closeMenu={closeMenu}
             handleConvertToInvoice={handleConvertToInvoice}
             handleCreateAvenant={handleCreateAvenant}
@@ -2163,6 +2168,7 @@ const DevisForm = () => {
             handleCreateDeposit={handleCreateDeposit}
             handleCreateMaterialDeposit={handleCreateMaterialDeposit}
             handleCreateSituation={handleCreateSituation}
+            handleOpenReport={handleOpenReport}
             openCreditNoteModal={openCreditNoteModal}
         />
     );

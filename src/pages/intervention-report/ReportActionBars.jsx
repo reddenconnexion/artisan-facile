@@ -12,8 +12,9 @@ export const ReportHeader = ({
     openSignaturePad, setShowReviewRequestModal,
 }) => {
     const isDone = formData.status === 'completed' || formData.status === 'signed';
-    // Facture déjà payée : plus rien à réclamer, l'envoi du rapport passe devant.
-    const invoicePaid = linkedInvoice?.status === 'paid';
+    // Facture déjà partie chez le client (envoyée ou payée) : reste le
+    // rapport à lui transmettre, son envoi passe devant.
+    const invoiceIssued = !!linkedInvoice && linkedInvoice.status !== 'draft';
 
     // Envoi du rapport seul (sans facture), PDF joint.
     const sendReport = !isSiteVisit && handleSendReport && {
@@ -30,7 +31,7 @@ export const ReportHeader = ({
     // Actions possibles, de la plus urgente à la moins urgente : la première
     // est affichée en bouton, les suivantes passent dans le menu.
     const actions = [
-        invoicePaid && sendReport,
+        invoiceIssued && sendReport,
         isSiteVisit && {
             key: 'devis',
             label: 'Créer le devis final',
@@ -72,7 +73,7 @@ export const ReportHeader = ({
             buttonClass: 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/40',
             iconClassName: 'text-blue-600',
         },
-        !invoicePaid && sendReport,
+        !invoiceIssued && sendReport,
         linkedInvoice && {
             key: 'view-invoice',
             label: 'Voir la facture',
