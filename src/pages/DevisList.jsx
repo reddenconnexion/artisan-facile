@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { Search, Plus, FileText, CheckCircle, Clock, AlertCircle, Upload, Send, Layers, X, Radio, XCircle, Download, Eye, EyeOff, LayoutGrid, List, Archive, ArchiveRestore, MailOpen, Banknote, Route, CloudOff } from 'lucide-react';
+import { Search, Plus, FileText, CheckCircle, Clock, AlertCircle, Upload, Send, Layers, X, Radio, XCircle, Download, Eye, EyeOff, LayoutGrid, List, Archive, ArchiveRestore, MailOpen, Banknote, Route, CloudOff, Sparkles, Loader2 } from 'lucide-react';
 import { affaireRootId } from '../utils/affaireJourney';
 import { supabase } from '../utils/supabase';
 import { exportToCSV } from '../utils/csvExport';
@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { formatDate, formatDateTime, formatCurrency, normalizeSearch } from '../utils/format';
 import { useQuoteOutbox } from '../hooks/useQuoteOutbox';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { useExampleQuote } from '../hooks/useExampleQuote';
 
 const FollowUps = lazy(() => import('./FollowUps'));
 
@@ -177,6 +178,8 @@ const DevisList = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const { user } = useAuth();
+    // Liste vide : proposer le devis d'exemple (voir utils/firstSteps.js).
+    const { startExample, busy: exampleBusy } = useExampleQuote('liste_devis');
     const queryClient = useQueryClient();
     // Utilisation du cache React Query
     const { data: devisList = [], isLoading: loading } = useQuotes();
@@ -971,6 +974,18 @@ const DevisList = () => {
                                 description="Envoyez un document professionnel à votre client en moins de 2 minutes, directement depuis votre téléphone."
                                 action={{ label: 'Créer mon premier devis', icon: Plus, onClick: () => navigate('/app/devis/new') }}
                             >
+                                <button
+                                    type="button"
+                                    onClick={startExample}
+                                    disabled={exampleBusy}
+                                    className="mt-3 inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#007AFF] border-2 border-[#007AFF]/30 hover:border-[#007AFF] bg-[#007AFF]/5 rounded-xl transition-colors disabled:opacity-60"
+                                >
+                                    {exampleBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                                    Essayer avec un exemple
+                                </button>
+                                <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
+                                    Un devis déjà rempli pour votre métier. Rien n'est envoyé.
+                                </p>
                                 <p className="mt-4 text-sm text-gray-400 dark:text-gray-500">
                                     Vous avez déjà des devis ?{' '}
                                     <button onClick={() => handleImportClick('archive')} className="text-blue-500 hover:underline">

@@ -1,17 +1,8 @@
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
 import { FileText, Sparkles, Loader2, Building2, ChevronRight, LayoutGrid } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { useUserProfile, useInvalidateCache } from '../hooks/useDataCache';
-import { supabase } from '../utils/supabase';
+import { useUserProfile } from '../hooks/useDataCache';
+import { useExampleQuote } from '../hooks/useExampleQuote';
 import { trackEvent } from '../utils/analytics';
-import {
-    EXAMPLE_CLIENT_NAME,
-    EXAMPLE_CLIENT_NOTES,
-    buildExampleQuote,
-    isExampleQuote,
-} from '../utils/firstSteps';
 
 /**
  * Accueil des premiers pas : une seule chose à faire, le premier devis.
@@ -20,10 +11,8 @@ import {
  */
 const FirstQuoteHero = ({ onShowAll }) => {
     const navigate = useNavigate();
-    const { user } = useAuth();
     const { data: profile } = useUserProfile();
-    const { invalidateClients } = useInvalidateCache();
-    const [busy, setBusy] = useState(false);
+    const { startExample, busy } = useExampleQuote('accueil');
 
     const profileMissing = [
         !profile?.company_name && 'le nom de votre entreprise',
@@ -31,60 +20,8 @@ const FirstQuoteHero = ({ onShowAll }) => {
     ].filter(Boolean);
 
     const startRealQuote = () => {
-        trackEvent('premiers_pas_devis', { mode: 'reel' });
+        trackEvent('premiers_pas_devis', { mode: 'reel', source: 'accueil' });
         navigate('/app/devis/new');
-    };
-
-    const startExample = async () => {
-        if (busy || !user) return;
-        setBusy(true);
-        trackEvent('premiers_pas_devis', { mode: 'exemple', trade: profile?.trade || 'inconnu' });
-        try {
-            // Un seul client d'exemple par compte, et on rouvre le devis
-            // d'exemple déjà commencé plutôt que d'en créer un deuxième.
-            const { data: existing, error: findError } = await supabase
-                .from('clients')
-                .select('id')
-                .eq('user_id', user.id)
-                .eq('name', EXAMPLE_CLIENT_NAME)
-                .limit(1);
-            if (findError) throw findError;
-
-            let clientId = existing?.[0]?.id;
-            if (clientId) {
-                const { data: drafts } = await supabase
-                    .from('quotes')
-                    .select('id, title')
-                    .eq('user_id', user.id)
-                    .eq('client_id', clientId)
-                    .eq('status', 'draft')
-                    .order('created_at', { ascending: false })
-                    .limit(5);
-                const draft = (drafts || []).find(isExampleQuote);
-                if (draft) {
-                    navigate(`/app/devis/${draft.id}`);
-                    return;
-                }
-            } else {
-                const { data: created, error: createError } = await supabase
-                    .from('clients')
-                    .insert([{ user_id: user.id, name: EXAMPLE_CLIENT_NAME, notes: EXAMPLE_CLIENT_NOTES }])
-                    .select('id')
-                    .single();
-                if (createError) throw createError;
-                clientId = created.id;
-                invalidateClients();
-            }
-
-            navigate('/app/devis/new', {
-                state: { client_id: clientId, exampleQuote: buildExampleQuote(profile?.trade) },
-            });
-        } catch (err) {
-            console.error('Example quote failed:', err);
-            toast.error("L'exemple n'a pas pu être préparé. Vous pouvez faire un vrai devis directement.");
-        } finally {
-            setBusy(false);
-        }
     };
 
     return (
