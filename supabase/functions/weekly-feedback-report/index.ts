@@ -14,6 +14,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeadersWith, corsPreflight, createUserClient, json as jsonResponse } from '../_shared/http.ts';
 
+const APP_URL = (Deno.env.get('APP_URL') || 'https://artisanfacile.fr').replace(/\/$/, '');
+
 const corsHeaders = corsHeadersWith('x-cron-secret');
 
 // Doit rester synchronisé avec src/constants/admin.js et les fonctions SQL.
@@ -353,7 +355,7 @@ function buildEmailText(p: { analysis: any; summary: string; count: number; peri
     });
     lines.push('');
   }
-  lines.push('Détail complet : https://app.artisanfacile.fr/app/admin/reports');
+  lines.push(`Détail complet : ${APP_URL}/app/admin/reports`);
   return lines.join('\n');
 }
 
@@ -428,7 +430,7 @@ function buildEmailHtml(p: { analysis: any; summary: string; count: number; peri
 
       ${quickWinsHtml}
 
-      <a href="https://app.artisanfacile.fr/app/admin/reports"
+      <a href="${APP_URL}/app/admin/reports"
          style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">
         Voir l'historique des rapports →
       </a>

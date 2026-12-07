@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     }
 
     const { origin } = await req.json().catch(() => ({ origin: '' }));
-    const appUrl = origin || Deno.env.get('APP_URL') || 'https://app.artisan-facile.fr';
+    const appUrl = origin || Deno.env.get('APP_URL') || 'https://artisanfacile.fr';
 
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,

@@ -3,6 +3,8 @@ import webpush from 'npm:web-push@3';
 import { corsHeaders, corsPreflight, json } from '../_shared/http.ts';
 import { enforceRateLimit, rateLimitResponse, clientIp } from '../_shared/rate-limit.ts';
 
+const APP_URL = (Deno.env.get('APP_URL') || 'https://artisanfacile.fr').replace(/\/$/, '');
+
 // Doit rester synchronisé avec src/constants/admin.js et les fonctions SQL
 // get_all_feedback / set_feedback_status (allowlist admin).
 const ADMIN_EMAILS = ['rotvener97@gmail.com', 'reddenconnexion@gmail.com'];
@@ -125,7 +127,7 @@ Deno.serve(async (req) => {
                     '',
                     ...(ratingLine ? [ratingLine, ''] : []),
                     ...(page ? [`Écran : ${page}`, ''] : []),
-                    'Répondre : https://app.artisanfacile.fr/app/admin/feedback',
+                    `Répondre : ${APP_URL}/app/admin/feedback`,
                 ].join('\n'),
                 html: `<!DOCTYPE html>
 <html lang="fr">
@@ -141,7 +143,7 @@ Deno.serve(async (req) => {
       <p style="margin:0;color:#374151;font-size:14px;font-style:italic;white-space:pre-line;">"${message}"</p>
     </div>
     ${ratingLine ? `<p style="margin:0 0 16px;color:#b45309;font-size:14px;">${ratingLine}</p>` : ''}
-    <a href="https://app.artisanfacile.fr/app/admin/feedback"
+    <a href="${APP_URL}/app/admin/feedback"
        style="display:inline-block;padding:12px 24px;background:#059669;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">
       Répondre →
     </a>
