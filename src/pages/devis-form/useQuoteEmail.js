@@ -11,6 +11,7 @@ import { formatDate } from '../../utils/format';
 import { buildInvoiceEmailIntro, invoiceEmailKind, invoiceEmailProjectName, invoiceEmailSubjectPrefix } from '../../utils/invoiceEmail';
 import { buildDocumentEmailHtml } from './quoteEmailHtml';
 import { sendDocumentEmail, probablySentMessage, sendingLabel, sendsFromOwnAddress } from '../../utils/sendDocumentEmail';
+import { splitRecipients, invalidRecipients } from '../../utils/emailRecipients';
 
 /**
  * Envoi du document au client : préparation du mail (fr / en, lien de
@@ -540,10 +541,76 @@ export const useQuoteEmail = ({
 
         // L'adresse saisie dans la modale prime sur l'email enregistré du client
         // (ex : devis adressé à un tuteur/mandataire au nom du client protégé).
-        const recipientEmail = (overrideEmail ?? emailPreview.email)?.trim() || '';
+        // Virgules ou points-virgules acceptés entre plusieurs adresses.
+        const recipientEmail = splitRecipients(overrideEmail ?? emailPreview.email).join(', ');
+        const badRecipients = invalidRecipients(recipientEmail);
+        if (channel !== 'share' && badRecipients.length) {
+            toast.error(`Adresse mail invalide : ${badRecipients.join(', ')}`);
+            return;
+        }
 
         const smtpConfigured = sendsFromOwnAddress(userProfile);
         const mailtoUrl = `mailto:${recipientEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+        // Suite d'un envoi effectif : historique, relance, archive de la
+        // version transmise et passage en « envoyé ». Jamais appelée quand
+        // l'envoi direct a échoué (sauf si l'artisan choisit sa messagerie).
+        const finishSend = () => {
+            setShowSendSuccess(true);
+            setTimeout(() => setShowSendSuccess(false), 2600);
+
+            // Log interaction
+            if (formData.client_id) {
+                supabase.from('client_interactions').insert([{
+                    user_id: user.id,
+                    client_id: formData.client_id,
+                    type: channel === 'share' ? 'sms' : 'email',
+                    date: new Date(),
+                    details: isWithdrawal
+                        ? `Retrait du document notifié au client par email`
+                        : channel === 'share' ? `Envoi document par SMS / messagerie` : `Envoi document par email`
+                }]).then(({ error }) => {
+                    if (error) console.error('Error logging email interaction:', error);
+                });
+            }
+
+            // Update quote last_followup_at
+            if (id && id !== 'new' && !isWithdrawal) {
+                supabase.from('quotes')
+                    .update({ last_followup_at: new Date().toISOString() })
+                    .eq('id', id)
+                    .then(({ error }) => {
+                        if (error) console.error('Error updating follow-up date:', error);
+                        else setFormData(prev => ({ ...prev, last_followup_at: new Date().toISOString() }));
+                    });
+            }
+
+            setEmailPreview(null);
+
+            // Archive la version transmise (instantané + PDF figé) et passe le devis
+            // en "envoyé" : c'est cette archive qui fait foi en cas de modification ultérieure.
+            if (!isWithdrawal) {
+                archiveSentVersion().catch(err => console.error('Sent version archive failed:', err));
+            }
+
+            // After send: nudge user to enable push notifications if not yet subscribed
+            if (isPushSupported && !isPushSubscribed) {
+                setTimeout(() => {
+                    toast('Activez les notifications pour savoir quand votre client signe', {
+                        duration: 8000,
+                        action: {
+                            label: 'Activer',
+                            onClick: async () => {
+                                const result = await subscribePush();
+                                if (result.success) {
+                                    toast.success('Notifications activées !');
+                                }
+                            },
+                        },
+                    });
+                }, 1500);
+            }
+        };
 
         // Sans destinataire, l'envoi pro basculait en silence sur le client mail
         // et le devis passait quand même en « envoyé » : on bloque avant.
@@ -609,68 +676,27 @@ export const useQuoteEmail = ({
             } else if (status === 'probably_sent') {
                 toast.warning(probablySentMessage(recipientEmail), { duration: 12000 });
             } else {
-                toast.error(error || 'Échec de l\'envoi direct — ouverture du client mail');
-                window.location.href = mailtoUrl;
+                // Le mail n'est pas parti : le document ne passe pas en
+                // « envoyé » et la fenêtre reste ouverte pour corriger
+                // l'adresse et renvoyer. La messagerie reste proposée en secours.
+                toast.error(`Mail non envoyé : ${error || "l'envoi direct a échoué"}. Le document n'est pas marqué envoyé.`, {
+                    duration: 15000,
+                    action: {
+                        label: 'Ouvrir ma messagerie',
+                        onClick: () => {
+                            window.location.href = mailtoUrl;
+                            finishSend();
+                        },
+                    },
+                });
+                return;
             }
         } else {
             window.location.href = mailtoUrl;
             toast.success('Application de messagerie ouverte');
         }
 
-        setShowSendSuccess(true);
-        setTimeout(() => setShowSendSuccess(false), 2600);
-
-        // Log interaction
-        if (formData.client_id) {
-            supabase.from('client_interactions').insert([{
-                user_id: user.id,
-                client_id: formData.client_id,
-                type: channel === 'share' ? 'sms' : 'email',
-                date: new Date(),
-                details: isWithdrawal
-                    ? `Retrait du document notifié au client par email`
-                    : channel === 'share' ? `Envoi document par SMS / messagerie` : `Envoi document par email`
-            }]).then(({ error }) => {
-                if (error) console.error('Error logging email interaction:', error);
-            });
-        }
-
-        // Update quote last_followup_at
-        if (id && id !== 'new' && !isWithdrawal) {
-            supabase.from('quotes')
-                .update({ last_followup_at: new Date().toISOString() })
-                .eq('id', id)
-                .then(({ error }) => {
-                    if (error) console.error('Error updating follow-up date:', error);
-                    else setFormData(prev => ({ ...prev, last_followup_at: new Date().toISOString() }));
-                });
-        }
-
-        setEmailPreview(null);
-
-        // Archive la version transmise (instantané + PDF figé) et passe le devis
-        // en "envoyé" : c'est cette archive qui fait foi en cas de modification ultérieure.
-        if (!isWithdrawal) {
-            archiveSentVersion().catch(err => console.error('Sent version archive failed:', err));
-        }
-
-        // After send: nudge user to enable push notifications if not yet subscribed
-        if (isPushSupported && !isPushSubscribed) {
-            setTimeout(() => {
-                toast('Activez les notifications pour savoir quand votre client signe', {
-                    duration: 8000,
-                    action: {
-                        label: 'Activer',
-                        onClick: async () => {
-                            const result = await subscribePush();
-                            if (result.success) {
-                                toast.success('Notifications activées !');
-                            }
-                        },
-                    },
-                });
-            }, 1500);
-        }
+        finishSend();
     };
 
     // Archive la version envoyée au client : instantané complet du devis + PDF
