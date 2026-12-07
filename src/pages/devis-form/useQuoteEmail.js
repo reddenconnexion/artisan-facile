@@ -12,6 +12,7 @@ import { buildInvoiceEmailIntro, invoiceEmailKind, invoiceEmailProjectName, invo
 import { buildDocumentEmailHtml } from './quoteEmailHtml';
 import { sendDocumentEmail, probablySentMessage, sendingLabel, sendsFromOwnAddress } from '../../utils/sendDocumentEmail';
 import { splitRecipients, invalidRecipients } from '../../utils/emailRecipients';
+import { fetchReportPdfFile } from '../../utils/reportEmail';
 
 /**
  * Envoi du document au client : préparation du mail (fr / en, lien de
@@ -299,6 +300,7 @@ export const useQuoteEmail = ({
                     creditNoteButtonLabel: 'Voir mon avoir',
                     signCaption: 'Signature directement en ligne, sans impression — en moins d\'une minute.',
                     reportLine: `Le rapport d'intervention est également disponible depuis ce lien.`,
+                    reportAttachedLine: `Le rapport d'intervention est joint à ce mail (PDF).`,
                     portalLabel: 'Votre espace client (documents et suivi de chantier) :',
                     portalTitle: 'Votre espace client',
                     portalCaption: 'Retrouvez à tout moment vos devis, factures, rapports et le suivi de votre chantier.',
@@ -331,6 +333,7 @@ export const useQuoteEmail = ({
                     creditNoteButtonLabel: 'View my credit note',
                     signCaption: 'Signed directly online, no printing needed — in under a minute.',
                     reportLine: `The intervention report is also available from this link.`,
+                    reportAttachedLine: `The intervention report is attached to this email (PDF).`,
                     portalLabel: 'Your client area (documents and project tracking):',
                     portalTitle: 'Your client area',
                     portalCaption: 'Access your quotes, invoices, reports and project tracking at any time.',
@@ -419,6 +422,22 @@ export const useQuoteEmail = ({
 
             // Chercher le lien du rapport : d'abord sur la facture, sinon via intervention_reports lié
             let reportPdfUrl = formData.report_pdf_url || null;
+            let reportNumber = null;
+            if (isInvoice) {
+                // Rapport rattaché à la facture elle-même (rédigé depuis la facture)
+                const { data: ownReport } = await supabase
+                    .from('intervention_reports')
+                    .select('report_pdf_url, report_number')
+                    .eq('invoice_id', id)
+                    .not('report_pdf_url', 'is', null)
+                    .order('updated_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (ownReport) {
+                    reportPdfUrl = reportPdfUrl || ownReport.report_pdf_url;
+                    reportNumber = ownReport.report_number;
+                }
+            }
             if (isInvoice && !reportPdfUrl) {
                 const { data: linkedReport } = await supabase
                     .from('intervention_reports')
@@ -429,6 +448,7 @@ export const useQuoteEmail = ({
                     .limit(1)
                     .maybeSingle();
                 if (linkedReport) {
+                    reportNumber = linkedReport.report_number;
                     reportPdfUrl = linkedReport.report_pdf_url || null;
                     if (!reportPdfUrl && linkedReport.report_number) {
                         const reportPath = `interventions/${linkedReport.user_id}/rapport-${linkedReport.report_number}.pdf`;
@@ -448,9 +468,14 @@ export const useQuoteEmail = ({
 
             // Assembler les sections — uniquement des URLs du domaine artisanfacile.fr
             // Le rapport PDF est accessible depuis le lien de la facture (pas besoin d'URL Supabase)
+            // Le PDF du rapport est joint au mail (le lien de la facture le
+            // donne aussi) ; trop lourd ou introuvable, le lien seul reste.
+            const reportFile = (isInvoice && reportPdfUrl)
+                ? await fetchReportPdfFile(reportPdfUrl, reportNumber)
+                : null;
             const bodyParts = [introduction, callToAction];
             if (reportPdfUrl) {
-                bodyParts.push(E.reportLine);
+                bodyParts.push(reportFile ? E.reportAttachedLine : E.reportLine);
             }
             if (portalUrl) {
                 bodyParts.push(`${E.portalLabel}\n${portalUrl}`);
@@ -493,6 +518,7 @@ export const useQuoteEmail = ({
                 portalTitle: E.portalTitle,
                 portalCaption: E.portalCaption,
                 portalButtonLabel: E.portalButtonLabel,
+                attachments: reportFile ? [reportFile] : [],
             });
 
         } catch (error) {

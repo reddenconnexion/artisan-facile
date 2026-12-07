@@ -53,7 +53,8 @@ const DevisEmailModal = ({ preview, onClose, onConfirm, formData, clients, userP
         if (preview) {
             setLocalPreview({ ...preview });
             setActiveTab('pdf');
-            setAttachments([]);
+            // Pièces jointes préparées (ex. le rapport d'intervention d'une facture)
+            setAttachments(preview.attachments || []);
         } else {
             setLocalPreview(null);
         }

@@ -1,8 +1,8 @@
-import { FileText, Check, FileCheck, Layers } from 'lucide-react';
+import { FileText, Check, FileCheck, Layers, ClipboardList } from 'lucide-react';
 
 /**
  * Entrées « Documents liés » (facturation, acompte, situation, clôture,
- * avenant, avoir) — partagées par le menu « … » de l'éditeur et le menu
+ * avenant, avoir, rapport d'intervention) — partagées par le menu « … » de l'éditeur et le menu
  * « Documents » de l'aperçu PDF : une seule source de vérité pour leurs
  * conditions d'affichage.
  */
@@ -10,6 +10,7 @@ const DocumentActionsMenuItems = ({
     canConvertToInvoice,
     canCreateCreditNote,
     canCreateLinkedDocs,
+    canOpenReport,
     closeMenu,
     handleConvertToInvoice,
     handleCreateAvenant,
@@ -17,6 +18,7 @@ const DocumentActionsMenuItems = ({
     handleCreateDeposit,
     handleCreateMaterialDeposit,
     handleCreateSituation,
+    handleOpenReport,
     openCreditNoteModal,
 }) => {
     return (
@@ -73,6 +75,21 @@ const DocumentActionsMenuItems = ({
                     >
                         <Check className="w-4 h-4 mr-3 text-green-600" />
                         Générer Facture de Clôture
+                    </button>
+                </>
+            )}
+
+            {canOpenReport && (
+                <>
+                    <div className="border-t border-gray-100 dark:border-gray-800 my-1 first:hidden"></div>
+                    <p className="px-4 pt-2 pb-1 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Intervention</p>
+                    <button
+                        onClick={() => { handleOpenReport(); closeMenu(); }}
+                        className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+                        title="Ouvre le rapport rattaché à cette facture, ou en crée un pré-rempli"
+                    >
+                        <ClipboardList className="w-4 h-4 mr-3 text-amber-600" />
+                        Rapport d'intervention
                     </button>
                 </>
             )}
