@@ -19,7 +19,7 @@ import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supa
 
 export type HeaderMap = Record<string, string>;
 
-// `ALLOWED_ORIGIN` (secret Edge Functions, ex: https://app.artisan-facile.fr)
+// `ALLOWED_ORIGIN` (secret Edge Functions, ex: https://artisanfacile.fr)
 // restreint les appels navigateur à l'app ; sans valeur on garde `*`.
 const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN')?.trim() || '*';
 

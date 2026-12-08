@@ -2,6 +2,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3';
 import { corsHeaders, corsPreflight, json } from '../_shared/http.ts';
 import { enforceRateLimit, rateLimitResponse, clientIp } from '../_shared/rate-limit.ts';
+import { isValidEmail } from '../_shared/lib/autopilot.js';
+
+// Adresse de l'appli pour les liens des mails : le sous-domaine app.* n'existe pas.
+const APP_URL = (Deno.env.get('APP_URL') || 'https://artisanfacile.fr').replace(/\/$/, '');
 
 Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return corsPreflight();
@@ -22,7 +26,7 @@ Deno.serve(async (req) => {
         // Récupérer le client et l'artisan
         const { data: client, error: clientErr } = await supabase
             .from('clients')
-            .select('id, name, user_id')
+            .select('id, name, email, user_id')
             .eq('portal_token', portal_token)
             .single();
 
@@ -99,6 +103,15 @@ Deno.serve(async (req) => {
 
         if (!artisanEmail) return json({ success: true, email: false, reason: 'no_email', notifications });
 
+        // « Répondre » dans la boîte mail de l'artisan écrit directement au client
+        // (sinon la réponse partait vers noreply@ et se perdait). Un client peut
+        // avoir plusieurs adresses séparées par ; ou , : on garde les valides.
+        const clientEmails = String(client.email ?? '')
+            .split(/[;,]/).map((a) => a.trim()).filter((a) => isValidEmail(a));
+        const replyHint = clientEmails.length
+            ? `Vous pouvez aussi répondre directement à ce mail : votre réponse partira à ${clientEmails.join(', ')}.`
+            : 'Ne répondez pas à ce mail (ce client n\'a pas d\'adresse e-mail) : utilisez le lien ci-dessus.';
+
         const emailFrom = Deno.env.get('EMAIL_FROM') ?? 'Artisan Facile <noreply@artisanfacile.fr>';
 
         const emailRes = await fetch('https://api.resend.com/emails', {
@@ -107,6 +120,7 @@ Deno.serve(async (req) => {
             body: JSON.stringify({
                 from: emailFrom,
                 to: artisanEmail,
+                ...(clientEmails.length ? { reply_to: clientEmails } : {}),
                 subject: `💬 Nouveau message de ${clientDisplayName}`,
                 text: [
                     `Bonjour ${artisanName},`,
@@ -115,7 +129,9 @@ Deno.serve(async (req) => {
                     '',
                     `"${preview}"`,
                     '',
-                    'Connectez-vous pour répondre : votre espace Artisan Facile > Messages portail.',
+                    `Répondre : ${APP_URL}/app/portal-messages`,
+                    '',
+                    replyHint,
                 ].join('\n'),
                 html: `<!DOCTYPE html>
 <html lang="fr">
@@ -131,10 +147,11 @@ Deno.serve(async (req) => {
     <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:16px;margin:0 0 24px;">
       <p style="margin:0;color:#374151;font-size:14px;font-style:italic;">"${preview}"</p>
     </div>
-    <a href="https://app.artisanfacile.fr/app/portal-messages"
+    <a href="${APP_URL}/app/portal-messages"
        style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">
       Répondre →
     </a>
+    <p style="margin:16px 0 0;color:#6b7280;font-size:13px;">${replyHint}</p>
     <p style="margin:24px 0 0;color:#9ca3af;font-size:12px;">
       Artisan Facile · Espace client sécurisé
     </p>

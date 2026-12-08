@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json().catch(() => ({}));
-    const appUrl = body.origin || Deno.env.get('APP_URL') || 'https://app.artisan-facile.fr';
+    const appUrl = body.origin || Deno.env.get('APP_URL') || 'https://artisanfacile.fr';
     const interval: BillingInterval = body.interval === 'year' ? 'year' : 'month';
 
     // Tarif fondateur : déjà fondateur (réabonnement), ou une place reste libre.

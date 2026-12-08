@@ -44,7 +44,7 @@ Assurez-vous que :
 Pour n'autoriser que votre app à appeler les Edge Functions depuis un navigateur, définissez le secret :
 
 ```
-supabase secrets set ALLOWED_ORIGIN=https://app.artisan-facile.fr
+supabase secrets set ALLOWED_ORIGIN=https://artisanfacile.fr
 ```
 
 Sans valeur, les fonctions acceptent toutes les origines (`*`). Une seule origine est supportée.
