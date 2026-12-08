@@ -14,7 +14,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeadersWith, corsPreflight, createUserClient, json as jsonResponse } from '../_shared/http.ts';
 
-const APP_URL = (Deno.env.get('APP_URL') || 'https://artisanfacile.fr').replace(/\/$/, '');
+import { APP_URL } from '../_shared/app-url.ts';
 
 const corsHeaders = corsHeadersWith('x-cron-secret');
 

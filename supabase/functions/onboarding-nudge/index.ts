@@ -20,7 +20,7 @@ import { escapeHtml, platformFromAddress, sendViaPlatform } from '../_shared/ema
 
 const corsHeaders = corsHeadersWith('x-cron-secret');
 
-const APP_URL = (Deno.env.get('APP_URL') || 'https://artisanfacile.fr').replace(/\/$/, '');
+import { APP_URL } from '../_shared/app-url.ts';
 
 // Exemples par métier : le même esprit que src/constants/aiExamples.js.
 const EXAMPLES: Record<string, { label: string; prompt: string; lines: string[] }> = {
