@@ -112,7 +112,7 @@ const AccountingAdvisor = ({ invoices = [], profile }) => {
   const analysis = useMemo(
     () => analyzeFinancials(invoices, prefs),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [invoices, prefs.artisan_status, prefs.activity_type, prefs.has_acre]
+    [invoices, prefs.artisan_status, prefs.activity_type, prefs.has_acre, prefs.revenue_carryover]
   );
 
   const chargesSummary = useMemo(() => summarizeCharges(charges), [charges]);

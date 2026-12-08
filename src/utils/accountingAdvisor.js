@@ -6,6 +6,7 @@
 // à la fois à l'affichage (graphiques, KPI) et à la génération de conseils IA.
 
 import { URSSAF_RATES, computeMicroContributions } from './taxUtils';
+import { listCarryovers, splitCarryover } from './revenueCarryover';
 
 // Plafonds de CA micro-entreprise 2026-2028 (cohérents avec Accounting.jsx)
 export const CA_LIMITS = {
@@ -137,6 +138,16 @@ export const analyzeFinancials = (invoices, prefs = {}, now = new Date()) => {
     bucket.caServices += services;
     bucket.caVente += vente;
     bucket.count += 1;
+  });
+
+  // Chiffre d'affaires encaissé avant l'arrivée sur Artisan Facile (saisi une
+  // fois par l'artisan) : il compte dans l'année, pas comme une facture.
+  listCarryovers(prefs).forEach(({ year, amount }) => {
+    if (!byYear.has(year)) byYear.set(year, { year, caServices: 0, caVente: 0, count: 0 });
+    const bucket = byYear.get(year);
+    const { services, vente } = splitCarryover(amount, activityType);
+    bucket.caServices += services;
+    bucket.caVente += vente;
   });
 
   const years = Array.from(byYear.values())

@@ -37,6 +37,15 @@ const InvoiceNumberingSection = () => {
         return () => { cancelled = true; };
     }, []);
 
+    // Lien direct « …/settings?tab=envoi#numerotation » : la section n'existe
+    // qu'une fois son état chargé, le navigateur ne peut donc pas y défiler seul.
+    const loaded = state !== null;
+    useEffect(() => {
+        if (loaded && window.location.hash === '#numerotation') {
+            document.getElementById('numerotation')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, [loaded]);
+
     if (!state) return null;
 
     const value = input.trim() === '' ? 0 : Number(input);
@@ -61,7 +70,7 @@ const InvoiceNumberingSection = () => {
     };
 
     return (
-        <div className="mt-8 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
+        <div id="numerotation" className="mt-8 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
             <div className="p-8">
                 <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1 flex items-center">
                     <Hash className="w-5 h-5 mr-2 text-blue-600" />

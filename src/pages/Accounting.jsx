@@ -11,6 +11,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import CopilotChat from '../components/CopilotChat';
 import AccountingAdvisor from '../components/AccountingAdvisor';
 import NetIncomeChart from '../components/NetIncomeChart';
+import RevenueCarryoverField from '../components/RevenueCarryoverField';
+import { carryoverForYear, splitCarryover } from '../utils/revenueCarryover';
 import { DismissibleHelp, EmptyState } from '../components/ui';
 import { supabase } from '../utils/supabase';
 import { summarizeCharges } from '../utils/accountingAdvisor';
@@ -399,6 +401,13 @@ const Accounting = () => {
   }, [filteredInvoices, selectedYear, activityType]);
 
 
+  // Cumuls annuels comparés aux plafonds : encaissements suivis ici + chiffre
+  // d'affaires déjà fait dans l'année avant Artisan Facile (saisi par l'artisan).
+  // Les périodes de déclaration URSSAF, elles, n'en tiennent pas compte.
+  const revenueCarryover = carryoverForYear(profile?.ai_preferences, selectedYear);
+  const thresholdRevenue = yearlyRevenue + revenueCarryover;
+  const thresholdRevenueServices = yearlyRevenueServices + splitCarryover(revenueCarryover, activityType).services;
+
   // Vérification du dépassement de plafond
   const limitStatus = useMemo(() => {
     // Cas Mixte :
@@ -409,8 +418,8 @@ const Accounting = () => {
       const globalLimit = CA_LIMITS.vente; // 203 100
       const serviceLimit = CA_LIMITS.services; // 83 600
 
-      const globalPercentage = (yearlyRevenue / globalLimit) * 100;
-      const servicePercentage = (yearlyRevenueServices / serviceLimit) * 100;
+      const globalPercentage = (thresholdRevenue / globalLimit) * 100;
+      const servicePercentage = (thresholdRevenueServices / serviceLimit) * 100;
 
       // On prend le pire des deux cas pour l'affichage principal
       const isServiceWorse = servicePercentage > globalPercentage;
@@ -426,7 +435,7 @@ const Accounting = () => {
 
     const limitActivityType = activityType;
     const limit = CA_LIMITS[limitActivityType] || CA_LIMITS.services;
-    const percentage = (yearlyRevenue / limit) * 100;
+    const percentage = (thresholdRevenue / limit) * 100;
 
     return {
       limit,
@@ -435,7 +444,7 @@ const Accounting = () => {
       isOverLimit: percentage >= 100,
       label: `Plafond ${ACTIVITY_LABELS[activityType] || 'Standard'}`
     };
-  }, [profile, yearlyRevenue, yearlyRevenueServices, activityType]);
+  }, [profile, thresholdRevenue, thresholdRevenueServices, activityType]);
 
   // Vérification du seuil de TVA
   const vatLimitStatus = useMemo(() => {
@@ -444,8 +453,8 @@ const Accounting = () => {
       const globalLimit = VAT_LIMITS.vente.base;
       const serviceLimit = VAT_LIMITS.services.base;
 
-      const globalPercentage = (yearlyRevenue / globalLimit) * 100;
-      const servicePercentage = (yearlyRevenueServices / serviceLimit) * 100;
+      const globalPercentage = (thresholdRevenue / globalLimit) * 100;
+      const servicePercentage = (thresholdRevenueServices / serviceLimit) * 100;
 
       const isServiceWorse = servicePercentage > globalPercentage;
 
@@ -461,7 +470,7 @@ const Accounting = () => {
 
     const limitType = activityType;
     const limit = VAT_LIMITS[limitType]?.base || VAT_LIMITS.services.base;
-    const percentage = (yearlyRevenue / limit) * 100;
+    const percentage = (thresholdRevenue / limit) * 100;
 
     return {
       limit,
@@ -471,7 +480,7 @@ const Accounting = () => {
       label: `Seuil TVA ${ACTIVITY_LABELS[activityType] || 'Standard'}`,
       type: activityType
     };
-  }, [yearlyRevenue, yearlyRevenueServices, activityType]);
+  }, [thresholdRevenue, thresholdRevenueServices, activityType]);
 
   const months = [
     'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
@@ -1228,7 +1237,7 @@ const Accounting = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
                 <p className="text-sm text-gray-500 dark:text-gray-400">CA cumulé {selectedYear}</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-white">{formatCurrency(yearlyRevenue)}</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-white">{formatCurrency(thresholdRevenue)}</p>
               </div>
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
                 <p className="text-sm text-gray-500 dark:text-gray-400">{limitStatus?.label || 'Plafond micro-entreprise'}</p>
@@ -1237,6 +1246,13 @@ const Accounting = () => {
                 </p>
               </div>
             </div>
+
+            <RevenueCarryoverField
+              profile={profile}
+              userId={user?.id}
+              year={selectedYear}
+              onSaved={invalidateProfile}
+            />
 
             {/* Barre de progression */}
             {limitStatus && (
@@ -1295,7 +1311,7 @@ const Accounting = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
                 <p className="text-sm text-gray-500 dark:text-gray-400">CA applicable TVA</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-white">{formatCurrency(yearlyRevenue)}</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-white">{formatCurrency(thresholdRevenue)}</p>
               </div>
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
                 <p className="text-sm text-gray-500 dark:text-gray-400">{vatLimitStatus?.label || 'Seuil TVA'}</p>
@@ -1700,7 +1716,8 @@ const Accounting = () => {
           today: formatDate(new Date(), { day: 'numeric', month: 'long', year: 'numeric' }),
           facts: [
             `Année consultée : ${selectedYear}`,
-            `CA encaissé sur l'année : ${formatCurrency(yearlyRevenue)}`,
+            `CA encaissé sur l'année : ${formatCurrency(thresholdRevenue)}`,
+            ...(revenueCarryover > 0 ? [`Dont encaissé avant Artisan Facile (saisi par l'artisan) : ${formatCurrency(revenueCarryover)}`] : []),
             `Nombre de factures filtrées affichées : ${filteredInvoices.length}`,
           ],
         }}
