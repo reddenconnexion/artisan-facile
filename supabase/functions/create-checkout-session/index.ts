@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@13?target=deno';
 import { corsPreflight, json, requireUser } from '../_shared/http.ts';
 import { TRIAL_DAYS, proPriceCents, type BillingInterval } from '../_shared/pricing.ts';
+import { APP_URL } from '../_shared/app-url.ts';
 
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY') ?? '';
 const isTestMode = stripeKey.startsWith('sk_test_');
@@ -39,7 +40,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json().catch(() => ({}));
-    const appUrl = body.origin || Deno.env.get('APP_URL') || 'https://artisanfacile.fr';
+    const appUrl = body.origin || APP_URL;
     const interval: BillingInterval = body.interval === 'year' ? 'year' : 'month';
 
     // Tarif fondateur : déjà fondateur (réabonnement), ou une place reste libre.

@@ -44,6 +44,7 @@ import {
     planAutopilotRun, planReviewNow, buildEveningSummary, readAutopilotSettings, parisClock,
     isSendingWindow, isSummaryHour, isValidEmail, reviewedClientsMap,
 } from '../_shared/lib/autopilot.js';
+import { APP_URL } from '../_shared/app-url.ts';
 
 const corsHeaders = corsHeadersWith('x-cron-secret');
 const json = (body: unknown, status = 200) => jsonResponse(body, status, corsHeaders);
@@ -398,7 +399,7 @@ Deno.serve(async (req) => {
 
     // Domaine de production de l'appli (Vercel) : les liens de signature des
     // relances pointent ici.
-    const appUrl = Deno.env.get('APP_URL') || 'https://artisanfacile.fr';
+    const appUrl = APP_URL;
 
     let query = admin.from('profiles').select(PROFILE_COLUMNS)
         .in('plan', ['pro', 'owner'])

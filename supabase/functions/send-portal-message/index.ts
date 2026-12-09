@@ -4,8 +4,7 @@ import { corsHeaders, corsPreflight, json } from '../_shared/http.ts';
 import { enforceRateLimit, rateLimitResponse, clientIp } from '../_shared/rate-limit.ts';
 import { isValidEmail } from '../_shared/lib/autopilot.js';
 
-// Adresse de l'appli pour les liens des mails : le sous-domaine app.* n'existe pas.
-const APP_URL = (Deno.env.get('APP_URL') || 'https://artisanfacile.fr').replace(/\/$/, '');
+import { APP_URL } from '../_shared/app-url.ts';
 
 Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return corsPreflight();

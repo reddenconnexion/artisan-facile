@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@13?target=deno';
 import { corsPreflight, json, requireUser } from '../_shared/http.ts';
+import { APP_URL } from '../_shared/app-url.ts';
 
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY') ?? '';
 const isTestMode = stripeKey.startsWith('sk_test_');
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
     }
 
     const { origin } = await req.json().catch(() => ({ origin: '' }));
-    const appUrl = origin || Deno.env.get('APP_URL') || 'https://artisanfacile.fr';
+    const appUrl = origin || APP_URL;
 
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
