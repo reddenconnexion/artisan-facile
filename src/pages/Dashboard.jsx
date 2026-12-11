@@ -55,6 +55,7 @@ import DemoDataBanner from '../components/DemoDataBanner';
 import FounderOfferBanner from '../components/FounderOfferBanner';
 import AutopilotCard from '../components/AutopilotCard';
 import FinancialHealthCard from '../components/FinancialHealthCard';
+import AppValueCard from '../components/AppValueCard';
 import CopilotChat from '../components/CopilotChat';
 import { buildDashboardCopilotFacts } from '../utils/copilotContext';
 import DashboardCustomizeModal from '../components/DashboardCustomizeModal';
@@ -1143,6 +1144,7 @@ const Dashboard = () => {
         actionable: () => isVisible('actionable') ? <ActionableDashboard user={user} /> : null,
         affaires: () => isVisible('affaires') ? <AffairesWidget allQuotes={allQuotes} navigate={navigate} /> : null,
         financial_health: () => isVisible('financial_health') ? <FinancialHealthCard quotes={allQuotes} /> : null,
+        app_value: () => isVisible('app_value') ? <AppValueCard quotes={allQuotes} /> : null,
         cash_flow_forecast: () => isVisible('cash_flow_forecast') ? <CashFlowForecast allQuotes={allQuotes} navigate={navigate} /> : null,
         recent_documents: () => {
             if (!isVisible('recent_documents') || allQuotes.length === 0) return null;
