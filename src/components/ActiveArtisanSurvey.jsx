@@ -20,7 +20,7 @@ import {
 
 /**
  * QCM « artisan actif » : quatre questions à un tap et une question libre,
- * proposées sur le tableau de bord aux comptes qui ont au moins 10 documents,
+ * proposées sur le tableau de bord et les listes aux comptes qui ont au moins 10 documents,
  * pour trouver précisément où l'appli fait perdre du temps. Même principe que le
  * sondage du premier PDF (FirstPdfSurvey) : une carte en bas d'écran, et la
  * réponse part dans la table `feedback`.
@@ -171,9 +171,9 @@ export const SurveyCard = ({ toastId, userId }) => {
 
 /**
  * Propose le QCM une fois par chargement de l'appli, quand l'artisan est sur
- * le tableau de bord (jamais par-dessus un devis en cours de saisie).
+ * le tableau de bord ou une liste (jamais par-dessus un devis en cours de saisie).
  * @param {object|null} user     utilisateur connecté
- * @param {boolean} onDashboard  vrai sur /app
+ * @param {boolean} onDashboard  vrai sur un écran où la carte peut s'afficher
  */
 export const useActiveArtisanSurvey = (user, onDashboard) => {
     const checkedRef = useRef(false);

@@ -175,3 +175,12 @@ export const shouldOfferActiveSurvey = ({
     if (state.lastShownAt && now - state.lastShownAt < ACTIVE_SURVEY_SNOOZE_MS) return false;
     return true;
 };
+
+/**
+ * Écrans où la carte peut apparaître : le tableau de bord et les listes
+ * (/app, /app/devis, /app/clients…), jamais une fiche en cours de saisie
+ * (/app/devis/123). Certains artisans rouvrent l'appli directement sur un
+ * devis et ne passent pas par le tableau de bord.
+ */
+export const isSurveyFriendlyPath = (pathname = '') =>
+    /^\/app(\/[^/]+)?\/?$/.test(pathname);

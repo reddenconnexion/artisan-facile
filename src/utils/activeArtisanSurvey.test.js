@@ -5,6 +5,7 @@ import {
     ACTIVE_SURVEY_SNOOZE_MS,
     answeredCount,
     buildSurveyMessage,
+    isSurveyFriendlyPath,
     parseSurveyState,
     shouldOfferActiveSurvey,
     surveySteps,
@@ -45,6 +46,11 @@ describe('QCM artisan actif', () => {
         expect(buildSurveyMessage({ ou: 'devis', detail: 'sms_whatsapp' })).toBe(
             `${ACTIVE_SURVEY_PREFIX}\n1. Où ça coince : Faire le devis`,
         );
+    });
+
+    it('s\'affiche sur le tableau de bord et les listes, pas sur une fiche', () => {
+        ['/app', '/app/', '/app/devis', '/app/clients/'].forEach((path) => expect(isSurveyFriendlyPath(path)).toBe(true));
+        ['/app/devis/123', '/app/devis/new', '/app/clients/42', '/terrain', '/'].forEach((path) => expect(isSurveyFriendlyPath(path)).toBe(false));
     });
 
     it('lit un état local absent ou abîmé sans planter', () => {

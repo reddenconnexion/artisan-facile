@@ -26,6 +26,7 @@ import KeyboardShortcutsHelp from '../components/KeyboardShortcutsHelp';
 import NotificationCenter from '../components/NotificationCenter';
 import FeedbackModal from '../components/FeedbackModal';
 import { useActiveArtisanSurvey } from '../components/ActiveArtisanSurvey';
+import { isSurveyFriendlyPath } from '../utils/activeArtisanSurvey';
 
 // Déconnexion isolée du reste des actions, avec confirmation : un appui raté
 // à côté du mode sombre ne doit pas fermer la session sur chantier.
@@ -142,9 +143,10 @@ const Layout = () => {
   React.useEffect(() => { setAnalyticsUser(user); }, [user]);
   React.useEffect(() => { trackPageView(location.pathname); }, [location.pathname]);
 
-  // QCM « artisan actif » : proposé sur le tableau de bord aux comptes qui
-  // ont au moins 10 documents, pour trouver où l'appli fait perdre du temps.
-  useActiveArtisanSurvey(user, location.pathname === '/app' || location.pathname === '/app/');
+  // QCM « artisan actif » : proposé sur le tableau de bord et les listes aux
+  // comptes qui ont au moins 10 documents, pour trouver où l'appli fait
+  // perdre du temps. Jamais par-dessus une fiche en cours de saisie.
+  useActiveArtisanSurvey(user, isSurveyFriendlyPath(location.pathname));
 
   // Signaux faibles : deux dictées en erreur, deux brouillons recréés… On
   // propose le formulaire de retour à ce moment-là, pas dans un menu.
