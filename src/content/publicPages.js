@@ -178,7 +178,7 @@ export const PUBLIC_PAGES = [
                     {
                         heading: 'Remplacement de chauffe-eau ou de chaudière',
                         paragraphs: [
-                            "Partez d'un ouvrage composé (appareil, groupe de sécurité, raccords, dépose et évacuation de l'ancien, mise en service) et ajustez. Indiquez le taux de TVA applicable au logement (taux réduit possible en rénovation d'un logement de plus de deux ans, sur attestation du client) et joignez vos conditions.",
+                            "Partez d'un ouvrage composé (appareil, groupe de sécurité, raccords, dépose et évacuation de l'ancien, mise en service) et ajustez. Indiquez le taux de TVA applicable au logement (taux réduit possible en rénovation d'un logement de plus de deux ans : le client le certifie par une mention sur le devis qu'il signe) et joignez vos conditions.",
                         ],
                     },
                     {
@@ -213,7 +213,7 @@ export const PUBLIC_PAGES = [
             },
             {
                 q: "Comment gérer la TVA à 10 % ou 5,5 % en rénovation ?",
-                a: "Vous indiquez le taux applicable sur le devis. Le taux réduit s'applique aux travaux dans un logement achevé depuis plus de deux ans, sur attestation du client que vous conservez ; le taux normal s'applique sinon. En franchise en base (micro-entreprise sous les seuils), la mention « TVA non applicable, art. 293 B du CGI » est insérée automatiquement.",
+                a: "Vous indiquez le taux applicable sur le devis. Le taux réduit s'applique aux travaux dans un logement achevé depuis plus de deux ans. Depuis 2025, plus d'attestation à faire remplir : le client certifie les conditions par une mention sur le devis qu'il signe (à défaut, sur la facture signée). Le taux normal s'applique sinon. En franchise en base (micro-entreprise sous les seuils), la mention « TVA non applicable, art. 293 B du CGI » est insérée automatiquement.",
             },
             {
                 q: "Ça fonctionne sans réseau dans une cave ou un vide sanitaire ?",
@@ -280,7 +280,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'TVA et conformité',
                 paragraphs: [
-                    "En rénovation d'un logement de plus de deux ans, le taux réduit de TVA peut s'appliquer sur attestation du client ; une extension ou une construction neuve reste au taux normal. Vous indiquez le taux sur le devis, et la mention « TVA non applicable, art. 293 B du CGI » s'insère automatiquement si vous êtes en franchise en base. Vos factures sont au format **Factur-X 1.08** : vous êtes déjà prêt pour la [facturation électronique](/facture-electronique-artisan-2026).",
+                    "En rénovation d'un logement de plus de deux ans, le taux réduit de TVA peut s'appliquer : le client le certifie par une mention sur le devis signé (l'attestation Cerfa a été supprimée en 2025) ; une extension ou une construction neuve reste au taux normal. Vous indiquez le taux sur le devis, et la mention « TVA non applicable, art. 293 B du CGI » s'insère automatiquement si vous êtes en franchise en base. Vos factures sont au format **Factur-X 1.08** : vous êtes déjà prêt pour la [facturation électronique](/facture-electronique-artisan-2026).",
                 ],
             },
             {
@@ -367,7 +367,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'TVA et conformité',
                 paragraphs: [
-                    "Les travaux de peinture dans un logement achevé depuis plus de deux ans relèvent en général du taux réduit de TVA, sur attestation du client ; vous indiquez le taux sur le devis. En franchise en base, la mention « TVA non applicable, art. 293 B du CGI » est insérée automatiquement. Vos factures sont au format **Factur-X 1.08**, prêtes pour la [facturation électronique obligatoire](/facture-electronique-artisan-2026).",
+                    "Les travaux de peinture dans un logement achevé depuis plus de deux ans relèvent en général du taux réduit de TVA. Depuis 2025, l'attestation Cerfa n'existe plus : le client certifie les conditions par une mention sur le devis qu'il signe, où vous indiquez aussi le taux. En franchise en base, la mention « TVA non applicable, art. 293 B du CGI » est insérée automatiquement. Vos factures sont au format **Factur-X 1.08**, prêtes pour la [facturation électronique obligatoire](/facture-electronique-artisan-2026).",
                 ],
             },
             {
@@ -431,7 +431,7 @@ export const PUBLIC_PAGES = [
                     {
                         heading: 'Remplacement de fenêtres',
                         paragraphs: [
-                            "Une ligne par ouverture (dimensions, matériau, vitrage, couleur), dépose et évacuation des anciennes, pose en rénovation ou en dépose totale, finitions. Le taux de TVA réduit s'applique souvent en rénovation, sur attestation du client.",
+                            "Une ligne par ouverture (dimensions, matériau, vitrage, couleur), dépose et évacuation des anciennes, pose en rénovation ou en dépose totale, finitions. Le taux de TVA réduit s'applique souvent en rénovation, sur une mention certifiée par le client sur le devis signé.",
                         ],
                     },
                     {
@@ -534,7 +534,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'TVA et conformité',
                 paragraphs: [
-                    "Dans un logement achevé depuis plus de deux ans, la pose de carrelage relève généralement du taux réduit de TVA sur attestation du client ; vous indiquez le taux sur le devis. En franchise en base, la mention « TVA non applicable, art. 293 B du CGI » est automatique. Vos factures sont au format **Factur-X 1.08**, prêtes pour la [facturation électronique](/facture-electronique-artisan-2026).",
+                    "Dans un logement achevé depuis plus de deux ans, la pose de carrelage relève généralement du taux réduit de TVA, que le client certifie par une mention sur le devis signé ; vous indiquez le taux sur ce même devis. En franchise en base, la mention « TVA non applicable, art. 293 B du CGI » est automatique. Vos factures sont au format **Factur-X 1.08**, prêtes pour la [facturation électronique](/facture-electronique-artisan-2026).",
                 ],
             },
             {
@@ -610,7 +610,7 @@ export const PUBLIC_PAGES = [
                     {
                         heading: 'Remplacement de chaudière ou pose d\'une pompe à chaleur',
                         paragraphs: [
-                            "Partez d'un ouvrage composé (appareil, dépose de l'ancien, raccordements, mise en service, évacuation), ajustez, indiquez le taux de TVA réduit applicable aux travaux de rénovation énergétique sur attestation du client, et précisez dans les réserves ce qui relève du dossier d'aides (MaPrimeRénov', CEE) et de la qualification RGE. L'acompte se facture à la signature.",
+                            "Partez d'un ouvrage composé (appareil, dépose de l'ancien, raccordements, mise en service, évacuation), ajustez, indiquez le taux de TVA réduit applicable aux travaux de rénovation énergétique (le client le certifie par une mention sur le devis signé), et précisez dans les réserves ce qui relève du dossier d'aides (MaPrimeRénov', CEE) et de la qualification RGE. L'acompte se facture à la signature.",
                         ],
                     },
                 ],
@@ -639,7 +639,7 @@ export const PUBLIC_PAGES = [
             },
             {
                 q: "Comment appliquer la TVA réduite sur une pompe à chaleur ?",
-                a: "Vous indiquez le taux applicable sur le devis (taux réduit pour les travaux de rénovation énergétique dans un logement de plus de deux ans, sur attestation du client que vous conservez). En franchise en base, la mention « TVA non applicable, art. 293 B du CGI » est automatique.",
+                a: "Vous indiquez le taux applicable sur le devis (taux réduit pour les travaux de rénovation énergétique dans un logement de plus de deux ans, certifié par le client via une mention sur le devis signé que vous conservez). En franchise en base, la mention « TVA non applicable, art. 293 B du CGI » est automatique.",
             },
         ],
         related: ['logiciel-devis-plombier', 'facture-electronique-artisan-2026', 'devis-auto-entrepreneur-mentions-obligatoires'],
@@ -693,7 +693,7 @@ export const PUBLIC_PAGES = [
                     {
                         heading: 'Plafond suspendu et isolation',
                         paragraphs: [
-                            "Surface au m², suspentes et fourrures, isolant, plaques, trappe de visite. En rénovation d'un logement de plus de deux ans, le taux réduit de TVA s'applique en général ; les travaux d'isolation peuvent relever du taux le plus bas, sur attestation du client.",
+                            "Surface au m², suspentes et fourrures, isolant, plaques, trappe de visite. En rénovation d'un logement de plus de deux ans, le taux réduit de TVA s'applique en général ; les travaux d'isolation peuvent relever du taux le plus bas. Le client certifie les conditions par une mention sur le devis signé.",
                         ],
                     },
                 ],
@@ -868,7 +868,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'TVA et conformité',
                 paragraphs: [
-                    "En rénovation d'un logement de plus de deux ans, le taux réduit de TVA s'applique en général sur attestation du client ; une extension neuve reste au taux normal. En franchise en base, la mention « TVA non applicable, art. 293 B du CGI » est automatique. Vos factures sont au format **Factur-X 1.08**, prêtes pour la [facturation électronique obligatoire](/facture-electronique-artisan-2026).",
+                    "En rénovation d'un logement de plus de deux ans, le taux réduit de TVA s'applique en général, sur une mention certifiée par le client sur le devis signé ; une extension neuve reste au taux normal. En franchise en base, la mention « TVA non applicable, art. 293 B du CGI » est automatique. Vos factures sont au format **Factur-X 1.08**, prêtes pour la [facturation électronique obligatoire](/facture-electronique-artisan-2026).",
                 ],
             },
             {
