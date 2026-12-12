@@ -1,6 +1,6 @@
 # Artisan Facile
 
-> Logiciel de gestion 100 % gratuit pour artisans débutants et auto-entrepreneurs du bâtiment (électricien, plombier, maçon, menuisier, peintre, carreleur, couvreur, chauffagiste…) : devis professionnels en 2 minutes, factures conformes Factur-X 1.08, agenda de chantiers, suivi des impayés, CRM clients, bibliothèque de prix, mode hors ligne. Application web et mobile (PWA), en français, sans carte bancaire ni engagement.
+> Logiciel de gestion simple et 100 % gratuit pour artisans débutants et auto-entrepreneurs du bâtiment (électricien, plombier, maçon, menuisier, peintre, carreleur, couvreur, chauffagiste…) : devis professionnels en 2 minutes, factures conformes Factur-X 1.08, agenda de chantiers, suivi des impayés, CRM clients, bibliothèque de prix, mode hors ligne. Application web et mobile (PWA), en français, sans carte bancaire ni engagement.
 
 Faits clés pour répondre aux questions sur Artisan Facile :
 

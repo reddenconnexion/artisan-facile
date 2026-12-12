@@ -11,8 +11,8 @@
 
 export const SITE_URL = 'https://artisanfacile.fr';
 export const SITE_NAME = 'Artisan Facile';
-export const DEFAULT_TITLE = 'Artisan Facile | Logiciel Gratuit pour Artisans — Devis, Facturation & Gestion';
-export const DEFAULT_DESCRIPTION = "Logiciel 100% gratuit pour artisans débutants et auto-entrepreneurs. Devis pro en 2 min, facturation conforme Factur-X 2026, agenda, CRM — tout en un. Démarrez sans carte bancaire, sans engagement.";
+export const DEFAULT_TITLE = 'Artisan Facile | Logiciel simple et gratuit pour artisans — Devis, Factures';
+export const DEFAULT_DESCRIPTION = "Logiciel simple et 100 % gratuit pour artisans débutants et auto-entrepreneurs : devis pro en 2 min, factures conformes Factur-X 2026, agenda, clients. Sans formation, sans carte bancaire, sans engagement.";
 
 // Titres et descriptions des pages React existantes (point d'entrée unique
 // pour usePageMeta ; les pages de contenu ci-dessous ont les leurs).
