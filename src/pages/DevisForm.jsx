@@ -107,6 +107,7 @@ const DevisForm = () => {
     };
     const [dataLoaded, setDataLoaded] = useState(!isEditing);
     const [clients, setClients] = useState([]);
+    const [clientsLoaded, setClientsLoaded] = useState(false);
     // Création rapide d'un client sans quitter le devis (null = fermée,
     // sinon nom pré-rempli depuis la recherche).
     const [quickClientName, setQuickClientName] = useState(null);
@@ -848,8 +849,10 @@ const DevisForm = () => {
         if (!import.meta.env.DEV) {
             query = query.not('name', 'ilike', '%test%');
         }
-        const { data } = await query;
+        const { data, error } = await query;
         setClients(data || []);
+        // Liste vide « pour de vrai » seulement si la requête a abouti.
+        setClientsLoaded(!error);
         return data || [];
     };
 
@@ -2395,6 +2398,7 @@ const DevisForm = () => {
                 <QuoteHeaderFields
                     canHaveWorkObject={canHaveWorkObject}
                     clients={clients}
+                    clientsLoaded={clientsLoaded}
                     diffAddress={diffAddress}
                     followUpSteps={followUpSteps}
                     formData={formData}

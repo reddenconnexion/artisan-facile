@@ -8,7 +8,11 @@ import { Search, Plus, Check, ChevronsUpDown, User, MapPin, Phone, X } from 'luc
 // - onClear() : affiche une croix pour retirer le client.
 // onCreateNew(texteRecherché) reçoit la saisie en cours, pour pré-remplir
 // le nom du nouveau client.
-const ClientSelector = ({ clients, selectedClientId, onChange, onCreateNew, disabled, freeTextName, onUseFreeText, onClear }) => {
+// noClientsYet : la liste est chargée et vide (nouvel inscrit). Plutôt qu'une
+// liste « Aucun client trouvé » à ouvrir d'abord, un bouton direct pour créer
+// le client : sur téléphone, des inscrits ouvraient le devis et repartaient
+// sans rien toucher.
+const ClientSelector = ({ clients, selectedClientId, onChange, onCreateNew, disabled, freeTextName, onUseFreeText, onClear, noClientsYet = false }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const dropdownRef = useRef(null);
@@ -36,6 +40,24 @@ const ClientSelector = ({ clients, selectedClientId, onChange, onCreateNew, disa
             (client.address && client.address.toLowerCase().includes(term))
         );
     });
+
+    if (noClientsYet && onCreateNew && !disabled && !selectedClient && !freeTextName) {
+        return (
+            <button
+                type="button"
+                onClick={() => onCreateNew('')}
+                className="w-full flex items-center gap-3 px-4 py-3.5 text-left rounded-xl border-2 border-dashed border-blue-300 dark:border-blue-700 bg-blue-50/60 dark:bg-blue-900/20 hover:border-blue-500 hover:bg-blue-50 transition-colors"
+            >
+                <span className="h-9 w-9 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0">
+                    <Plus className="w-5 h-5" />
+                </span>
+                <span className="min-w-0">
+                    <span className="block font-semibold text-blue-700 dark:text-blue-300">Ajouter le client de ce devis</span>
+                    <span className="block text-sm text-gray-500 dark:text-gray-400">Son nom suffit pour commencer</span>
+                </span>
+            </button>
+        );
+    }
 
     return (
         <div className={`relative ${disabled ? 'opacity-60 pointer-events-none' : ''}`} ref={dropdownRef}>

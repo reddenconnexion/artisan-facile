@@ -14,12 +14,16 @@ const SESSION_CACHE_KEY = 'cached_user_session';
 // Stocke uniquement les champs nécessaires (pas les tokens ni app_metadata)
 const cacheUserSession = (user) => {
     if (user) {
+        // created_at et is_anonymous servent aux premiers pas, à la démo et au
+        // suivi : la copie de secours doit les garder.
         const minimalUser = {
             id: user.id,
             email: user.email,
             user_metadata: user.user_metadata,
             aud: user.aud,
             role: user.role,
+            created_at: user.created_at,
+            is_anonymous: user.is_anonymous,
         };
         localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify({
             user: minimalUser,
@@ -72,6 +76,12 @@ export const AuthProvider = ({ children }) => {
 
     useEffect(() => {
         let isMounted = true;
+        // Session obtenue (ou absente, mais connue) : le délai de secours ne
+        // doit plus remplacer l'utilisateur complet par la copie en cache.
+        // `loading` ne peut pas servir ici : la fermeture du setTimeout garde
+        // sa valeur initiale (true), et le délai remplaçait l'utilisateur à
+        // chaque ouverture, 5 secondes après le chargement.
+        let settled = false;
 
         // Check active sessions and sets the user
         const initSession = async () => {
@@ -81,6 +91,7 @@ export const AuthProvider = ({ children }) => {
                 if (error) throw error;
 
                 if (isMounted) {
+                    settled = true;
                     const currentUser = session?.user ?? null;
                     setUser(currentUser);
                     cacheUserSession(currentUser);
@@ -89,6 +100,7 @@ export const AuthProvider = ({ children }) => {
             } catch (error) {
                 console.error('Error getting session:', error);
                 if (isMounted) {
+                    settled = true;
                     // If offline or error, use cached session
                     const cachedUser = getCachedSession();
                     if (cachedUser) {
@@ -101,7 +113,7 @@ export const AuthProvider = ({ children }) => {
 
         // Set a timeout to prevent indefinite loading
         const timeout = setTimeout(() => {
-            if (isMounted && loading) {
+            if (isMounted && !settled) {
                 console.warn('Session check timeout, using cached session');
                 const cachedUser = getCachedSession();
                 if (cachedUser) {
@@ -116,6 +128,7 @@ export const AuthProvider = ({ children }) => {
         // Listen for changes on auth state (sign in, sign out, etc.)
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
             if (isMounted) {
+                settled = true;
                 const currentUser = session?.user ?? null;
                 setUser(currentUser);
                 cacheUserSession(currentUser);

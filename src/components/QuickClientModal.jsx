@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../utils/supabase';
@@ -75,7 +76,10 @@ const QuickClientModal = ({ initialName = '', onClose, onCreated }) => {
         }
     };
 
-    return (
+    // Rendu dans <body> : la page du devis est animée (transform), ce qui
+    // rendait le « fixed » relatif à la page entière et poussait la fenêtre
+    // hors de l'écran sur téléphone.
+    return createPortal(
         <div className="fixed inset-0 z-[70] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
             <form
                 ref={containerRef}
@@ -161,7 +165,8 @@ const QuickClientModal = ({ initialName = '', onClose, onCreated }) => {
                     </button>
                 </div>
             </form>
-        </div>
+        </div>,
+        document.body
     );
 };
 

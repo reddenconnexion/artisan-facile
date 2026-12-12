@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
 import { useClients, useUserProfile, useInvalidateCache } from '../hooks/useDataCache';
 import { detectDemoData, removeDemoData } from '../utils/demoCleanup';
+import { importTradeLibraryIfEmpty, TRADE_LIBRARY_LABELS } from '../utils/tradeLibrary';
 import { trackEvent } from '../utils/analytics';
 
 /**
@@ -33,17 +34,30 @@ const DemoDataBanner = () => {
         setBusy(true);
         try {
             const result = await removeDemoData(user.id);
+            // Les références fictives de la démo retirées, la bibliothèque est
+            // souvent vide : on charge celle du métier, comme à une inscription
+            // directe.
+            const trade = profile?.trade || user.user_metadata?.job_type;
+            let library = { status: 'no_library', count: 0 };
+            try {
+                library = await importTradeLibraryIfEmpty(user.id, trade);
+            } catch (libraryError) {
+                console.error('Trade library import failed:', libraryError);
+            }
             trackEvent('demo_nettoyee', {
                 clients: result.clientsDeleted,
                 quotes: result.quotesDeleted,
                 profile_fields: result.profileFieldsReset.length,
+                bibliotheque: library.count,
             });
             invalidateClients();
             invalidateQuotes();
             invalidatePriceLibrary();
             invalidateProfile();
             toast.success('Exemples de la démo supprimés', {
-                description: 'Vous repartez de zéro, avec vos vraies données.',
+                description: library.status === 'imported'
+                    ? `Vous repartez de zéro, avec la bibliothèque ${TRADE_LIBRARY_LABELS[trade] || trade} : ${library.count} prix prêts à l'emploi.`
+                    : 'Vous repartez de zéro, avec vos vraies données.',
             });
             setDismissed(true);
         } catch (err) {

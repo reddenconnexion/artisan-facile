@@ -152,7 +152,11 @@ export const FirstDevisTip = ({
     dismissDevisTip,
 }) => {
     return (
-        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-100 rounded-2xl p-4 mb-6 relative">
+        // Ordinateur seulement : sur téléphone, ce pavé prenait les deux tiers
+        // de l'écran et repoussait le champ Client sous la barre d'onglets ;
+        // des inscrits ouvraient le devis et repartaient sans rien toucher.
+        // La barre « Étape 1/4 · Client » guide déjà, juste au-dessus du champ.
+        <div className="hidden sm:block bg-blue-50 dark:bg-blue-900/20 border border-blue-100 rounded-2xl p-4 mb-6 relative">
             <button
                 type="button"
                 onClick={dismissDevisTip}
