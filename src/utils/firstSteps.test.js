@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('./supabase', () => ({ supabase: { from: vi.fn() } }));
 import {
     FIRST_STEPS_SINCE,
     EXAMPLE_CLIENT_NAME,
@@ -6,10 +8,12 @@ import {
     buildExampleQuote,
     countRealDocuments,
     isExampleClient,
+    isDemoQuote,
     isExampleQuote,
     isFirstStepsCandidate,
 } from './firstSteps';
 import { JOB_LIBRARIES } from '../constants/jobLibraries';
+import { DEMO_QUOTE_TITLES } from './demoCleanup';
 
 describe('isFirstStepsCandidate', () => {
     it('retient un compte créé depuis la mise en service', () => {
@@ -43,6 +47,14 @@ describe('devis et client d\'exemple', () => {
         expect(countRealDocuments(undefined)).toBe(0);
         expect(countRealDocuments([{ title: `${EXAMPLE_TITLE_PREFIX}Test` }])).toBe(0);
         expect(countRealDocuments([{ title: `${EXAMPLE_TITLE_PREFIX}Test` }, { title: 'Tableau' }, { title: null }])).toBe(2);
+    });
+
+    it('ne compte pas les devis fictifs de la démo (inscription depuis la démo)', () => {
+        const demo = DEMO_QUOTE_TITLES.map((title) => ({ title }));
+        expect(isDemoQuote({ title: ' Mise en conformité tableau électrique ' })).toBe(true);
+        expect(isDemoQuote({ title: 'Mise en conformité tableau de Mme Martin' })).toBe(false);
+        expect(countRealDocuments(demo)).toBe(0);
+        expect(countRealDocuments([...demo, { title: 'Salle de bain Martin' }])).toBe(1);
     });
 
     it('reconnaît le client fictif', () => {

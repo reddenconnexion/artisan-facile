@@ -14,6 +14,7 @@ import { CHANTIER_TYPES, chantierTypeOrDefault } from '../../utils/timeTracking'
 const QuoteHeaderFields = ({
     canHaveWorkObject,
     clients,
+    clientsLoaded = false,
     diffAddress,
     followUpSteps,
     formData,
@@ -60,6 +61,7 @@ const QuoteHeaderFields = ({
                         selectedClientId={formData.client_id}
                         onChange={handleClientChange}
                         onCreateNew={onCreateClient}
+                        noClientsYet={clientsLoaded && clients.length === 0}
                         disabled={isLocked}
                     />
                 </div>

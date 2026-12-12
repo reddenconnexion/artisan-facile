@@ -16,6 +16,7 @@ import { usePlanLimits } from '../hooks/usePlanLimits';
 import { isAdmin } from '../constants/admin';
 
 import { JOB_LIBRARIES } from '../constants/jobLibraries';
+import { importTradeLibraryIfEmpty, TRADE_LIBRARY_LABELS } from '../utils/tradeLibrary';
 import { useSignatureNotifications } from '../hooks/useSignatureNotifications';
 import { useAchievements } from '../hooks/useAchievements';
 import { usePendingCounts, useUserProfile, useNewReceivedInvoicesCount, useUnreadPortalMessagesCount, useNewFeedbackCount } from '../hooks/useDataCache';
@@ -176,39 +177,17 @@ const Layout = () => {
 
       if (jobType && !hasImported && JOB_LIBRARIES[jobType]) {
         try {
-          // Check if library is effectively empty (safe check before auto-import)
-          const { count, error } = await supabase
-            .from('price_library')
-            .select('*', { count: 'exact', head: true });
-
-          if (!error && count === 0) {
-            // Import default items
-            const itemsToInsert = JOB_LIBRARIES[jobType].map(item => ({
-              ...item,
-              user_id: user.id
-            }));
-
-            const { error: insertError } = await supabase
-              .from('price_library')
-              .insert(itemsToInsert);
-
-            if (!insertError) {
-              const labels = {
-                electricien: 'Électricien', plombier: 'Plombier', peintre: 'Peintre',
-                macon: 'Maçon', menuisier: 'Menuisier', paysagiste: 'Paysagiste',
-                chauffagiste: 'Chauffagiste', carreleur: 'Carreleur', plaquiste: 'Plaquiste',
-                charpentier: 'Charpentier', multiservice: 'Multi-service',
-              };
-              const label = labels[jobType] || jobType;
-              toast.success(`📚 Bibliothèque ${label} chargée`, {
-                description: `${itemsToInsert.length} références prêtes à utiliser dans vos devis.`,
-                duration: 6000,
-                action: { label: 'Voir', onClick: () => navigate('/app/library') },
-              });
-              localStorage.setItem(`library_imported_${user.id}`, 'true');
-            }
-          } else {
-            // Already has data, mark as imported locally to skip next check
+          const { status, count } = await importTradeLibraryIfEmpty(user.id, jobType);
+          if (status === 'imported') {
+            const label = TRADE_LIBRARY_LABELS[jobType] || jobType;
+            toast.success(`📚 Bibliothèque ${label} chargée`, {
+              description: `${count} références prêtes à utiliser dans vos devis.`,
+              duration: 6000,
+              action: { label: 'Voir', onClick: () => navigate('/app/library') },
+            });
+          }
+          // Déjà remplie (ou tout juste remplie) : plus besoin de vérifier.
+          if (status === 'imported' || status === 'not_empty') {
             localStorage.setItem(`library_imported_${user.id}`, 'true');
           }
         } catch (err) {
@@ -899,11 +878,15 @@ const Layout = () => {
 
           {/* Micro flottant — absent de l'accueil, qui a déjà son gros bouton
               « Dicter » (même pipeline vocal). */}
-          {location.pathname !== '/app' && <VoiceRecorderButton />}
+          {/* Premiers pas : masqué, il recouvrait le choix du client sur
+              téléphone (le devis a son propre bouton « Dicter une ligne »). */}
+          {location.pathname !== '/app' && !firstSteps.active && <VoiceRecorderButton />}
 
           {/* Accueil : menu « Créer » (devis, client, RDV, rapport), aussi sur
               ordinateur — l'accueil n'a pas d'autre bouton de création. */}
-          {location.pathname === '/app' && <QuickCreateMenu />}
+          {/* Premiers pas : l'accueil a déjà ses deux boutons, et celui-ci
+              recouvrait « Essayer avec un exemple » sur téléphone. */}
+          {location.pathname === '/app' && !firstSteps.active && <QuickCreateMenu />}
 
           {/* Contextual FAB — mobile only, action principale de la page courante */}
           {(() => {

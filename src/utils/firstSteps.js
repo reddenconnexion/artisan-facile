@@ -26,7 +26,10 @@ export const EXAMPLE_CLIENT_NOTES =
     "Client fictif créé pour essayer un devis. Rien ne lui est envoyé : supprimez-le quand vous voulez.";
 export const EXAMPLE_TITLE_PREFIX = 'Exemple — ';
 
+import { DEMO_QUOTE_TITLES } from './demoCleanup';
+
 const norm = (s) => (s || '').trim().toLowerCase();
+const DEMO_TITLES = new Set(DEMO_QUOTE_TITLES.map(norm));
 
 /** Le client fictif du devis d'exemple. */
 export const isExampleClient = (client) =>
@@ -36,9 +39,19 @@ export const isExampleClient = (client) =>
 export const isExampleQuote = (quote) =>
     !!quote && norm(quote.title).startsWith(norm(EXAMPLE_TITLE_PREFIX));
 
-/** Devis et factures de l'artisan, hors devis d'exemple. */
+/**
+ * Devis fictif de la démo (« Électricité Moreau »), resté dans le compte d'un
+ * visiteur qui s'est inscrit depuis la démo.
+ */
+export const isDemoQuote = (quote) => !!quote && DEMO_TITLES.has(norm(quote.title));
+
+/**
+ * Devis et factures de l'artisan, hors devis d'exemple et hors devis fictifs
+ * de la démo : un visiteur de la démo qui crée son compte n'a pas encore fait
+ * son premier devis.
+ */
 export const countRealDocuments = (quotes = []) =>
-    (quotes || []).filter((q) => !isExampleQuote(q)).length;
+    (quotes || []).filter((q) => !isExampleQuote(q) && !isDemoQuote(q)).length;
 
 /** Le compte peut-il passer par les premiers pas (avant de connaître ses devis) ? */
 export const isFirstStepsCandidate = (user, since = FIRST_STEPS_SINCE) => {
