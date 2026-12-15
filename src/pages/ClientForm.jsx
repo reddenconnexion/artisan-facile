@@ -689,8 +689,10 @@ const ClientForm = () => {
                     >
                         <ArrowLeft className="w-6 h-6" />
                     </button>
-                    <h1 className="ios-title">
-                        {isEditing ? 'Modifier le client' : 'Nouveau client'}
+                    {/* Fiche existante : le nom du client sert de titre (on arrive
+                        ici pour le consulter bien plus souvent que pour le modifier). */}
+                    <h1 className={`min-w-0 break-words ${isEditing && formData.name ? 'text-2xl sm:text-[34px] font-bold tracking-tight leading-tight text-gray-900 dark:text-white' : 'ios-title'}`}>
+                        {isEditing ? (formData.name || 'Modifier le client') : 'Nouveau client'}
                     </h1>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -717,7 +719,7 @@ const ClientForm = () => {
                             className="flex items-center px-3 py-2 text-sm font-medium text-blue-700 bg-blue-50 dark:bg-blue-900/20 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40"
                         >
                             <FilePlus className="w-4 h-4 mr-2" />
-                            <span className="hidden sm:inline">Créer devis</span>
+                            <span>Créer devis</span>
                         </button>
                     )}
                     {isEditing && (
@@ -735,7 +737,7 @@ const ClientForm = () => {
                             className="flex items-center px-3 py-2 text-sm font-medium text-purple-700 bg-purple-50 dark:bg-purple-900/20 rounded-lg hover:bg-purple-100"
                         >
                             <Calendar className="w-4 h-4 mr-2" />
-                            <span className="hidden sm:inline">RDV</span>
+                            <span>RDV</span>
                         </button>
                     )}
                     {isEditing && (

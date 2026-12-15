@@ -273,7 +273,7 @@ const Affaire = () => {
 
             <div className="mb-4">
                 <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Suivi de l'affaire</p>
-                <h1 className="text-2xl font-bold text-gray-900 dark:text-white truncate">{quote.title || 'Sans titre'}</h1>
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-white break-words">{quote.title || 'Sans titre'}</h1>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
                     {quote.client_id
                         ? <Link to={`/app/clients/${quote.client_id}`} className="hover:underline">{clientName}</Link>

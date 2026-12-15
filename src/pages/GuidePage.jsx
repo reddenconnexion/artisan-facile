@@ -109,7 +109,7 @@ const GuidePage = () => {
                         Vos informations sont reprises sur chaque devis et facture. Sans elles, vos documents
                         ne sont pas légalement conformes.
                     </p>
-                    <Step number="1" title="Allez dans Paramètres" detail="Icône engrenage en bas de la barre latérale" />
+                    <Step number="1" title="Allez dans Paramètres" detail="Menu « Plus », puis le nom de votre entreprise (Réglages)" />
                     <Step number="2" title="Remplissez les champs obligatoires" detail="Nom d'entreprise, SIRET, adresse" />
                     <Step number="3" title="Ajoutez votre logo (optionnel)" detail="Il s'affiche en haut de chaque document PDF" />
                     <Step number="4" title="Renseignez vos coordonnées bancaires" detail="Apparaissent sur les factures pour faciliter le paiement" />

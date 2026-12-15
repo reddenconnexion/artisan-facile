@@ -140,7 +140,8 @@ const InterventionReports = () => {
                         Suivi de vos dépannages et interventions
                     </p>
                 </div>
-                <Button onClick={() => navigate('/app/interventions/new')}>
+                {/* Téléphone : la bulle « Nouveau rapport » du bas d'écran fait déjà ce travail. */}
+                <Button className="hidden! nav:inline-flex!" onClick={() => navigate('/app/interventions/new')}>
                     <Plus className="w-5 h-5" />
                     Nouveau rapport
                 </Button>

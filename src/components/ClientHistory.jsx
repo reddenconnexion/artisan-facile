@@ -234,7 +234,36 @@ const ClientHistory = ({ clientId }) => {
                         + Nouveau devis
                     </button>
                 </div>
-                <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+                {/* Téléphone : une ligne par document, statut visible (le tableau le
+                    repoussait hors écran). */}
+                <ul className="sm:hidden bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 divide-y divide-gray-200 dark:divide-gray-700 overflow-hidden">
+                    {history.length === 0 ? (
+                        <li className="px-4 py-4 text-center text-sm text-gray-500 dark:text-gray-400">Aucun document</li>
+                    ) : history.map((item) => (
+                        <li key={item.id}>
+                            <button
+                                type="button"
+                                onClick={() => navigate(`/app/devis/${item.id}`)}
+                                className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-gray-50 dark:active:bg-gray-800"
+                            >
+                                <span className="min-w-0 flex-1">
+                                    <span className="block text-sm font-medium text-gray-900 dark:text-white truncate">
+                                        {['invoice', 'credit_note'].includes(item.type) && item.invoice_number
+                                            ? item.invoice_number
+                                            : `${item.type === 'credit_note' ? 'Avoir' : ((item.type === 'invoice' || item.status === 'paid') ? 'Facture' : 'Devis')} #${item.quote_number || item.id}`}
+                                    </span>
+                                    <span className="block text-xs text-gray-500 dark:text-gray-400">{formatDate(item.date)}</span>
+                                </span>
+                                <span className="shrink-0 flex flex-col items-end gap-1">
+                                    <span className="text-sm font-semibold text-gray-900 dark:text-white whitespace-nowrap">{formatCurrency(item.total_ttc)}</span>
+                                    <StatusBadge status={item.status} />
+                                </span>
+                                <ArrowRight className="w-4 h-4 shrink-0 text-gray-400" />
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+                <div className="hidden sm:block bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
                     <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                         {/* Table Header */}
                         <thead className="bg-gray-50 dark:bg-gray-800">

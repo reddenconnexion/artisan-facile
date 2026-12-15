@@ -499,7 +499,7 @@ const DevisList = () => {
                     >
                         Reprendre
                     </button>
-                    <button type="button" onClick={() => setResumeDismissed(true)} aria-label="Fermer" className="text-amber-500 hover:text-amber-700 shrink-0">
+                    <button type="button" onClick={() => setResumeDismissed(true)} aria-label="Fermer" className="text-amber-500 hover:text-amber-700 shrink-0 p-3 -m-2">
                         <X className="w-4 h-4" />
                     </button>
                 </div>
@@ -545,7 +545,8 @@ const DevisList = () => {
                                     : <List className="w-4 h-4" />
                                 }
                             </button>
-                            <Button onClick={() => navigate('/app/devis/new')}>
+                            {/* Téléphone : la bulle « Nouveau devis » du bas d'écran fait déjà ce travail. */}
+                            <Button className="hidden! nav:inline-flex!" onClick={() => navigate('/app/devis/new')}>
                                 <Plus className="w-5 h-5" />
                                 Nouveau Devis
                             </Button>
@@ -673,7 +674,7 @@ const DevisList = () => {
                             <button
                                 key={status}
                                 onClick={() => setStatusFilter(status)}
-                                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap flex-shrink-0 flex items-center gap-1 ${status === 'followups' ? 'ml-auto' : ''} ${statusFilter === status
+                                className={`px-3 py-2.5 sm:py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap flex-shrink-0 flex items-center gap-1 ${status === 'followups' ? 'ml-auto' : ''} ${statusFilter === status
                                     ? status === 'followups'
                                         ? 'bg-ios text-white shadow-sm'
                                         : 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm'
@@ -920,6 +921,9 @@ const DevisList = () => {
                                         <span className="font-bold text-gray-900 dark:text-white text-base whitespace-nowrap">
                                             {devis.total_ttc ? formatCurrency(devis.total_ttc) : '-'}
                                         </span>
+                                        {/* Actions côte à côte : empilées, elles doublaient la
+                                            hauteur de la carte (trois devis par écran). */}
+                                        <div className="flex items-center justify-end gap-1">
                                         {!mergeMode && affaireRootId(devis) && (
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); navigate(`/app/affaires/${affaireRootId(devis)}`); }}
@@ -958,6 +962,7 @@ const DevisList = () => {
                                                 </button>
                                             )
                                         )}
+                                        </div>
                                     </div>
                                 </div>
                             </div>

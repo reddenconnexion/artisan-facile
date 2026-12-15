@@ -87,7 +87,7 @@ const OnboardingChecklist = () => {
                     </div>
                     <button
                         onClick={dismiss}
-                        className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-white/50 dark:hover:bg-white/5 transition-colors flex-shrink-0"
+                        className="p-3 -m-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-white/50 dark:hover:bg-white/5 transition-colors flex-shrink-0"
                         title="Masquer cette checklist"
                     >
                         <X className="w-4 h-4" />

@@ -259,7 +259,8 @@ const Clients = () => {
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{clients.length} clients enregistrés</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button onClick={() => navigate('/app/clients/new')}>
+                    {/* Téléphone : la bulle « Nouveau client » du bas d'écran fait déjà ce travail. */}
+                    <Button className="hidden! nav:inline-flex!" onClick={() => navigate('/app/clients/new')}>
                         <Plus className="w-5 h-5" />
                         Nouveau Client
                     </Button>

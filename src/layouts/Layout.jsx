@@ -671,7 +671,7 @@ const Layout = () => {
         <aside
           onMouseEnter={() => { if (sidebarCollapsed) setRailHovered(true); }}
           onMouseLeave={() => setRailHovered(false)}
-          className={`fixed nav:relative inset-y-0 left-0 z-50 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+          className={`fixed nav:relative inset-y-0 left-0 z-[65] nav:z-50 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
             } nav:translate-x-0 transition-all duration-300 ease-in-out bg-gray-100/90 dark:bg-[#1c1c1e]/90 backdrop-blur-2xl border-r border-gray-200/80 dark:border-white/10 flex flex-col w-72 max-w-[85vw] ${railCollapsed ? 'nav:w-[4.5rem]' : 'nav:w-64'}`}
         >
           {/* En-tête : logo */}
