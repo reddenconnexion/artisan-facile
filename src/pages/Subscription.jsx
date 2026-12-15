@@ -335,8 +335,11 @@ const Subscription = () => {
 
             {/* Feature comparison */}
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden mb-6">
-                <div className="grid grid-cols-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700/50 px-4 py-3 border-b border-gray-100 dark:border-gray-700">
-                    <span>Ce que fait l'appli</span>
+                {/* Téléphone : la fonction prend toute la largeur, Gratuit et Pro
+                    se partagent la ligne du dessous (à trois colonnes, le texte
+                    passait à un mot par ligne). */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700/50 px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+                    <span className="hidden sm:block">Ce que fait l'appli</span>
                     <span className="text-center">Gratuit</span>
                     <span className="text-center text-amber-600 dark:text-amber-400">Pro</span>
                 </div>
@@ -346,11 +349,11 @@ const Subscription = () => {
                     return (
                         <div
                             key={i}
-                            className={`grid grid-cols-3 px-4 py-3.5 items-center ${
+                            className={`grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 px-4 py-3.5 items-center ${
                                 i !== FEATURES.length - 1 ? 'border-b border-gray-50 dark:border-gray-700/50' : ''
                             } ${feature.proHighlight ? 'bg-amber-50/30 dark:bg-amber-900/10' : ''}`}
                         >
-                            <div className="flex items-center gap-2">
+                            <div className="col-span-2 sm:col-span-1 flex items-center gap-2">
                                 <Icon size={14} className="text-gray-400 dark:text-gray-500 flex-shrink-0" />
                                 <span className="text-sm text-gray-700 dark:text-gray-300 font-medium">{feature.category}</span>
                             </div>

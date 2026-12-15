@@ -41,7 +41,7 @@ const QuoteStatusField = ({
                                     onClick={() => (step.key === 'paid' && onMarkPaid
                                         ? onMarkPaid()
                                         : setFormData(p => ({ ...p, status: step.key })))}
-                                    className={`text-[10px] font-semibold px-2 py-1 rounded whitespace-nowrap transition-colors ${
+                                    className={`text-[11px] sm:text-[10px] font-semibold px-2 py-2.5 sm:py-1 rounded whitespace-nowrap transition-colors ${
                                         idx === currentIdx ? 'animate-shimmer-step text-white' :
                                         currentIdx >= 0 && idx < currentIdx ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-200' :
                                         'bg-gray-100 dark:bg-gray-800 text-gray-400 hover:bg-gray-200'

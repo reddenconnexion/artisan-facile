@@ -136,7 +136,7 @@ const WorksitesKanban = () => {
                 </h3>
                 <button
                     onClick={() => navigate('/app/chantiers')}
-                    className="text-xs text-[#007AFF] hover:opacity-70 flex items-center gap-0.5"
+                    className="text-xs text-[#007AFF] hover:opacity-70 flex items-center gap-0.5 py-3 -my-3 pl-3"
                 >
                     Vue complète <ChevronRight size={12} />
                 </button>

@@ -849,7 +849,7 @@ export default function EtiquettesTableau() {
                   Aucune étiquette pour le moment
                 </p>
                 <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-slate-400">
-                  Pioche dans la bibliothèque à gauche, ou crée un circuit
+                  Pioche dans la bibliothèque <span className="lg:hidden">ci-dessus</span><span className="hidden lg:inline">à gauche</span>, ou crée un circuit
                   personnalisé.
                 </p>
               </div>

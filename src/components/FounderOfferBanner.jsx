@@ -39,7 +39,7 @@ const FounderOfferBanner = () => {
                 type="button"
                 onClick={dismiss}
                 aria-label="Masquer l'offre"
-                className="absolute top-2 right-2 p-1.5 rounded-md text-white/80 hover:text-white hover:bg-white/15"
+                className="absolute top-1 right-1 p-3 rounded-md text-white/80 hover:text-white hover:bg-white/15"
             >
                 <X size={16} />
             </button>

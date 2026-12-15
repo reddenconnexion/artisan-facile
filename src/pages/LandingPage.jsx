@@ -66,9 +66,9 @@ const LandingPage = () => {
                     <div className="flex justify-between items-center h-16">
                         <div className="flex items-center">
                             <img src="/logo-bleu.svg" alt="Logo Artisan Facile" className="w-8 h-8 rounded-md mr-2" />
-                            <span className="text-2xl font-bold text-blue-600">Artisan Facile</span>
+                            <span className="text-lg sm:text-2xl font-bold text-blue-600 whitespace-nowrap">Artisan Facile</span>
                         </div>
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-2 sm:gap-4">
                             {user ? (
                                 <Link
                                     to="/app"
@@ -78,12 +78,13 @@ const LandingPage = () => {
                                 </Link>
                             ) : (
                                 <>
-                                    <Link to="/login" className="text-gray-600 hover:text-blue-600 font-medium transition-colors">
-                                        Se connecter
+                                    <Link to="/login" className="text-gray-600 hover:text-blue-600 font-medium transition-colors whitespace-nowrap text-sm sm:text-base py-2">
+                                        <span className="sm:hidden">Connexion</span>
+                                        <span className="hidden sm:inline">Se connecter</span>
                                     </Link>
                                     <Link
                                         to="/register"
-                                        className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                                        className="bg-blue-600 text-white px-3 sm:px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium whitespace-nowrap text-sm sm:text-base"
                                     >
                                         S'inscrire
                                     </Link>

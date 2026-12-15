@@ -1350,7 +1350,8 @@ const ProjectPhotos = ({ clientId }) => {
                     )}
                 </button>
             </div>
-            <p className="text-xs text-gray-400 dark:text-gray-500 mb-6 flex items-center gap-1.5">
+            {/* Raccourci clavier : sans objet sur écran tactile (le bouton « Coller » suffit). */}
+            <p className="text-xs text-gray-400 dark:text-gray-500 mb-6 hidden [@media(hover:hover)]:flex items-center gap-1.5">
                 <Info className="w-3.5 h-3.5 flex-shrink-0" />
                 Astuce : copiez une capture d'écran ou une image, puis collez-la ici avec <kbd className="px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-[10px] font-mono">Ctrl/⌘+V</kbd>.
             </p>

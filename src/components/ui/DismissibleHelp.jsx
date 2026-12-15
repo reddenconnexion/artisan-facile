@@ -35,7 +35,7 @@ const DismissibleHelp = ({ storageKey, children, className = '' }) => {
         onClick={dismiss}
         aria-label="Masquer cette aide"
         title="J'ai compris — masquer cette aide"
-        className="absolute top-2 right-2 z-10 p-1 rounded-full text-gray-400 hover:text-red-500 hover:bg-white/60 dark:hover:bg-gray-800/60 transition-colors"
+        className="absolute top-1 right-1 z-10 p-2.5 rounded-full text-gray-400 hover:text-red-500 hover:bg-white/60 dark:hover:bg-gray-800/60 transition-colors"
       >
         <X className="w-4 h-4" />
       </button>

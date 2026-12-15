@@ -451,7 +451,8 @@ const Agenda = () => {
                         <CalendarRange className="w-4 h-4" />
                         <span className="hidden sm:inline">Planning chantiers</span>
                     </button>
-                    <Button onClick={openNewEventModal}>
+                    {/* Téléphone : la bulle « Nouveau RDV » du bas d'écran fait déjà ce travail. */}
+                    <Button className="hidden! nav:inline-flex!" onClick={openNewEventModal}>
                         <Plus className="w-5 h-5" />
                         Nouveau RDV
                     </Button>
@@ -804,7 +805,7 @@ const Agenda = () => {
                                 {/* Deux listes au lieu d'un <input type="time"> : le sélecteur natif
                                     d'Android (horloge + bouton « Définir ») déborde de l'écran sur mobile. */}
                                 {(() => {
-                                    const [hh = '09', mm = '00'] = (newEvent.time || '').split(':');
+                                    const [hh = '09', mm = '00'] = (newEvent.time || '09:00').split(':');
                                     const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
                                     if (!minutes.includes(mm)) minutes.push(mm);
                                     minutes.sort();
