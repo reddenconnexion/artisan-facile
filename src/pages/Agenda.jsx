@@ -469,12 +469,15 @@ const Agenda = () => {
 
             <div className={`flex flex-col gap-6 h-full ${view === 'week' ? '' : 'lg:flex-row'}`}>
                 {/* Calendrier */}
-                <div className="flex-1 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                        <h3 className={`text-lg font-semibold text-gray-900 dark:text-white ${view === 'week' ? '' : 'capitalize'}`}>
+                <div className="flex-1 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 sm:p-6">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-3 mb-6">
+                        <h3 className={`flex-1 min-w-0 text-lg font-semibold text-gray-900 dark:text-white ${view === 'week' ? '' : 'capitalize'}`}>
                             {view === 'week' ? weekLabel(currentDate) : format(currentDate, 'MMMM yyyy', { locale: fr })}
                         </h3>
-                        <div className="flex items-center gap-2">
+                        {/* Téléphone : les flèches restent sur la ligne du titre, la
+                            bascule Mois/Semaine passe dessous — sur une seule ligne,
+                            la flèche « suivant » sortait de l'écran. */}
+                        <div className="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-2">
                             <SegmentedControl
                                 options={[{ id: 'month', label: 'Mois' }, { id: 'week', label: 'Semaine' }]}
                                 value={view}
@@ -487,10 +490,12 @@ const Agenda = () => {
                             >
                                 Aujourd'hui
                             </button>
-                            <button onClick={goPrev} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full" aria-label={view === 'week' ? 'Semaine précédente' : 'Mois précédent'}>
+                        </div>
+                        <div className="order-2 sm:order-3 flex items-center gap-1 shrink-0">
+                            <button onClick={goPrev} className="p-2.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full" aria-label={view === 'week' ? 'Semaine précédente' : 'Mois précédent'}>
                                 <ChevronLeft className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                             </button>
-                            <button onClick={goNext} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full" aria-label={view === 'week' ? 'Semaine suivante' : 'Mois suivant'}>
+                            <button onClick={goNext} className="p-2.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full" aria-label={view === 'week' ? 'Semaine suivante' : 'Mois suivant'}>
                                 <ChevronRight className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                             </button>
                         </div>

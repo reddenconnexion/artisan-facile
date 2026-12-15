@@ -3,6 +3,7 @@ import { ArrowLeft, Download, FileText, Loader2, ExternalLink, Clock, Lock, Chev
 import { publicLinkValidityLabel } from '../../constants/publicLink';
 import { useFullscreen } from '../../hooks/useFullscreen';
 import { OverflowMenu } from '../../components/ui';
+import { computeQuoteTotals } from '../../utils/quoteTotals';
 
 /**
  * Vue « aperçu PDF » d'un devis finalisé : barre d'outils et visionneuse.
@@ -99,6 +100,19 @@ const PdfOverview = ({
                         // Aperçu image multi-pages (mobile) : l'<iframe> n'affiche
                         // pas un PDF blob: sur iOS/Android.
                         <div className={`w-full h-full overflow-y-auto p-3 space-y-3 ${isFullscreen ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))]' : ''}`} style={{ background: '#525659' }}>
+                            {/* La miniature A4 est illisible sur téléphone : l'objet et
+                                le total sont rappelés en clair au-dessus. */}
+                            {!isFullscreen && (
+                                <div className="rounded-lg bg-white px-4 py-3 flex items-center justify-between gap-3 text-gray-900">
+                                    <p className="min-w-0 text-sm font-medium leading-snug line-clamp-2">{formData.title || docRef}</p>
+                                    <p className="shrink-0 text-right">
+                                        <span className="block text-[11px] uppercase tracking-wide text-gray-500">{formData.include_tva ? 'Total TTC' : 'Total'}</span>
+                                        <span className="block text-lg font-bold whitespace-nowrap">
+                                            {computeQuoteTotals(formData).total.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                        </span>
+                                    </p>
+                                </div>
+                            )}
                             {overviewPageImages.map((src, i) => (
                                 <img
                                     key={i}

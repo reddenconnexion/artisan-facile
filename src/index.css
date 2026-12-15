@@ -244,3 +244,24 @@ select:focus-visible {
     overflow-wrap: anywhere;
   }
 }
+
+/* ─── Téléphone : pas de zoom automatique à la saisie ───────────────────────
+   Safari iOS zoome sur tout champ dont la police fait moins de 16 px, et ne
+   dézoome pas ensuite : l'artisan se retrouve avec une page décalée après
+   chaque saisie. Sur écran tactile, les champs passent donc à 16 px.
+   - la règle « base » couvre les champs sans classe de taille (hérités) ;
+   - la règle hors couche remonte ceux que text-xs / text-sm / text-[Npx]
+     avaient réduits (les champs volontairement plus grands ne bougent pas). */
+@media (hover: none) and (pointer: coarse) {
+  @layer base {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+
+  :is(input, textarea, select):is(.text-xs, .text-sm, [class*='text-[1']):not([type='checkbox']):not([type='radio']) {
+    font-size: 16px;
+  }
+}

@@ -852,7 +852,9 @@ const Layout = () => {
               </div>
             )}
 
-            <div className="p-4 nav:p-8 pb-24 nav:pb-8">
+            {/* pb-36 : le dernier bouton de la page doit pouvoir remonter
+                au-dessus du micro flottant (téléphone). */}
+            <div className="p-4 nav:p-8 pb-36 nav:pb-8">
               <Outlet />
             </div>
           </main>
