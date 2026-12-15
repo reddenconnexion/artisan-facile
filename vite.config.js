@@ -33,7 +33,7 @@ export default defineConfig({
         start_url: '/?source=pwa',
         scope: '/',
         display: 'standalone',
-        orientation: 'portrait',
+        orientation: 'any',
         lang: 'fr-FR',
         categories: ['business', 'productivity', 'finance'],
         icons: [
