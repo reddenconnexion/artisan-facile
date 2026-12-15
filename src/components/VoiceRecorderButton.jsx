@@ -4,6 +4,8 @@ import { usePlanLimits } from '../hooks/usePlanLimits';
 import { useAuth } from '../context/AuthContext';
 import { useVoicePipeline } from '../hooks/useVoicePipeline';
 import { toast } from 'sonner';
+import { useLocation } from 'react-router-dom';
+import { hasBottomActionBar } from '../utils/floatingButtons';
 import PipelineCancelToast from './PipelineCancelToast';
 
 /**
@@ -14,6 +16,7 @@ import PipelineCancelToast from './PipelineCancelToast';
  * - Displays plan limit warning when applicable
  */
 const VoiceRecorderButton = () => {
+    const hiddenOnPhone = hasBottomActionBar(useLocation().pathname);
     const { user } = useAuth();
     const { plan, canUseVoice, remainingVoice, voiceLimit, loading: planLoading } = usePlanLimits();
 
@@ -117,7 +120,7 @@ const VoiceRecorderButton = () => {
     if (planLoading) return null;
 
     return (
-        <div className="fixed bottom-24 right-5 z-50 flex flex-col items-end gap-2 select-none">
+        <div className={`fixed bottom-[4.75rem] nav:bottom-24 right-4 nav:right-5 z-50 ${hiddenOnPhone ? 'hidden nav:flex' : 'flex'} flex-col items-end gap-2 select-none`}>
             {/* Cancel button during recording */}
             {isRecording && (
                 <button
@@ -152,7 +155,7 @@ const VoiceRecorderButton = () => {
                     disabled={isProcessing}
                     title={getStatusLabel()}
                     className={`
-                        relative w-16 h-16 rounded-full text-white flex items-center justify-center
+                        relative w-14 h-14 nav:w-16 nav:h-16 rounded-full text-white flex items-center justify-center
                         shadow-lg transition-all duration-200 active:scale-95
                         ${getButtonColor()}
                         ${isProcessing ? 'cursor-wait opacity-80' : 'cursor-pointer'}
@@ -183,9 +186,11 @@ const VoiceRecorderButton = () => {
                 </button>
             </div>
 
-            {/* Idle hint — Free plan uniquement */}
+            {/* Idle hint — Free plan uniquement. Masqué sur téléphone : le texte
+                s'écrivait par-dessus les boutons du bas de page (le badge du
+                bouton prévient déjà quand il reste peu de dictées). */}
             {status === 'idle' && plan === 'free' && (
-                <div className="text-xs text-gray-400 text-right">
+                <div className="hidden nav:block text-xs text-gray-400 text-right">
                     {remainingVoice}/{voiceLimit} ce mois
                 </div>
             )}

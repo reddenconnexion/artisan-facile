@@ -342,7 +342,82 @@ const PriceLibrary = () => {
 
             {/* List */}
             <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* Téléphone : une carte par article. Le tableau n'y montrait que
+                    la description et la catégorie, les prix étaient hors écran. */}
+                <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-800">
+                    {loading ? (
+                        <p className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">Chargement...</p>
+                    ) : filteredItems.length === 0 ? (
+                        <div className="px-4 py-12 text-center">
+                            <p className="text-3xl mb-3">⚡</p>
+                            <p className="font-semibold text-gray-900 dark:text-white mb-1">
+                                {searchTerm ? 'Aucun résultat' : 'Votre bibliothèque est vide'}
+                            </p>
+                            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 max-w-xs mx-auto">
+                                {searchTerm
+                                    ? `Aucune prestation ne correspond à "${searchTerm}".`
+                                    : 'Ajoutez vos prestations habituelles (déplacement, pose, fournitures…) pour les insérer en un clic dans n\'importe quel devis.'}
+                            </p>
+                            {!searchTerm && (
+                                <button
+                                    onClick={() => { setEditingItem(null); setNewItem({ ...EMPTY_ITEM }); setPriceEdited(false); setShowAddModal(true); }}
+                                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+                                >
+                                    <Plus className="w-4 h-4" />
+                                    Ajouter ma première prestation
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        filteredItems.map((item) => (
+                            <div key={item.id} className="px-4 py-3">
+                                <div className="flex items-start justify-between gap-3">
+                                    <p className="min-w-0 font-medium text-gray-900 dark:text-white leading-snug">{item.description}</p>
+                                    <p className="shrink-0 text-right font-semibold text-gray-900 dark:text-white whitespace-nowrap">
+                                        {item.price.toFixed(2)} €
+                                        <span className="text-gray-400 text-xs font-normal"> / {item.unit}</span>
+                                    </p>
+                                </div>
+                                <div className="mt-1 flex items-center justify-between gap-2">
+                                    <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                                        {item.category && (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
+                                                {item.category}
+                                            </span>
+                                        )}
+                                        {item.buying_price > 0 && (
+                                            <span>
+                                                Achat {item.buying_price.toFixed(2)} €
+                                                {item.price > 0 && (
+                                                    <span className="text-emerald-600 dark:text-emerald-400"> · marge {Math.round(((item.price - item.buying_price) / item.price) * 100)} %</span>
+                                                )}
+                                            </span>
+                                        )}
+                                        {item.supplier && <span>{item.supplier}</span>}
+                                        {item.reference && <span className="text-blue-600 font-mono">Réf: {item.reference}</span>}
+                                    </div>
+                                    <div className="shrink-0 flex items-center -mr-2">
+                                        <button
+                                            onClick={() => handleEdit(item)}
+                                            aria-label={`Modifier ${item.description}`}
+                                            className="w-11 h-11 flex items-center justify-center rounded-full text-gray-400 active:bg-blue-50 dark:active:bg-blue-900/20 active:text-blue-600"
+                                        >
+                                            <Pencil className="w-[18px] h-[18px]" />
+                                        </button>
+                                        <button
+                                            onClick={() => handleDelete(item.id)}
+                                            aria-label={`Supprimer ${item.description}`}
+                                            className="w-11 h-11 flex items-center justify-center rounded-full text-gray-400 active:bg-red-50 dark:active:bg-red-900/20 active:text-red-600"
+                                        >
+                                            <Trash2 className="w-[18px] h-[18px]" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left">
                         <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-800">
                             <tr>

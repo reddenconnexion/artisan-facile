@@ -5,6 +5,7 @@ import { FileCheck, Download, Loader2, Phone, PenTool, ChevronDown, ChevronUp, L
 import { generateDevisPDF } from '../utils/pdfGenerator';
 import { lineAmount } from '../utils/clientView';
 import { vatFranchiseTotal } from '../utils/vatFranchise';
+import QuoteSummaryCard from '../components/QuoteSummaryCard';
 import { initialOptionSelection, quoteWithSelectedOptions } from '../utils/quoteSelectedOptions';
 import { isSignatureBlocked } from '../utils/quoteSignability';
 import { isIosLikeDevice, renderPdfBlobToPageImages } from '../utils/pdfPageImages';
@@ -769,6 +770,21 @@ const PublicQuote = () => {
                         <div className={`${isIOS ? 'flex' : 'lg:hidden flex'} flex-1 flex-col bg-gray-100`}>
                             {pdfPageImages.length > 0 ? (
                                 <div className="flex-1 overflow-y-auto p-3 space-y-3">
+                                    {/* Résumé lisible avant la miniature A4 (devis générés
+                                        uniquement : une facture déduit des acomptes, un
+                                        document externe n'a pas de lignes fiables). */}
+                                    {!isInvoiceView && !quote.is_external && (
+                                        <QuoteSummaryCard
+                                            title={quote.title}
+                                            items={quote.items || []}
+                                            selectedOptionals={selectedOptionals}
+                                            vatNote={includeTva ? null : vatFranchiseTotal({ lang }).note}
+                                            totalHT={totalHT}
+                                            totalTTC={totalTTC}
+                                            amountSuffix={amountSuffix}
+                                            lang={lang}
+                                        />
+                                    )}
                                     {pdfPageImages.map((src, i) => (
                                         <img
                                             key={i}
