@@ -14,7 +14,7 @@ import { nextAmendmentIndex, amendmentLabel, isAmendmentRow } from '../utils/ame
 import { formatAmount, formatDate } from '../utils/format';
 import {
     affaireQuoteIds, photoFolderNames, summarizeMaterial, summarizeHours,
-    affaireEvents, openExtras, extrasToAmendmentItems, markExtrasConverted,
+    affaireEvents, affaireAgendaPrefill, openExtras, extrasToAmendmentItems, markExtrasConverted,
 } from '../utils/affaireSite';
 import { Card } from './ui';
 import PhotoLightbox from './PhotoLightbox';
@@ -23,13 +23,13 @@ import QuickPhotoCapture from './QuickPhotoCapture';
 
 const PHOTO_PREVIEW = 8;
 
-const SectionTitle = ({ icon: Icon, title, to, linkLabel }) => (
+const SectionTitle = ({ icon: Icon, title, to, state, linkLabel }) => (
     <div className="flex items-center justify-between gap-2 mb-2">
         <p className="flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
             <Icon className="w-4 h-4 text-gray-400" aria-hidden="true" /> {title}
         </p>
         {to && (
-            <Link to={to} className="text-sm text-ios inline-flex items-center gap-0.5 hover:underline">
+            <Link to={to} state={state} className="text-sm text-ios inline-flex items-center gap-0.5 hover:underline">
                 {linkLabel} <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </Link>
         )}
@@ -278,7 +278,15 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Rendez-vous */}
                 <Card className="p-4">
-                    <SectionTitle icon={Calendar} title="Rendez-vous" to="/app/agenda" linkLabel="Agenda" />
+                    {/* Ouvre l'agenda sur un nouveau RDV déjà rempli pour cette
+                        affaire : il ne reste que la date et l'heure à régler. */}
+                    <SectionTitle
+                        icon={Calendar}
+                        title="Rendez-vous"
+                        to="/app/agenda"
+                        state={{ prefill: affaireAgendaPrefill(quote) }}
+                        linkLabel="Agenda"
+                    />
                     {nextEvent ? (
                         <div className="flex items-center gap-2">
                             <div className="flex-1 min-w-0 text-sm">

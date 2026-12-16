@@ -72,6 +72,30 @@ export const affaireEvents = (events = [], { quoteIds = [], clientId = null, sin
     return { upcoming, past };
 };
 
+/**
+ * Champs d'un nouveau RDV pour l'affaire, passés à l'agenda (`state.prefill`) :
+ * client, chantier, lieu et titre sont déjà remplis, il ne reste que la date
+ * et l'heure à régler. Le lieu est l'adresse d'intervention du devis, sinon
+ * l'adresse du client.
+ */
+export const affaireAgendaPrefill = (quote) => {
+    const clientName = (quote?.clients?.name || quote?.client_name || '').trim();
+    const clean = (v) => String(v || '').trim();
+    const fullAddress = (street, postalCode, city) =>
+        [clean(street), [clean(postalCode), clean(city)].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    const site = clean(quote?.intervention_address)
+        ? fullAddress(quote.intervention_address, quote.intervention_postal_code, quote.intervention_city)
+        : fullAddress(quote?.clients?.address, quote?.clients?.postal_code, quote?.clients?.city);
+    const subject = (quote?.title || '').trim();
+    return {
+        client_id: quote?.client_id ?? null,
+        client_name: clientName,
+        quote_id: quote?.id ?? null,
+        address: site,
+        title: [clientName ? `Intervention ${clientName}` : 'Intervention', subject].filter(Boolean).join(' - '),
+    };
+};
+
 /** Travaux notés « hors devis » sur le chantier et pas encore chiffrés en avenant. */
 export const openExtras = (extras = []) =>
     (Array.isArray(extras) ? extras : []).filter((e) => e && !e.deleted && !e.amendment_id && (e.description || '').trim());

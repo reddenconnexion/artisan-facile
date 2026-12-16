@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     affaireQuoteIds, photoFolderNames, summarizeMaterial, summarizeHours,
-    affaireEvents, openExtras, extrasToAmendmentItems, markExtrasConverted,
+    affaireEvents, affaireAgendaPrefill, openExtras, extrasToAmendmentItems, markExtrasConverted,
 } from './affaireSite';
 
 describe('affaireQuoteIds', () => {
@@ -64,6 +64,42 @@ describe('affaireEvents', () => {
         const { upcoming, past } = affaireEvents(linked, { quoteIds: [99], clientId: 7, today: '2026-10-04' });
         expect(upcoming.map(e => e.id)).toEqual([6]);
         expect(past).toEqual([]);
+    });
+});
+
+describe('affaireAgendaPrefill', () => {
+    const quote = {
+        id: 42,
+        client_id: 7,
+        title: 'Rénovation tableau',
+        clients: { id: 7, name: 'Mme Durand', address: '3 rue des Lilas', postal_code: '33230', city: 'Coutras' },
+    };
+    it('remplit client, chantier, lieu et titre', () => {
+        expect(affaireAgendaPrefill(quote)).toEqual({
+            client_id: 7,
+            client_name: 'Mme Durand',
+            quote_id: 42,
+            address: '3 rue des Lilas, 33230 Coutras',
+            title: 'Intervention Mme Durand - Rénovation tableau',
+        });
+    });
+    it("préfère l'adresse d'intervention du devis", () => {
+        const prefill = affaireAgendaPrefill({
+            ...quote,
+            intervention_address: '12 chemin du Moulin',
+            intervention_postal_code: '33910',
+            intervention_city: 'Saint-Denis-de-Pile',
+        });
+        expect(prefill.address).toBe('12 chemin du Moulin, 33910 Saint-Denis-de-Pile');
+    });
+    it('tolère un devis sans fiche client ni objet', () => {
+        expect(affaireAgendaPrefill({ id: 5, client_name: 'Passage' })).toEqual({
+            client_id: null,
+            client_name: 'Passage',
+            quote_id: 5,
+            address: '',
+            title: 'Intervention Passage',
+        });
     });
 });
 

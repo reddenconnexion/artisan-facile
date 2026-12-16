@@ -78,7 +78,7 @@ const Affaire = () => {
         try {
             const { data: doc, error } = await supabase
                 .from('quotes')
-                .select('*, clients(id, name)')
+                .select('*, clients(id, name, address, postal_code, city)')
                 .eq('id', quoteId)
                 .single();
             if (error || !doc) { setNotFound(true); return; }
