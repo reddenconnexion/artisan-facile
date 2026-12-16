@@ -79,8 +79,10 @@ export const MobileActionBar = ({
     handleSubmit,
     loading,
 }) => {
+    // bottom-16 : juste au-dessus de la barre d'onglets du téléphone (h-16, qui
+    // gère déjà la zone de sécurité basse), sinon celle-ci la recouvre.
     return (
-        <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 px-4 py-3 flex gap-3 safe-area-bottom">
+        <div className="sm:hidden fixed bottom-16 left-0 right-0 z-40 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 px-4 py-3 flex gap-3">
             <button
                 onClick={handleSubmit}
                 disabled={loading}
