@@ -81,8 +81,10 @@ export const MobileActionBar = ({
 }) => {
     // bottom-16 : juste au-dessus de la barre d'onglets du téléphone (h-16, qui
     // gère déjà la zone de sécurité basse), sinon celle-ci la recouvre.
+    // Téléphone à l'horizontale (phone-rail) : les onglets sont à gauche, la
+    // barre descend tout en bas et commence après eux.
     return (
-        <div className="sm:hidden fixed bottom-16 left-0 right-0 z-40 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 px-4 py-3 flex gap-3">
+        <div className="sm:hidden fixed bottom-16 phone-rail:bottom-0 left-0 phone-rail:left-[var(--phone-rail)] right-0 z-40 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 px-4 py-3 phone-rail:pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] flex gap-3">
             <button
                 onClick={handleSubmit}
                 disabled={loading}

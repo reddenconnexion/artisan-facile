@@ -16,6 +16,16 @@
   @media (min-width: 48rem) and (hover: hover) and (pointer: fine) { @slot; }
 }
 
+/* Téléphone tactile à l'horizontale, navigation mobile : la barre d'onglets
+   passe sur le côté gauche (cf. Layout) pour rendre la hauteur au contenu.
+   Ne recoupe jamais `nav` : largeur < 1024 px et pointeur tactile. */
+@custom-variant phone-rail (@media (orientation: landscape) and (max-height: 600px) and (max-width: 63.99rem) and (pointer: coarse));
+
+:root {
+  /* Largeur de cette barre latérale, encoche de gauche comprise. */
+  --phone-rail: calc(4rem + env(safe-area-inset-left, 0px));
+}
+
 /* ─── Design system iOS — tokens de couleur ─────────────── */
 /* Expose l'accent système (#007AFF) en tant qu'utilitaires Tailwind :
    bg-ios, text-ios, border-ios, ring-ios… + une variante claire. */
