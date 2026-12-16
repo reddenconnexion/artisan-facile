@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../utils/supabase';
+import { fetchAllRows } from '../utils/fetchAllRows';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useRealtimeSubscription } from '../hooks/useRealtimeSubscription';
@@ -67,10 +68,12 @@ const PriceLibrary = () => {
     const fetchItems = async () => {
         try {
             setLoading(true);
-            const { data, error } = await supabase
+            const { data, error } = await fetchAllRows((from, to) => supabase
                 .from('price_library')
                 .select('*')
-                .order('created_at', { ascending: false });
+                .order('created_at', { ascending: false })
+                .order('id')
+                .range(from, to));
 
             if (error) throw error;
             setItems(data || []);

@@ -317,6 +317,7 @@ export const useQuoteImport = ({
                     }
 
                     for (const item of extractedItems) {
+                        if (item.type === 'section') continue;
                         const desc = item.description?.trim();
                         if (!desc) continue;
 

@@ -5,6 +5,7 @@ import { Loader2, Sparkles, Info } from 'lucide-react';
 import CopilotChat from '../components/CopilotChat';
 import { buildQuoteCopilotFacts } from '../utils/copilotContext';
 import { supabase } from '../utils/supabase';
+import { fetchAllRows } from '../utils/fetchAllRows';
 import { useAuth } from '../context/AuthContext';
 import { useTestMode } from '../context/TestModeContext';
 import { toast } from 'sonner';
@@ -345,7 +346,8 @@ const DevisForm = () => {
     }, [user]);
 
     const fetchPriceLibrary = async () => {
-        const { data } = await supabase.from('price_library').select('*');
+        const { data } = await fetchAllRows((from, to) =>
+            supabase.from('price_library').select('*').order('id').range(from, to));
         setPriceLibrary(data || []);
     };
 
@@ -1399,6 +1401,8 @@ const DevisForm = () => {
                 }
 
                 for (const item of quoteData.items) {
+                    // Les titres de section structurent le devis : ce ne sont pas des articles
+                    if (item.type === 'section') continue;
                     const desc = item.description?.trim();
                     if (!desc) continue;
 

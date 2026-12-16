@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { X, Loader2, Mail, FileUp, Trash2, AlertTriangle, CheckCircle, Sparkles } from 'lucide-react';
 import { supabase } from '../utils/supabase';
+import { fetchAllRows } from '../utils/fetchAllRows';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './ui';
 import { extractSupplierOrder } from '../utils/aiService';
@@ -178,10 +179,12 @@ const SupplierOrderImportModal = ({ open, onClose, defaultQuoteId = null, onSave
 
             let libraryCount = 0;
             if (updateLibrary) {
-                const { data: library } = await supabase
+                const { data: library } = await fetchAllRows((from, to) => supabase
                     .from('price_library')
                     .select('id, description, reference, buying_price, supplier')
-                    .eq('user_id', user.id);
+                    .eq('user_id', user.id)
+                    .order('id')
+                    .range(from, to));
                 const firstQuote = final.lines.map((l) => chantierById.get(l.quoteId)).find(Boolean);
                 const costIncludesVat = firstQuote ? firstQuote.include_tva === false : chantiers.some((q) => q.include_tva === false);
                 const updates = buildLibraryCostUpdates(final.lines, library, {

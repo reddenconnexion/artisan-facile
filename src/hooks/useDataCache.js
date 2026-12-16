@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../utils/supabase';
+import { fetchAllRows } from '../utils/fetchAllRows';
 import { procurementCostByQuote, spentHoursByQuote } from '../utils/realizedMargin';
 import { useAuth } from '../context/AuthContext';
 import { saveToOfflineCache, getFromOfflineCache } from '../utils/offlineCache';
@@ -135,10 +136,12 @@ export function usePriceLibrary() {
     return useQuery({
         queryKey: ['priceLibrary', user?.id],
         queryFn: async () => {
-            const { data, error } = await supabase
+            const { data, error } = await fetchAllRows((from, to) => supabase
                 .from('price_library')
                 .select('*')
-                .order('description');
+                .order('description')
+                .order('id')
+                .range(from, to));
             if (error) throw error;
             return data || [];
         },
@@ -236,11 +239,13 @@ export function useInventory() {
     return useQuery({
         queryKey: ['inventory', user?.id],
         queryFn: async () => {
-            const { data, error } = await supabase
+            const { data, error } = await fetchAllRows((from, to) => supabase
                 .from('price_library')
                 .select('*')
                 .or('type.eq.material,type.is.null')
-                .order('stock_quantity', { ascending: false });
+                .order('stock_quantity', { ascending: false })
+                .order('id')
+                .range(from, to));
             if (error) throw error;
             return data || [];
         },
