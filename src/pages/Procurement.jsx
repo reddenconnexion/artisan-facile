@@ -8,6 +8,7 @@ import {
     Truck, Mic, Filter, FileText, Repeat, CheckSquare, Square, X, Copy,
 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
+import { fetchAllRows } from '../utils/fetchAllRows';
 import { useAuth } from '../context/AuthContext';
 import { useUserProfile, useProcurementItems } from '../hooks/useDataCache';
 import { Button, EmptyState, LoadingState, OverflowMenu } from '../components/ui';
@@ -87,10 +88,12 @@ const Procurement = () => {
 
     const fetchLibrary = async () => {
         if (!user) return;
-        const { data, error } = await supabase
+        const { data, error } = await fetchAllRows((from, to) => supabase
             .from('price_library')
             .select('id, user_id, description, price, buying_price, supplier, unit')
-            .eq('user_id', user.id);
+            .eq('user_id', user.id)
+            .order('id')
+            .range(from, to));
         if (!error) setLibraryItems(data || []);
     };
 
