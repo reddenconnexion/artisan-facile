@@ -120,7 +120,7 @@ const VoiceRecorderButton = () => {
     if (planLoading) return null;
 
     return (
-        <div className={`fixed bottom-[4.75rem] nav:bottom-24 right-4 nav:right-5 z-50 ${hiddenOnPhone ? 'hidden nav:flex' : 'flex'} flex-col items-end gap-2 select-none`}>
+        <div className={`fixed bottom-[4.75rem] phone-rail:bottom-4 nav:bottom-24 right-4 phone-rail:right-[calc(1rem+env(safe-area-inset-right,0px))] nav:right-5 z-50 ${hiddenOnPhone ? 'hidden nav:flex' : 'flex'} flex-col items-end gap-2 select-none`}>
             {/* Cancel button during recording */}
             {isRecording && (
                 <button

@@ -566,7 +566,7 @@ const Layout = () => {
 
   return (
     <ConfirmProvider>
-    <div className="flex flex-col h-screen bg-gray-100 dark:bg-black overflow-hidden transition-colors duration-200">
+    <div className="flex flex-col h-screen bg-gray-100 dark:bg-black overflow-hidden transition-colors duration-200 phone-rail:pl-[var(--phone-rail)] phone-rail:pr-[env(safe-area-inset-right,0px)]">
       <Toaster
         position="top-right"
         richColors
@@ -672,7 +672,7 @@ const Layout = () => {
           onMouseEnter={() => { if (sidebarCollapsed) setRailHovered(true); }}
           onMouseLeave={() => setRailHovered(false)}
           className={`fixed nav:relative inset-y-0 left-0 z-[65] nav:z-50 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-            } nav:translate-x-0 transition-all duration-300 ease-in-out bg-gray-100/90 dark:bg-[#1c1c1e]/90 backdrop-blur-2xl border-r border-gray-200/80 dark:border-white/10 flex flex-col w-72 max-w-[85vw] ${railCollapsed ? 'nav:w-[4.5rem]' : 'nav:w-64'}`}
+            } nav:translate-x-0 transition-all duration-300 ease-in-out bg-gray-100/90 dark:bg-[#1c1c1e]/90 backdrop-blur-2xl border-r border-gray-200/80 dark:border-white/10 flex flex-col w-72 max-w-[85vw] phone-rail:overflow-y-auto phone-rail:pl-[env(safe-area-inset-left,0px)] ${railCollapsed ? 'nav:w-[4.5rem]' : 'nav:w-64'}`}
         >
           {/* En-tête : logo */}
           <div className={`px-4 pt-5 pb-2 flex items-center justify-between ${railCollapsed ? 'nav:px-0 nav:justify-center' : ''}`}>
@@ -706,7 +706,9 @@ const Layout = () => {
           </div>
 
           {/* Liste de navigation */}
-          <nav className="flex-1 px-3 space-y-0.5 mt-1 overflow-y-auto">
+          {/* Téléphone à l'horizontale : le pied (profil, déconnexion) ne
+              laisserait que deux lignes à la liste ; tout le menu défile. */}
+          <nav className="flex-1 px-3 space-y-0.5 mt-1 overflow-y-auto phone-rail:flex-none phone-rail:overflow-visible">
             {navigationGroups.map(renderNavGroup)}
 
             {firstSteps.active && (
@@ -806,7 +808,7 @@ const Layout = () => {
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden nav:pt-0">
           <main className="flex-1 overflow-y-auto">
             {/* En-tête mobile translucide (style iOS) */}
-            <div className="sticky top-0 z-30 h-14 bg-gray-100/80 dark:bg-black/70 backdrop-blur-xl border-b border-gray-200/70 dark:border-white/10 flex items-center justify-between px-3 nav:hidden">
+            <div className="sticky top-0 z-30 h-14 phone-rail:h-11 bg-gray-100/80 dark:bg-black/70 backdrop-blur-xl border-b border-gray-200/70 dark:border-white/10 flex items-center justify-between px-3 nav:hidden">
               <button
                 onClick={() => setIsMobileMenuOpen(true)}
                 className="p-2 text-[#007AFF] rounded-full active:bg-black/5 dark:active:bg-white/10"
@@ -853,8 +855,9 @@ const Layout = () => {
             )}
 
             {/* pb-36 : le dernier bouton de la page doit pouvoir remonter
-                au-dessus du micro flottant (téléphone). */}
-            <div className="p-4 nav:p-8 pb-36 nav:pb-8">
+                au-dessus du micro flottant (téléphone). À l'horizontale, les
+                onglets sont sur le côté : le micro est plus bas, pb-24 suffit. */}
+            <div className="p-4 nav:p-8 pb-36 phone-rail:pb-24 nav:pb-8">
               <Outlet />
             </div>
           </main>
@@ -865,7 +868,7 @@ const Layout = () => {
           {isTestMode && !showTestPanel && (
             <button
               onClick={() => setShowTestPanel(true)}
-              className="fixed bottom-20 nav:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold rounded-full shadow-lg transition-colors"
+              className="fixed bottom-20 phone-rail:bottom-4 nav:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold rounded-full shadow-lg transition-colors"
             >
               <FlaskConical className="w-4 h-4" />
               MODE TEST ACTIF
@@ -905,7 +908,7 @@ const Layout = () => {
             return (
               <button
                 onClick={() => navigate(fab.to)}
-                className="fixed bottom-[4.5rem] left-4 z-40 nav:hidden flex items-center gap-2 pl-3 pr-4 py-3 text-white rounded-full shadow-lg transition-all active:scale-95 bg-[#007AFF] hover:bg-[#0066d6]"
+                className="fixed bottom-[4.5rem] phone-rail:bottom-4 left-4 phone-rail:left-[calc(var(--phone-rail)+1rem)] z-40 nav:hidden flex items-center gap-2 pl-3 pr-4 py-3 text-white rounded-full shadow-lg transition-all active:scale-95 bg-[#007AFF] hover:bg-[#0066d6]"
                 aria-label={fab.label}
               >
                 <Plus className="w-5 h-5 shrink-0" />
@@ -925,8 +928,10 @@ const Layout = () => {
       {/* Donner mon avis — recueil des retours artisans */}
       <FeedbackModal isOpen={showFeedback} onClose={() => setShowFeedback(false)} />
 
-      {/* Barre d'onglets mobile — translucide style iOS */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white/80 dark:bg-[#1c1c1e]/80 backdrop-blur-xl border-t border-gray-200/70 dark:border-white/10 z-50 nav:hidden flex justify-around items-center h-16 pb-safe safe-area-bottom">
+      {/* Barre d'onglets mobile — translucide style iOS. Téléphone à
+          l'horizontale (phone-rail) : colonne à gauche, pour ne pas prendre
+          64 px sur les ~390 px de hauteur. */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white/80 dark:bg-[#1c1c1e]/80 backdrop-blur-xl border-t border-gray-200/70 dark:border-white/10 z-50 nav:hidden flex justify-around items-center h-16 pb-safe safe-area-bottom phone-rail:top-0 phone-rail:right-auto phone-rail:h-auto phone-rail:w-[var(--phone-rail)] phone-rail:flex-col phone-rail:border-t-0 phone-rail:border-r phone-rail:pl-[env(safe-area-inset-left,0px)]">
         {mobileNavItems.map((item) => {
           const isActive = item.href === '/app'
             ? location.pathname === '/app'
@@ -939,7 +944,7 @@ const Layout = () => {
                 }`}
             >
               <item.icon className={`w-6 h-6 ${bouncingHref === item.href ? 'animate-nav-bounce' : ''}`} />
-              <span className={`text-[11px] min-[380px]:text-xs max-w-full truncate px-0.5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{item.name}</span>
+              <span className={`text-[11px] min-[380px]:text-xs phone-rail:text-[10px] max-w-full truncate px-0.5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{item.name}</span>
             </Link>
           );
         })}
@@ -950,7 +955,7 @@ const Layout = () => {
             }`}
         >
           <Menu className="w-6 h-6" />
-          <span className="text-[11px] min-[380px]:text-xs font-medium">Plus</span>
+          <span className="text-[11px] min-[380px]:text-xs phone-rail:text-[10px] font-medium">Plus</span>
         </button>
       </div>
     </div>

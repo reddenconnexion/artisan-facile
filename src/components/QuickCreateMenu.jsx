@@ -31,7 +31,7 @@ const QuickCreateMenu = () => {
             {open && (
                 <div className="fixed inset-0 z-40 bg-black/30" onClick={() => setOpen(false)} aria-hidden="true" />
             )}
-            <div className="fixed bottom-[4.5rem] nav:bottom-6 left-4 nav:left-auto nav:right-6 z-40 flex flex-col items-start nav:items-end gap-2">
+            <div className="fixed bottom-[4.5rem] phone-rail:bottom-4 nav:bottom-6 left-4 phone-rail:left-[calc(var(--phone-rail)+1rem)] nav:left-auto nav:right-6 z-40 flex flex-col items-start nav:items-end gap-2">
                 {open && (
                     <div role="menu" aria-label="Créer" className="flex flex-col items-start nav:items-end gap-2 mb-1">
                         {ACTIONS.map(({ label, to, Icon, tone }) => (

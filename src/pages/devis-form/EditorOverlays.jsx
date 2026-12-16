@@ -80,7 +80,7 @@ export const MobileActionBar = ({
     loading,
 }) => {
     return (
-        <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 px-4 py-3 flex gap-3 safe-area-bottom">
+        <div className="sm:hidden fixed bottom-0 left-0 phone-rail:left-[var(--phone-rail)] right-0 z-40 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 px-4 py-3 flex gap-3 safe-area-bottom">
             <button
                 onClick={handleSubmit}
                 disabled={loading}

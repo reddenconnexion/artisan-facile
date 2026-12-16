@@ -68,6 +68,9 @@ const CopilotChat = ({ context, presets = [] }) => {
     // recouvert. En navigation bureau, Copilot descend à bottom-6, sous le micro.
     const { pathname } = useLocation();
     // Au-dessus du micro flottant, sauf là où il n'y en a pas sur téléphone.
+    // Téléphone à l'horizontale (phone-rail) : plus d'onglets en bas, Copilot
+    // descend d'autant — tout en bas sur l'accueil, au-dessus du micro ou de
+    // la barre « Enregistrer » ailleurs.
     const aboveMic = pathname !== '/app' && !hasBottomActionBar(pathname);
     const [messages, setMessages] = useState([]);
     const [input, setInput]       = useState('');
@@ -140,7 +143,7 @@ const CopilotChat = ({ context, presets = [] }) => {
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className={`fixed ${aboveMic ? 'bottom-36' : 'bottom-24'} nav:bottom-6 right-4 nav:right-6 z-40 group flex items-center gap-2 pl-3 pr-4 py-3 rounded-full shadow-lg transition-all hover:shadow-xl active:scale-95 ${
+                className={`fixed ${aboveMic ? 'bottom-36' : 'bottom-24'} ${pathname === '/app' ? 'phone-rail:bottom-4' : 'phone-rail:bottom-20'} nav:bottom-6 right-4 phone-rail:right-[calc(1rem+env(safe-area-inset-right,0px))] nav:right-6 z-40 group flex items-center gap-2 pl-3 pr-4 py-3 rounded-full shadow-lg transition-all hover:shadow-xl active:scale-95 ${
                     open
                         ? 'opacity-0 pointer-events-none translate-y-2'
                         : 'opacity-100'
