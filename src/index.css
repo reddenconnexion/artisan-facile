@@ -186,11 +186,15 @@ button:active:not(:disabled) {
 
 /* ─── Utility classes ────────────────────────────────────── */
 .animate-card-entrance {
-  animation: cardEntrance 0.38s ease-out both;
+  animation: cardEntrance 0.38s ease-out backwards;
 }
 
 .animate-slide-in-right {
-  animation: slideInRight 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+  /* `backwards` et non `both` : une fois l'animation finie, aucune transformation
+     ne doit rester sur le conteneur, sinon il devient le repère des éléments
+     `position: fixed` qu'il contient (barre Enregistrer / Envoyer du devis,
+     modales) et ceux-ci défilent avec la page au lieu de rester à l'écran. */
+  animation: slideInRight 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
 }
 
 .animate-slide-out-right {

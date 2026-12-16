@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Sparkles, X, Send, Loader2, Lightbulb, AlertCircle } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
-import { hasBottomActionBar } from '../utils/floatingButtons';
+import { hasBottomActionBar, hasFixedActionBar } from '../utils/floatingButtons';
 import { chatWithCopilot } from '../utils/aiService';
 
 const SYSTEM_PROMPT_BASE = `Tu es l'assistant intelligent d'Artisan Facile, une application de gestion pour artisans français du bâtiment (plomberie, électricité, peinture, maçonnerie...).
@@ -67,11 +67,12 @@ const CopilotChat = ({ context, presets = [] }) => {
     // right-* sur mobile : on empile alors Copilot au-dessus au lieu d'être
     // recouvert. En navigation bureau, Copilot descend à bottom-6, sous le micro.
     const { pathname } = useLocation();
-    // Au-dessus du micro flottant, sauf là où il n'y en a pas sur téléphone.
+    // Au-dessus du micro flottant, sauf là où il n'y en a pas sur téléphone ;
+    // sur l'éditeur de devis, au-dessus de la barre Enregistrer / Envoyer.
     // Téléphone à l'horizontale (phone-rail) : plus d'onglets en bas, Copilot
     // descend d'autant — tout en bas sur l'accueil, au-dessus du micro ou de
     // la barre « Enregistrer » ailleurs.
-    const aboveMic = pathname !== '/app' && !hasBottomActionBar(pathname);
+    const aboveMic = pathname !== '/app' && (!hasBottomActionBar(pathname) || hasFixedActionBar(pathname));
     const [messages, setMessages] = useState([]);
     const [input, setInput]       = useState('');
     const [loading, setLoading]   = useState(false);
