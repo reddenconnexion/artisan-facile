@@ -21,7 +21,7 @@ import { reopenedAfterExpiryAt } from '../utils/quoteReopen';
 import { Button, UrgencyBadge, EmptyState, LoadingState, OverflowMenu } from '../components/ui';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { formatDate, formatDateTime, formatCurrency, normalizeSearch } from '../utils/format';
+import { formatDate, formatDateTime, formatCurrency, formatViewedAt, normalizeSearch } from '../utils/format';
 import { useQuoteOutbox } from '../hooks/useQuoteOutbox';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useExampleQuote } from '../hooks/useExampleQuote';
@@ -85,21 +85,6 @@ const formatFollowUpDate = (dateStr) => {
     return formatDate(d, { day: '2-digit', month: '2-digit' });
 };
 
-const formatRelativeTime = (dateStr) => {
-    if (!dateStr) return null;
-    const d = new Date(dateStr);
-    const diffMs = Date.now() - d.getTime();
-    const sec = Math.floor(diffMs / 1000);
-    const min = Math.floor(sec / 60);
-    const hours = Math.floor(min / 60);
-    const days = Math.floor(hours / 24);
-    if (sec < 60)   return "à l'instant";
-    if (min < 60)   return `il y a ${min} min`;
-    if (hours < 24) return `il y a ${hours} h`;
-    if (days < 7)   return `il y a ${days} j`;
-    return formatDate(d, { day: '2-digit', month: '2-digit' });
-};
-
 // Badge "vu / non vu" pour les devis et factures envoyés
 // Un seul signal d'engagement par document : le client a-t-il ouvert le
 // document (lien public), ou au moins le mail ? Affiché uniquement quand
@@ -120,7 +105,7 @@ const EngagementBadge = ({ devis, stats, onOpenHistory }) => {
                 title={`${doc} ouvert${doc === 'Facture' ? 'e' : ''} par le client le ${formatDateTime(devis.last_viewed_at)}`}
             >
                 <Eye className="w-3 h-3" />
-                Vu {formatRelativeTime(devis.last_viewed_at)}
+                Vu {formatViewedAt(devis.last_viewed_at)}
             </span>
         );
     }
@@ -134,6 +119,7 @@ const EngagementBadge = ({ devis, stats, onOpenHistory }) => {
             >
                 <MailOpen className="w-3 h-3" />
                 Mail ouvert{openCount > 1 ? ` ${openCount} fois` : ''}
+                {stats?.last_opened_at ? `, ${formatViewedAt(stats.last_opened_at)}` : ''}
             </button>
         );
     }

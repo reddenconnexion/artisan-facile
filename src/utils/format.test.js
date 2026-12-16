@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    formatCurrency, formatPrice, formatCompactCurrency, formatAmount, formatDate, formatDateTime, normalizeSearch,
+    formatCurrency, formatPrice, formatCompactCurrency, formatAmount, formatDate, formatDateTime, formatViewedAt, normalizeSearch,
 } from './format';
 
 // Intl insère des espaces insécables (U+00A0 / U+202F) : on les normalise.
@@ -79,5 +79,26 @@ describe('normalizeSearch', () => {
     it('tolère null / undefined', () => {
         expect(normalizeSearch(null)).toBe('');
         expect(normalizeSearch(undefined)).toBe('');
+    });
+});
+
+describe('formatViewedAt', () => {
+    // Dates construites en heure locale : le test ne dépend pas du fuseau.
+    const now = new Date(2026, 11, 16, 10, 0);
+    it("donne l'heure pour aujourd'hui", () => {
+        expect(formatViewedAt(new Date(2026, 11, 16, 9, 7), { now })).toBe("aujourd'hui à 9h07");
+    });
+    it("donne l'heure pour hier", () => {
+        expect(formatViewedAt(new Date(2026, 11, 15, 18, 36), { now })).toBe('hier à 18h36');
+    });
+    it("donne la date et l'heure au-delà", () => {
+        expect(formatViewedAt(new Date(2026, 11, 12, 14, 28), { now })).toBe('le 12/12 à 14h28');
+    });
+    it("ajoute l'année si elle diffère", () => {
+        expect(formatViewedAt(new Date(2025, 11, 28, 10, 15), { now })).toBe('le 28/12/2025 à 10h15');
+    });
+    it('renvoie le repli si la date est absente ou invalide', () => {
+        expect(formatViewedAt(null)).toBe('');
+        expect(formatViewedAt('nope', { fallback: '—' })).toBe('—');
     });
 });
