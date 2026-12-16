@@ -88,6 +88,27 @@ export const formatDateTime = (value, { locale = FR, fallback = '', ...options }
 };
 
 /**
+ * Moment d'une consultation, avec l'heure : « aujourd'hui à 9h07 »,
+ * « hier à 18h36 », « le 12/12 à 14h28 » (année ajoutée si elle diffère :
+ * « le 28/12/2025 à 10h15 »). Heure locale du navigateur.
+ * `now` sert aux tests.
+ */
+export const formatViewedAt = (value, { now = new Date(), fallback = '' } = {}) => {
+    const d = toDate(value);
+    if (!d) return fallback;
+    const time = `${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
+    const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const dayDiff = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+    if (dayDiff === 0) return `aujourd'hui à ${time}`;
+    if (dayDiff === 1) return `hier à ${time}`;
+    const sameYear = d.getFullYear() === now.getFullYear();
+    const date = d.toLocaleDateString(FR, sameYear
+        ? { day: '2-digit', month: '2-digit' }
+        : { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return `le ${date} à ${time}`;
+};
+
+/**
  * Normalise un texte pour la recherche : minuscules, sans accents
  * (« René » → « rene »).
  */

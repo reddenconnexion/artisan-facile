@@ -1,7 +1,7 @@
 import { ArrowLeft, Save, Send, FileText, FileCheck, Eye, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import AutoSaveIndicator from '../../components/AutoSaveIndicator';
-import { formatDate, formatDateTime } from '../../utils/format';
+import { formatDateTime, formatViewedAt } from '../../utils/format';
 import EditorActionsMenu from './EditorActionsMenu';
 import { OverflowMenu } from '../../components/ui';
 
@@ -131,7 +131,7 @@ const EditorToolbar = ({
                         title={`Dernière ouverture : ${formatDateTime(formData.last_viewed_at)}`}
                     >
                         <Eye className="w-3 h-3" />
-                        Vu {formatDate(formData.last_viewed_at)}
+                        Vu {formatViewedAt(formData.last_viewed_at)}
                         {viewCount > 1 && (
                             <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-600 font-bold px-1 rounded text-[9px]">
                                 ×{viewCount}

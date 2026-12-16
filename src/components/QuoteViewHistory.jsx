@@ -66,7 +66,7 @@ export default function QuoteViewHistory({ quoteId, onClose }) {
                     ) : views.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-10 text-gray-400">
                             <Eye className="w-8 h-8 mb-2 opacity-30" />
-                            <p className="text-sm">Devis pas encore consulté</p>
+                            <p className="text-sm">Pas encore consulté par le client</p>
                         </div>
                     ) : (
                         <ul className="divide-y divide-gray-50 dark:divide-gray-800">
