@@ -100,19 +100,24 @@ const formatRelativeTime = (dateStr) => {
     return formatDate(d, { day: '2-digit', month: '2-digit' });
 };
 
-// Badge "vu / non vu" pour les devis envoyés
+// Badge "vu / non vu" pour les devis et factures envoyés
 // Un seul signal d'engagement par document : le client a-t-il ouvert le
-// devis (lien public), ou au moins le mail ? Affiché uniquement quand
-// l'information compte, c'est-à-dire sur un devis envoyé en attente de réponse.
+// document (lien public), ou au moins le mail ? Affiché uniquement quand
+// l'information compte : devis envoyé en attente de réponse, ou facture
+// envoyée en attente de paiement. Les factures étaient exclues jusqu'ici,
+// alors que leurs ouvertures sont enregistrées comme celles des devis
+// (get_public_quote → last_viewed_at / quote_views, pixel → email_opens).
 const EngagementBadge = ({ devis, stats, onOpenHistory }) => {
-    if (devis.status !== 'sent' || devis.type === 'invoice') return null;
+    if (devis.status !== 'sent') return null;
+    const doc = devis.type === 'invoice' ? 'Facture' : 'Devis';
+    const docLower = doc.toLowerCase();
     const openCount = Number(stats?.open_count) || 0;
 
     if (devis.last_viewed_at) {
         return (
             <span
                 className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400"
-                title={`Devis ouvert par le client le ${formatDateTime(devis.last_viewed_at)}`}
+                title={`${doc} ouvert${doc === 'Facture' ? 'e' : ''} par le client le ${formatDateTime(devis.last_viewed_at)}`}
             >
                 <Eye className="w-3 h-3" />
                 Vu {formatRelativeTime(devis.last_viewed_at)}
@@ -125,7 +130,7 @@ const EngagementBadge = ({ devis, stats, onOpenHistory }) => {
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onOpenHistory?.(stats); }}
                 className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-                title="Mail ouvert, devis pas encore consulté — cliquer pour l'historique"
+                title={`Mail ouvert, ${docLower} pas encore consulté${doc === 'Facture' ? 'e' : ''} — cliquer pour l'historique`}
             >
                 <MailOpen className="w-3 h-3" />
                 Mail ouvert{openCount > 1 ? ` ${openCount} fois` : ''}
@@ -135,7 +140,7 @@ const EngagementBadge = ({ devis, stats, onOpenHistory }) => {
     return (
         <span
             className="inline-flex items-center gap-1 text-[10px] font-medium text-gray-400 dark:text-gray-500"
-            title="Le client n'a pas encore ouvert ce devis"
+            title={`Le client n'a pas encore ouvert ${doc === 'Facture' ? 'cette facture' : 'ce devis'}`}
         >
             <EyeOff className="w-3 h-3" />
             Non lu
