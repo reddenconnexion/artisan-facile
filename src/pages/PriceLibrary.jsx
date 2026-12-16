@@ -8,12 +8,14 @@ import { useUserProfile } from '../hooks/useDataCache';
 import RealtimeStatusBadge from '../components/RealtimeStatusBadge';
 import MarginCoefficientSetting from '../components/MarginCoefficientSetting';
 import { toast } from 'sonner';
-import { Plus, Upload, Download, Trash2, Search, FileSpreadsheet, X, Save, Pencil, BookOpen, ChevronDown } from 'lucide-react';
+import { Plus, Upload, Download, Trash2, Search, FileSpreadsheet, X, Save, Pencil, BookOpen, ChevronDown, Zap, RefreshCw, Clock } from 'lucide-react';
 import Papa from 'papaparse';
 import { readSheet } from 'read-excel-file/browser';
 import { exportToCSV } from '../utils/csvExport';
 import { OverflowMenu } from '../components/ui';
 import { mapImportedRows, splitUpsert, suggestedSellingPrice, priceLibraryCsvColumns } from '../utils/priceLibraryCsv';
+import { buildOuvrageRows, ouvragePrice, ouvragePriceUpdates, parseHourlyRate } from '../utils/ouvrages';
+import { OUVRAGES_ELECTRICITE } from '../constants/ouvragesElectricite';
 
 const EMPTY_ITEM = {
     description: '',
@@ -23,7 +25,18 @@ const EMPTY_ITEM = {
     unit: 'unité',
     category: '',
     barcode: '',
-    reference: ''
+    reference: '',
+    labor_hours: ''
+};
+
+const formatHours = (h) => `${String(Math.round(Number(h) * 100) / 100).replace('.', ',')} h`;
+
+/** « 0,6 » → 0.6 ; vide → null (article sans temps de pose). */
+const parseLaborHours = (raw) => {
+    const text = String(raw ?? '').trim().replace(',', '.');
+    if (!text) return null;
+    const n = Number(text);
+    return Number.isFinite(n) && n >= 0 ? n : null;
 };
 
 const PriceLibrary = () => {
@@ -52,6 +65,9 @@ const PriceLibrary = () => {
     // 0 = non configuré : aucun pré-remplissage du prix de vente.
     const { data: profile } = useUserProfile();
     const coefficient = parseFloat(profile?.default_margin_coefficient) || 0;
+    const hourlyRate = parseHourlyRate(profile?.ai_hourly_rate);
+    const rates = { hourlyRate, marginCoef: coefficient };
+    const [ouvrageBusy, setOuvrageBusy] = useState(false);
 
     useEffect(() => {
         if (user) {
@@ -183,7 +199,8 @@ const PriceLibrary = () => {
             category: item.category || '',
             type: item.type || 'service',
             barcode: item.barcode || '',
-            reference: item.reference || ''
+            reference: item.reference || '',
+            labor_hours: item.labor_hours ?? ''
         });
         // En modification, le prix de vente existant fait foi : pas de
         // recalcul automatique tant qu'il n'est pas vidé volontairement.
@@ -192,15 +209,101 @@ const PriceLibrary = () => {
         setShowAddModal(true);
     };
 
+    // Prix proposé tant que l'artisan n'a pas saisi le sien : ouvrage (temps de
+    // pose × taux horaire + matériel × coefficient) ou fourniture (achat × coefficient).
+    const suggestPrice = (item) => {
+        const labor = parseLaborHours(item.labor_hours);
+        if (labor !== null && hourlyRate) return ouvragePrice(labor, item.buying_price, rates);
+        return coefficient > 0 ? suggestedSellingPrice(item.buying_price, coefficient) : null;
+    };
+
     const handleBuyingPriceChange = (value) => {
         setNewItem(prev => {
             const next = { ...prev, buying_price: value };
-            if (!priceEdited && coefficient > 0) {
-                const suggested = suggestedSellingPrice(value, coefficient);
-                next.price = suggested !== null ? suggested : '';
+            if (!priceEdited) {
+                const suggested = suggestPrice(next);
+                if (suggested !== null || coefficient > 0) next.price = suggested !== null ? suggested : '';
             }
             return next;
         });
+    };
+
+    const handleLaborHoursChange = (value) => {
+        setNewItem(prev => {
+            const next = { ...prev, labor_hours: value };
+            if (!priceEdited) {
+                const suggested = suggestPrice(next);
+                if (suggested !== null) next.price = suggested;
+            }
+            return next;
+        });
+    };
+
+    const handleImportOuvrages = async () => {
+        if (!hourlyRate) {
+            toast.error("Renseignez d'abord votre taux horaire (Profil → Tarifs) : il sert à calculer le prix des ouvrages.");
+            return;
+        }
+        const rows = buildOuvrageRows(OUVRAGES_ELECTRICITE, {
+            userId: user.id,
+            ...rates,
+            existingDescriptions: items.map(i => i.description),
+        });
+        if (rows.length === 0) {
+            toast.info('Tous les ouvrages électricité sont déjà dans votre bibliothèque.');
+            return;
+        }
+        const coefText = coefficient > 0 ? `× ${String(coefficient).replace('.', ',')}` : 'non réglé (matériel au prix d\'achat)';
+        const ok = await confirm({
+            title: `Ajouter ${rows.length} ouvrages électricité`,
+            message: `Chaque ouvrage a un temps de pose (neuf et rénovation). Prix = temps × ${String(hourlyRate).replace('.', ',')} €/h + matériel, coefficient ${coefText}. Les ouvrages déjà présents ne sont pas modifiés. Temps et prix d'achat sont des valeurs de départ, à corriger selon vos chantiers.`,
+            confirmLabel: 'Ajouter',
+        });
+        if (!ok) return;
+        setOuvrageBusy(true);
+        try {
+            const { error } = await supabase.from('price_library').insert(rows);
+            if (error) throw error;
+            toast.success(`${rows.length} ouvrages ajoutés à votre bibliothèque`);
+            fetchItems();
+        } catch (error) {
+            console.error('Import ouvrages error:', error);
+            toast.error("Impossible d'ajouter les ouvrages");
+        } finally {
+            setOuvrageBusy(false);
+        }
+    };
+
+    const handleRecomputeOuvrages = async () => {
+        if (!hourlyRate) {
+            toast.error('Renseignez d\'abord votre taux horaire (Profil → Tarifs).');
+            return;
+        }
+        const updates = ouvragePriceUpdates(items, rates);
+        if (updates.length === 0) {
+            toast.info('Les prix des ouvrages sont déjà à jour.');
+            return;
+        }
+        const ok = await confirm({
+            title: `Recalculer ${updates.length} prix`,
+            message: `Prix = temps de pose × ${String(hourlyRate).replace('.', ',')} €/h + prix d'achat × ${coefficient > 0 ? String(coefficient).replace('.', ',') : '1'}. Les prix saisis à la main sur ces ouvrages seront remplacés.`,
+            confirmLabel: 'Recalculer',
+        });
+        if (!ok) return;
+        setOuvrageBusy(true);
+        try {
+            const { error } = await supabase
+                .from('price_library')
+                .upsert(updates.map(u => ({ ...u, updated_at: new Date() })));
+            if (error) throw error;
+            toast.success(`${updates.length} prix mis à jour`);
+            fetchItems();
+        } catch (error) {
+            console.error('Recompute ouvrages error:', error);
+            toast.error('Impossible de recalculer les prix');
+        } finally {
+            setOuvrageBusy(false);
+        }
     };
 
     const handleAddItem = async (e) => {
@@ -218,7 +321,8 @@ const PriceLibrary = () => {
                         category: newItem.category,
                         type: newItem.type || 'service',
                         barcode: newItem.barcode,
-                        reference: newItem.reference
+                        reference: newItem.reference,
+                        labor_hours: parseLaborHours(newItem.labor_hours)
                     })
                     .eq('id', editingItem.id);
 
@@ -232,7 +336,8 @@ const PriceLibrary = () => {
                         ...newItem,
                         price: parseFloat(newItem.price),
                         buying_price: parseFloat(newItem.buying_price) || 0,
-                        supplier: newItem.supplier?.trim() || null
+                        supplier: newItem.supplier?.trim() || null,
+                        labor_hours: parseLaborHours(newItem.labor_hours)
                     }]);
 
                 if (error) throw error;
@@ -261,7 +366,7 @@ const PriceLibrary = () => {
             if (error) throw error;
             toast.success('Article supprimé');
             setItems(items.filter(i => i.id !== id));
-        } catch (error) {
+        } catch {
             toast.error("Erreur lors de la suppression");
         }
     };
@@ -310,6 +415,20 @@ const PriceLibrary = () => {
                                 description: 'Ajouter ou mettre à jour vos tarifs depuis un fichier',
                                 icon: Upload,
                                 onClick: () => setShowImportModal(true),
+                            },
+                            {
+                                label: 'Ajouter les ouvrages électricité',
+                                description: 'Ouvrages avec temps de pose, neuf et rénovation, chiffrés à votre taux horaire',
+                                icon: Zap,
+                                disabled: ouvrageBusy,
+                                onClick: handleImportOuvrages,
+                            },
+                            {
+                                label: 'Recalculer les prix des ouvrages',
+                                description: 'Après un changement de taux horaire ou de coefficient',
+                                icon: RefreshCw,
+                                disabled: ouvrageBusy,
+                                onClick: handleRecomputeOuvrages,
                             },
                             {
                                 label: 'Exporter (CSV)',
@@ -396,6 +515,9 @@ const PriceLibrary = () => {
                                                 )}
                                             </span>
                                         )}
+                                        {item.labor_hours != null && (
+                                            <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />Pose {formatHours(item.labor_hours)}</span>
+                                        )}
                                         {item.supplier && <span>{item.supplier}</span>}
                                         {item.reference && <span className="text-blue-600 font-mono">Réf: {item.reference}</span>}
                                     </div>
@@ -465,6 +587,9 @@ const PriceLibrary = () => {
                                         <td className="px-6 py-4 text-gray-900 dark:text-white font-medium">
                                             {item.description}
                                             <div className="flex flex-col gap-0.5 mt-1">
+                                                {item.labor_hours != null && (
+                                                    <span className="inline-flex items-center gap-1 text-xs font-normal text-gray-500 dark:text-gray-400"><Clock className="w-3 h-3" />Temps de pose : {formatHours(item.labor_hours)}</span>
+                                                )}
                                                 {item.supplier && <span className="text-xs text-gray-500 dark:text-gray-400">Fournisseur : {item.supplier}</span>}
                                                 {item.reference && <span className="text-xs text-blue-600 font-mono">Réf: {item.reference}</span>}
                                                 {item.barcode && <span className="text-xs text-gray-400 font-mono">EAN: {item.barcode}</span>}
@@ -634,6 +759,24 @@ const PriceLibrary = () => {
                                     </p>
                                 );
                             })()}
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Temps de pose (heures, pour 1 {newItem.unit || 'unité'})</label>
+                                <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+                                    value={newItem.labor_hours}
+                                    onChange={e => handleLaborHoursChange(e.target.value)}
+                                    placeholder="Ex : 0,6 — vide pour une fourniture seule"
+                                />
+                                {parseLaborHours(newItem.labor_hours) !== null && (
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                        {hourlyRate
+                                            ? `Prix ouvrage = ${String(newItem.labor_hours).replace('.', ',')} h × ${String(hourlyRate).replace('.', ',')} €/h + matériel${coefficient > 0 ? ` × ${String(coefficient).replace('.', ',')}` : ''} = ${ouvragePrice(parseLaborHours(newItem.labor_hours), newItem.buying_price, rates)?.toFixed(2)} €`
+                                            : 'Renseignez votre taux horaire (Profil → Tarifs) pour calculer le prix automatiquement.'}
+                                    </p>
+                                )}
+                            </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Fournisseur</label>
                                 <input
