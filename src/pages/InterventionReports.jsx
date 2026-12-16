@@ -283,24 +283,24 @@ const InterventionReports = () => {
                                 key={report.id}
                                 className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-4 space-y-3"
                             >
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="flex-1 min-w-0">
-                                        <button
-                                            onClick={() => navigate(`/app/interventions/${report.id}`)}
-                                            className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline text-left truncate block"
-                                        >
-                                            {report.title}
-                                        </button>
-                                        {report.client_name && (
-                                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{report.client_name}</p>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                                        {isVisiteTechnique(report) && <VisiteBadge />}
-                                        <StatusBadge status={report.status} />
-                                    </div>
+                                {/* Le titre prend toute la largeur : un <button> ne se tronque pas
+                                    tout seul et passait sous les badges quand ils partageaient sa ligne. */}
+                                <div className="min-w-0">
+                                    <button
+                                        onClick={() => navigate(`/app/interventions/${report.id}`)}
+                                        className="block max-w-full text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline text-left"
+                                    >
+                                        <span className="line-clamp-2 break-words">{report.title}</span>
+                                    </button>
+                                    {report.client_name && (
+                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">{report.client_name}</p>
+                                    )}
                                 </div>
-                                {isVisitToFinish(report) && <FinishVisitButton report={report} navigate={navigate} />}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {isVisiteTechnique(report) && <VisiteBadge />}
+                                    <StatusBadge status={report.status} />
+                                    {isVisitToFinish(report) && <FinishVisitButton report={report} navigate={navigate} />}
+                                </div>
                                 <div className="flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
                                     {report.date && (
                                         <span>{format(parseISO(report.date), 'd MMM yyyy', { locale: fr })}</span>
