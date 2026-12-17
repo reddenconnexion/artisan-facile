@@ -10,6 +10,8 @@ import { useDebounce } from '../hooks/useDebounce';
 import { useProgressiveList } from '../hooks/useProgressiveList';
 import { useTestMode } from '../context/TestModeContext';
 import { formatDate, normalizeSearch } from '../utils/format';
+import { acquisitionSourceLabel, isAcquisitionSource } from '../utils/acquisitionSource';
+import AcquisitionSourcesCard from '../components/AcquisitionSourcesCard';
 
 // Chargé à la demande : la lecture des fichiers (CSV, Excel, vCard) ne pèse
 // pas sur l'ouverture de la liste.
@@ -288,6 +290,7 @@ const Clients = () => {
                                         { key: 'city', label: 'Ville' },
                                         { key: 'postal_code', label: 'Code postal' },
                                         { key: 'siren', label: 'SIREN' },
+                                        { key: 'acquisition_source', label: 'Origine', format: (v) => (isAcquisitionSource(v) ? acquisitionSourceLabel(v) : '') },
                                         { key: 'created_at', label: 'Créé le' },
                                     ],
                                     'clients'
@@ -297,6 +300,9 @@ const Clients = () => {
                     />
                 </div>
             </div>
+
+            {/* Par quel canal arrivent les clients, et ce qu'ils signent. */}
+            <AcquisitionSourcesCard clients={clients} docs={quotes} onChanged={invalidateClients} />
 
             <div className="flex flex-col sm:flex-row gap-4">
                 <div className="relative flex-1">
