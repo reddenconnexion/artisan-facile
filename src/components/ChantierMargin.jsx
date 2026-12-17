@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, TrendingDown, ShoppingCart, Clock, Check, Pencil, Info } from 'lucide-react';
+import { AlertTriangle, TrendingDown, ShoppingCart, Clock, Check, Pencil, Info, ChevronDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useInvalidateCache } from '../hooks/useDataCache';
 import { useChantierMargins } from '../hooks/useChantierMargins';
@@ -118,9 +118,12 @@ export const MarginThresholdEditor = ({ threshold }) => {
  * Bandeau des chantiers dont la marge réelle est passée sous le seuil.
  * Rien n'est affiché si aucun chantier n'est en alerte, sauf `showWhenEmpty`
  * (page Pilotage : rappelle le seuil et permet de le régler).
+ * `collapsible` : réduit à une simple ligne, la liste ne s'ouvre qu'au clic
+ * (page Pilotage : les cartes portent déjà leur pastille de marge).
  */
-export const MarginAlertBanner = ({ alerts, threshold, trackedCount = 0, showWhenEmpty = false, compact = false }) => {
+export const MarginAlertBanner = ({ alerts, threshold, trackedCount = 0, showWhenEmpty = false, compact = false, collapsible = false }) => {
     const navigate = useNavigate();
+    const [open, setOpen] = useState(false);
     if (!alerts?.length) {
         if (!showWhenEmpty || trackedCount === 0) return null;
         return (
@@ -133,14 +136,43 @@ export const MarginAlertBanner = ({ alerts, threshold, trackedCount = 0, showWhe
         );
     }
     const shown = compact ? alerts.slice(0, 3) : alerts;
+    if (collapsible && !open) {
+        return (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <button
+                    type="button"
+                    onClick={() => setOpen(true)}
+                    aria-expanded={false}
+                    className="inline-flex items-center gap-1 font-medium text-red-700 dark:text-red-300 hover:underline"
+                >
+                    <TrendingDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    {alerts.length} chantier{alerts.length > 1 ? 's' : ''} sous {threshold} % de marge réelle
+                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <MarginThresholdEditor threshold={threshold} />
+            </div>
+        );
+    }
     return (
-        <div role="alert" className="rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 p-3">
+        <div role={collapsible ? undefined : 'alert'} className="rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-semibold text-red-800 dark:text-red-200 flex items-center gap-1.5">
                     <TrendingDown className="w-4 h-4" aria-hidden="true" />
                     {alerts.length} chantier{alerts.length > 1 ? 's' : ''} sous {threshold} % de marge réelle
                 </p>
-                {!compact && <MarginThresholdEditor threshold={threshold} />}
+                <div className="flex items-center gap-3">
+                    {!compact && <MarginThresholdEditor threshold={threshold} />}
+                    {collapsible && (
+                        <button
+                            type="button"
+                            onClick={() => setOpen(false)}
+                            aria-expanded
+                            className="inline-flex items-center gap-1 text-xs text-red-700 dark:text-red-300 hover:underline"
+                        >
+                            Réduire <ChevronDown className="w-3.5 h-3.5 rotate-180" aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
             </div>
             <ul className="mt-2 space-y-1">
                 {shown.map(({ root, report }) => (
