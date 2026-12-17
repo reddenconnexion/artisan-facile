@@ -300,12 +300,13 @@ const WorksitePilot = () => {
 
             {/* Alerte marge réelle sous le seuil */}
             {marginReports.size > 0 && (
-                <div className="px-4 mb-4 shrink-0">
+                <div className="px-4 mb-3 shrink-0">
                     <MarginAlertBanner
                         alerts={marginAlerts}
                         threshold={marginThreshold}
                         trackedCount={marginReports.size}
                         showWhenEmpty
+                        collapsible
                     />
                 </div>
             )}
