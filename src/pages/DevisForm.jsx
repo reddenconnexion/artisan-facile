@@ -82,6 +82,8 @@ import { useCreditNote } from './devis-form/useCreditNote';
 import { useDepositActions } from './devis-form/useDepositActions';
 import { useQuoteEmail } from './devis-form/useQuoteEmail';
 import { useQuoteImport } from './devis-form/useQuoteImport';
+import { canAutoSaveDraft, proposedTitle } from './devis-form/draftAutosave';
+import { useServerDraftAutosave } from './devis-form/useServerDraftAutosave';
 
 const DevisForm = () => {
     const navigate = useNavigate();
@@ -156,6 +158,10 @@ const DevisForm = () => {
     // Guard to prevent useEffect re-run when user object reference changes (e.g. auth token refresh)
     // without the actual user.id or quote id changing.
     const initKeyRef = useRef(null);
+    // Devis créé par l'enregistrement automatique du brouillon : en prenant
+    // son URL, le formulaire ne recharge rien (l'artisan est peut-être en
+    // train de taper une ligne).
+    const autoCreatedIdRef = useRef(null);
     const [showCalculator, setShowCalculator] = useState(false);
     // Menu « ⋯ » d'une ligne du devis (monter, descendre, option, calculatrice…)
     const [lineMenuId, setLineMenuId] = useState(null);
@@ -704,6 +710,10 @@ const DevisForm = () => {
             const currentKey = `${user.id}:${id || 'new'}`;
             if (initKeyRef.current === currentKey) return;
             initKeyRef.current = currentKey;
+            if (isEditing && autoCreatedIdRef.current != null && String(autoCreatedIdRef.current) === String(id)) {
+                setDataLoaded(true);
+                return;
+            }
 
             const loadData = async () => {
                 // For editing mode: load DB data FIRST, then restore draft if available
@@ -1239,6 +1249,89 @@ const DevisForm = () => {
 
     // Renvoie true si le devis est bien enregistré en base : l'envoi au client
     // s'appuie dessus pour ne jamais partir sur une version non enregistrée.
+    // Colonnes d'un devis telles qu'écrites en base, partagées par
+    // l'enregistrement manuel et l'enregistrement automatique du brouillon.
+    const buildQuoteData = (title) => {
+        const client = clients.find(c => formData.client_id && c.id.toString() === formData.client_id.toString());
+        return {
+            user_id: user.id,
+            client_id: formData.client_id,
+            client_name: client ? client.name : 'Client inconnu',
+            title,
+            work_object: formData.work_object || null,
+            date: formData.date,
+            valid_until: formData.valid_until || null,
+            items: formData.items.map(i => ({
+                ...i,
+                quantity: parseFloat(i.quantity) || 0,
+                price: parseFloat(i.price) || 0,
+                buying_price: parseFloat(i.buying_price) || 0
+            })),
+            total_ht: subtotal,
+            total_tva: tva,
+            total_ttc: total,
+            include_tva: formData.include_tva,
+            notes: formData.notes,
+            status: formData.status,
+            urgency: formData.urgency || 'normal',
+            // Un devis non classé est enregistré en rénovation (type par défaut).
+            chantier_type: formData.type === 'quote'
+                ? chantierTypeOrDefault(formData.chantier_type)
+                : normalizeChantierType(formData.chantier_type),
+            type: formData.type,
+            client_display_mode: formData.client_display_mode || 'detailed',
+            original_pdf_url: formData.original_pdf_url,
+            is_external: formData.is_external,
+            has_material_deposit: formData.has_material_deposit,
+            deposit_percentage: formData.deposit_percentage || 0,
+            intervention_address: formData.intervention_address,
+            intervention_postal_code: formData.intervention_postal_code,
+
+            intervention_city: formData.intervention_city,
+            parent_quote_id: formData.parent_quote_id,
+            amendment_details: formData.amendment_details,
+            payment_method: formData.payment_method || null,
+            paid_at: formData.paid_at ? new Date(formData.paid_at).toISOString() : (formData.status === 'paid' ? new Date().toISOString() : null),
+            operation_category: formData.operation_category || 'service',
+            vat_on_debits: formData.vat_on_debits || false,
+            require_otp: formData.require_otp || false,
+        };
+    };
+
+    // ── Enregistrement automatique du brouillon dans la base ──
+    const draftAutosave = useServerDraftAutosave({
+        eligible: !!user && dataLoaded && !loading && isOnline && canAutoSaveDraft({
+            formData,
+            isEditing,
+            initialStatus,
+            online: isOnline,
+            closed: isDocumentClosed,
+            duplicate: !!duplicateDraft,
+        }),
+        formData,
+        isEditing,
+        id,
+        buildPayload: () => ({
+            ...buildQuoteData(formData.title || proposedTitle(formData) || ''),
+            ...(!isEditing && { used_ai_generation: usedAiInSession }),
+        }),
+        onCreated: (row, { mounted }) => {
+            autoCreatedIdRef.current = row.id;
+            formSavedRef.current = true; // enregistré : quitter n'est plus un abandon
+            try { localStorage.removeItem(quoteDraftKey(user.id, 'new')); } catch { /* stockage indisponible */ }
+            trackEvent('devis_brouillon_auto', { items: (formLatestRef.current?.items || []).length });
+            invalidateQuotes();
+            if (!mounted) return;
+            setFormData(prev => ({ ...prev, quote_number: row.quote_number ?? prev.quote_number }));
+            navigate(`/app/devis/${row.id}`, { replace: true });
+        },
+        onError: (error) => {
+            // Le brouillon reste sur le téléphone (stockage local) : on ne
+            // dérange pas l'artisan, l'enregistrement manuel dira l'erreur.
+            console.error('Draft autosave error:', error);
+        },
+    });
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
@@ -1251,7 +1344,10 @@ const DevisForm = () => {
 
         let quoteData = null;
         try {
-            const selectedClient = clients.find(c => c.id.toString() === formData.client_id.toString());
+            // Brouillon déjà créé par l'enregistrement automatique : on le
+            // reprend au lieu d'en créer un second.
+            const autoSavedId = isEditing ? null : await draftAutosave.settle();
+            const existingId = isEditing ? id : autoSavedId;
 
             // Calcul de la durée de création (uniquement pour les nouveaux devis)
             const creationTimeSec = !isEditing
@@ -1266,47 +1362,7 @@ const DevisForm = () => {
             if (autoTitle) setFormData(prev => ({ ...prev, title: autoTitle }));
 
             quoteData = {
-                user_id: user.id,
-                client_id: formData.client_id,
-                client_name: selectedClient ? selectedClient.name : 'Client inconnu',
-                title: autoTitle || formData.title,
-                work_object: formData.work_object || null,
-                date: formData.date,
-                valid_until: formData.valid_until || null,
-                items: formData.items.map(i => ({
-                    ...i,
-                    quantity: parseFloat(i.quantity) || 0,
-                    price: parseFloat(i.price) || 0,
-                    buying_price: parseFloat(i.buying_price) || 0
-                })),
-                total_ht: subtotal,
-                total_tva: tva,
-                total_ttc: total,
-                include_tva: formData.include_tva,
-                notes: formData.notes,
-                status: formData.status,
-                urgency: formData.urgency || 'normal',
-                // Un devis non classé est enregistré en rénovation (type par défaut).
-                chantier_type: formData.type === 'quote'
-                    ? chantierTypeOrDefault(formData.chantier_type)
-                    : normalizeChantierType(formData.chantier_type),
-                type: formData.type,
-                client_display_mode: formData.client_display_mode || 'detailed',
-                original_pdf_url: formData.original_pdf_url,
-                is_external: formData.is_external,
-                has_material_deposit: formData.has_material_deposit,
-                deposit_percentage: formData.deposit_percentage || 0,
-                intervention_address: formData.intervention_address,
-                intervention_postal_code: formData.intervention_postal_code,
-
-                intervention_city: formData.intervention_city,
-                parent_quote_id: formData.parent_quote_id,
-                amendment_details: formData.amendment_details,
-                payment_method: formData.payment_method || null,
-                paid_at: formData.paid_at ? new Date(formData.paid_at).toISOString() : (formData.status === 'paid' ? new Date().toISOString() : null),
-                operation_category: formData.operation_category || 'service',
-                vat_on_debits: formData.vat_on_debits || false,
-                require_otp: formData.require_otp || false,
+                ...buildQuoteData(autoTitle || formData.title),
                 ...(creationTimeSec !== undefined && { creation_time_seconds: creationTimeSec }),
                 ...(!isEditing && { used_ai_generation: usedAiInSession })
             };
@@ -1323,15 +1379,15 @@ const DevisForm = () => {
             }
 
             let error;
-            let savedQuoteId = isEditing ? id : null;
+            let savedQuoteId = existingId ?? null;
             let savedRow = null;
-            if (isEditing) {
+            if (existingId) {
                 // For updates: exclude user_id, include updated_at
                 const { user_id: _userId, ...updateData } = quoteData;
                 const { data, error: updateError } = await supabase
                     .from('quotes')
                     .update({ ...updateData, updated_at: new Date() })
-                    .eq('id', id)
+                    .eq('id', existingId)
                     .select(); // Ensure we get return data to verify
 
                 if (!updateError && (!data || data.length === 0)) {
@@ -1765,9 +1821,15 @@ const DevisForm = () => {
                 });
             }
 
+            // Brouillon de devis enregistré avant le PDF : le document
+            // téléchargé existe dans la liste et porte son vrai numéro, pas
+            // « PROVISOIRE » (un maçon a téléchargé 4 PDF d'un devis jamais
+            // enregistré, analyse du 17/12).
+            const draftSave = isInvoice ? null : await draftAutosave.saveNow();
             const devisData = {
-                id: isEditing ? id : 'PROVISOIRE',
+                id: draftSave?.id ?? (isEditing ? id : 'PROVISOIRE'),
                 ...pdfFormData,
+                ...(draftSave?.row?.quote_number ? { quote_number: draftSave.row.quote_number } : {}),
                 items: formData.items.map(i => ({
                     ...i,
                     quantity: parseFloat(i.quantity) || 0,
@@ -2342,6 +2404,7 @@ const DevisForm = () => {
                 isLocked={isLocked}
                 isOnline={isOnline}
                 lastSaved={lastSaved}
+                serverSavedAt={draftAutosave.savedAt}
                 loading={loading}
                 openCsvPasteModal={openCsvPasteModal}
                 renderDocumentActions={renderDocumentActions}

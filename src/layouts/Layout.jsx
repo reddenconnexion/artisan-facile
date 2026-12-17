@@ -17,9 +17,10 @@ import { isAdmin } from '../constants/admin';
 
 import { JOB_LIBRARIES } from '../constants/jobLibraries';
 import { importTradeLibraryIfEmpty, TRADE_LIBRARY_LABELS } from '../utils/tradeLibrary';
+import { resetDemoProfile } from '../utils/demoCleanup';
 import { useSignatureNotifications } from '../hooks/useSignatureNotifications';
 import { useAchievements } from '../hooks/useAchievements';
-import { usePendingCounts, useUserProfile, useNewReceivedInvoicesCount, useUnreadPortalMessagesCount, useNewFeedbackCount } from '../hooks/useDataCache';
+import { usePendingCounts, useInvalidateCache, useUserProfile, useNewReceivedInvoicesCount, useUnreadPortalMessagesCount, useNewFeedbackCount } from '../hooks/useDataCache';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useTrackUsage } from '../hooks/useUsageTracking';
 import { useFirstSteps } from '../hooks/useFirstSteps';
@@ -71,6 +72,7 @@ const Layout = () => {
   const unreadPortalMessages = useUnreadPortalMessagesCount();
   const { isPro, isOwner } = usePlanLimits();
   const { data: profile } = useUserProfile();
+  const { invalidateProfile } = useInvalidateCache();
   const profileBannerKey = `profile_banner_dismissed_${user?.id}`;
   const [profileBannerDismissed, setProfileBannerDismissed] = useState(
     () => sessionStorage.getItem(profileBannerKey) === '1'
@@ -412,6 +414,17 @@ const Layout = () => {
     try {
       const { error } = await supabase.auth.updateUser({ email, password });
       if (error) throw error;
+
+      // Comme à l'inscription (Register) : le profil fictif de la démo
+      // (Électricité Moreau, SIRET et IBAN) suivait l'artisan sur ses vrais
+      // devis quand il créait son compte depuis cette fenêtre (vu le 17/12).
+      try {
+        const { reset } = await resetDemoProfile(user.id);
+        if (reset.length > 0) invalidateProfile();
+        trackEvent('demo_convertie_en_compte', { via: 'fenetre_sauvegarde', profil_nettoye: reset.length });
+      } catch (cleanupError) {
+        console.error('Demo profile reset failed:', cleanupError);
+      }
 
       toast.success("Compte sauvegardé ! Veuillez confirmer votre nouvel email.");
       setShowConvertModal(false);

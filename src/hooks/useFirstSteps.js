@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../utils/supabase';
 import { trackEvent } from '../utils/analytics';
@@ -22,6 +23,11 @@ const readDone = (key) => {
  */
 export function useFirstSteps() {
     const { user } = useAuth();
+    const { pathname } = useLocation();
+    // Le brouillon s'enregistre tout seul pendant la saisie : on ne quitte
+    // pas les premiers pas (menu et boutons qui changent) au milieu du
+    // premier devis, seulement en sortant du formulaire.
+    const onQuoteForm = /^\/app\/devis\/[^/]+/.test(pathname);
     const storageKey = `${STORAGE_PREFIX}${user?.id || 'anon'}`;
     const subscribe = useCallback((onChange) => {
         window.addEventListener(CHANGE_EVENT, onChange);
@@ -61,11 +67,11 @@ export function useFirstSteps() {
 
     // Premier vrai devis enregistré : on quitte les premiers pas pour de bon.
     useEffect(() => {
-        if (candidate && hasRealDocument) {
+        if (candidate && hasRealDocument && !onQuoteForm) {
             trackEvent('premiers_pas_termines');
             markDone('first_document');
         }
-    }, [candidate, hasRealDocument, markDone]);
+    }, [candidate, hasRealDocument, onQuoteForm, markDone]);
 
     const showAll = useCallback(() => {
         trackEvent('premiers_pas_tout_afficher');
@@ -74,7 +80,7 @@ export function useFirstSteps() {
 
     // Pendant le chargement, on reste en mode simple (cas le plus probable
     // pour un compte récent) ; en cas d'erreur, on n'enlève rien.
-    const active = candidate && !isError && !hasRealDocument;
+    const active = candidate && !isError && (!hasRealDocument || onQuoteForm);
 
     return { active, showAll };
 }
