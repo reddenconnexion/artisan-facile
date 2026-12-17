@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     extractReferenceNorm, referenceKey, normalizeParsedOrder, orderTotals, linePrices,
     labelSimilarity, suggestItemMatches, suggestQuoteForLine, guessQuoteFromText,
+    suggestChantiers, planAutoAttach, looksLikeStock,
     splitFees, buildPurchaseRows, buildOrderHeader, buildLibraryCostUpdates, STOCK,
 } from './supplierOrder';
 
@@ -183,5 +184,81 @@ describe('buildLibraryCostUpdates', () => {
         const u = buildLibraryCostUpdates([{ label: 'Disj', reference: '406774', unitPrice: 7.2 }], library, { pricesIncludeVat: true, costIncludesVat: true, supplier: 'Rexel' });
         expect(u).toEqual([{ id: 1, buying_price: 7.2, supplier: 'Rexel' }]);
         expect(buildLibraryCostUpdates([{ label: 'Hublot LED', unitPrice: 15 }], library, { pricesIncludeVat: false, costIncludesVat: false, supplier: '' })).toEqual([]);
+    });
+});
+
+describe('imputation automatique', () => {
+    const items = [
+        { id: 1, quote_id: 7, description: 'Interrupteur différentiel 40A type A', status: 'pending' },
+        { id: 2, quote_id: 7, description: 'Tableau 3 rangées 13 modules', status: 'pending' },
+        { id: 3, quote_id: 9, description: 'Spot LED encastré', reference: 'LEG069768L', status: 'ordered' },
+        { id: 4, quote_id: 9, description: 'Goulotte 40x16 blanche', status: 'received' },
+        { id: 5, quote_id: 12, description: 'Spot LED encastré', status: 'pending' },
+    ];
+
+    it('reconnaît le chantier par libellé quand la liste du devis n\'a pas de référence', () => {
+        expect(suggestQuoteForLine({ label: 'Legrand interrupteur differentiel 40A 30mA type A' }, items)).toBe(7);
+    });
+
+    it('la référence l\'emporte sur un libellé commun à deux chantiers', () => {
+        expect(suggestQuoteForLine({ reference: '069768L', label: 'Spot LED encastré' }, items)).toBe(9);
+        expect(suggestQuoteForLine({ label: 'Spot LED encastré' }, items)).toBeNull();
+    });
+
+    it('ignore les lignes déjà réglées, déjà reçues ou d\'un chantier fermé', () => {
+        expect(suggestQuoteForLine({ reference: '069768L', label: 'x' }, items, new Set([3]))).toBeNull();
+        expect(suggestQuoteForLine({ label: 'Goulotte 40x16 blanche' }, items)).toBeNull();
+        expect(suggestQuoteForLine({ label: 'Tableau 3 rangées 13 modules' }, items, new Set(), new Set([9]))).toBeNull();
+    });
+
+    it('repère le stock dans le libellé', () => {
+        expect(looksLikeStock('Frais de port (part STOCK, commande 12)')).toBe(true);
+        expect(looksLikeStock('Prise Oteo (stock atelier)')).toBe(true);
+        expect(looksLikeStock('Destockage prise')).toBe(false);
+    });
+
+    const order = [
+        { key: 'a', label: 'Tableau 3 rangées 13 modules' },
+        { key: 'b', label: 'Wago 221 boîte de 100' },
+        { key: 'c', label: 'Vis placo (stock)' },
+    ];
+
+    it('à l\'import, les lignes sans indice suivent le chantier des autres', () => {
+        const m = suggestChantiers(order, { items, spread: true });
+        expect([m.get('a'), m.get('b'), m.get('c')]).toEqual([7, 7, STOCK]);
+    });
+
+    it('le chantier nommé dans le mail passe avant celui des autres lignes', () => {
+        const m = suggestChantiers(order, { items, spread: true, fallbackQuoteId: 12 });
+        expect([m.get('a'), m.get('b')]).toEqual([7, 12]);
+    });
+
+    it('ne devine rien quand les lignes désignent deux chantiers', () => {
+        const m = suggestChantiers([...order, { key: 'd', reference: '069768L', label: 'Spot' }], { items, spread: true });
+        expect(m.get('b')).toBeUndefined();
+    });
+
+    it('sans étalement, seules les lignes reconnues sont imputées', () => {
+        expect(suggestChantiers(order, { items }).has('b')).toBe(false);
+    });
+
+    it('planAutoAttach : ligne prévue, ligne en plus, stock, et une ligne prévue ne sert qu\'une fois', () => {
+        const plan = planAutoAttach([
+            { id: 100, product_name: 'Tableau 3 rangées 13 modules' },
+            { id: 101, product_name: 'Tableau 3 rangees 13 modules blanc' },
+            { id: 102, product_name: 'Wago 221' },
+            { id: 103, product_name: 'Remise (part stock)' },
+        ], items);
+        expect(plan).toEqual([
+            { id: 100, action: 'link', quoteId: 7, itemId: 2 },
+            { id: 101, action: 'attach', quoteId: 7, itemId: null },
+            { id: 103, action: 'ignore', quoteId: null, itemId: null },
+        ]);
+    });
+
+    it('planAutoAttach : pas de chantier chiffré après l\'achat', () => {
+        const buy = [{ id: 100, product_name: 'Tableau 3 rangées 13 modules', purchase_date: '2026-05-25' }];
+        expect(planAutoAttach(buy, items, new Set(), [{ id: 7, date: '2026-09-01' }])).toEqual([]);
+        expect(planAutoAttach(buy, items, new Set(), [{ id: 7, date: '2026-05-02' }])).toHaveLength(1);
     });
 });

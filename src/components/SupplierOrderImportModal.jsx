@@ -13,7 +13,7 @@ import {
     useOpenChantiers, useSupplierPurchases, useInvalidateSupplierOrders, linkedItemIds,
 } from '../hooks/useSupplierOrders';
 import {
-    normalizeParsedOrder, orderTotals, suggestItemMatches, suggestQuoteForLine, guessQuoteFromText,
+    normalizeParsedOrder, orderTotals, suggestItemMatches, suggestChantiers, guessQuoteFromText,
     buildPurchaseRows, buildOrderHeader, buildLibraryCostUpdates, chantierLabel, STOCK,
 } from '../utils/supplierOrder';
 
@@ -43,6 +43,7 @@ const SupplierOrderImportModal = ({ open, onClose, defaultQuoteId = null, onSave
     const [order, setOrder] = useState(null);
     const [busy, setBusy] = useState(false);
     const [updateLibrary, setUpdateLibrary] = useState(true);
+    const [autoCount, setAutoCount] = useState(0);
 
     useEffect(() => {
         if (!open) return;
@@ -85,8 +86,19 @@ const SupplierOrderImportModal = ({ open, onClose, defaultQuoteId = null, onSave
             const parsed = await extractSupplierOrder(rawText);
             const o = normalizeParsedOrder(parsed);
             if (o.lines.length === 0) throw new Error('Aucun article trouvé dans ce mail.');
-            const guessed = defaultId ?? guessQuoteFromText(rawText, chantiers);
-            o.lines = o.lines.map((l) => ({ ...l, quoteId: suggestQuoteForLine(l, procItems) ?? guessed ?? null }));
+            // Chaque ligne part seule sur son chantier : celui que sa référence
+            // ou son libellé désigne, sinon celui du mail ou des autres lignes.
+            const quoteIds = new Set(chantiers.map((q) => q.id));
+            if (defaultId != null) quoteIds.add(defaultId);
+            const auto = suggestChantiers(o.lines, {
+                items: procItems,
+                alreadyLinked: linked,
+                quoteIds,
+                fallbackQuoteId: defaultId ?? guessQuoteFromText(rawText, chantiers),
+                spread: true,
+            });
+            o.lines = o.lines.map((l) => ({ ...l, quoteId: auto.get(l.key) ?? null }));
+            setAutoCount(o.lines.filter((l) => l.quoteId != null).length);
             setOrder(o);
             setStep('review');
         } catch (err) {
@@ -289,6 +301,15 @@ const SupplierOrderImportModal = ({ open, onClose, defaultQuoteId = null, onSave
                                     </select>
                                 </label>
                             </div>
+
+                            {autoCount > 0 && (
+                                <p className="text-sm text-emerald-700 dark:text-emerald-400 flex items-start gap-1.5">
+                                    <Sparkles className="w-4 h-4 mt-0.5 shrink-0" />
+                                    {autoCount === order.lines.length
+                                        ? 'Toutes les lignes sont imputées automatiquement. Un coup d’œil et vous enregistrez.'
+                                        : `${autoCount} ligne${autoCount > 1 ? 's' : ''} sur ${order.lines.length} imputée${autoCount > 1 ? 's' : ''} automatiquement. Les autres restent à choisir.`}
+                                </p>
+                            )}
 
                             <label className="block text-xs text-gray-500">Tout imputer à
                                 <select className={inputCls} value="" onChange={(e) => e.target.value !== '__' && assignAll(e.target.value)}>
