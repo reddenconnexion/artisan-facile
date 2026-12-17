@@ -10,14 +10,16 @@
 //      lieux (après son pointage) : Google d'abord, puis Facebook et
 //      PagesJaunes pour un client qui a déjà été sollicité ou déjà laissé un
 //      avis Google (second chantier chez lui).
-//   4. Résumer la journée le soir (notification).
+//   4. Prendre des nouvelles d'un ancien client, six mois ou un an après son
+//      dernier chantier (désactivé par défaut : l'artisan l'active).
+//   5. Résumer la journée le soir (notification).
 //
 // Logique pure, sans accès réseau : la même source sert l'Edge Function
 // `autopilot-run` (qui envoie) et l'appli (qui montre ce qui partirait).
 
 import { clientGreetingName } from './clientGreeting.js';
 import { formatDate, formatPrice } from './format.js';
-import { idsBilledByChildren, invoiceReminderStatus, buildInvoiceReminderEmail, invoiceReference } from './unpaidInvoices.js';
+import { idsBilledByChildren, invoiceReminderStatus, buildInvoiceReminderEmail, invoiceReference, isUnpaidInvoice } from './unpaidInvoices.js';
 import { renderTemplate } from './mailTemplate.js';
 
 export { renderTemplate };
@@ -28,9 +30,13 @@ export const AUTOPILOT_DEFAULTS = {
     invoices: true,
     reviews: true,
     summary: true,
-    // Relances de devis, rappels de factures et demandes d'avis : 'auto' (ils
-    // partent seuls) ou 'validation' (ils attendent le feu vert de l'artisan
-    // dans l'écran Pilote).
+    // Nouvelles d'un ancien client : jamais lancé d'office (un nouveau type de
+    // mail ne part pas chez les clients d'un artisan sans qu'il l'ait choisi).
+    checkins: false,
+    checkin_months: 6,
+    // Relances de devis, rappels de factures, demandes d'avis et prises de
+    // nouvelles : 'auto' (ils partent seuls) ou 'validation' (ils attendent le
+    // feu vert de l'artisan dans l'écran Pilote).
     relances_mode: 'auto',
 };
 
@@ -38,7 +44,7 @@ export const AUTOPILOT_DEFAULTS = {
 export const relancesNeedApproval = (settings) => readAutopilotSettings(settings).relances_mode === 'validation';
 
 /** Types de mails soumis au feu vert en mode « après vérification ». */
-export const APPROVAL_KINDS = ['quote_followup', 'invoice_reminder', 'review_request'];
+export const APPROVAL_KINDS = ['quote_followup', 'invoice_reminder', 'review_request', 'client_checkin'];
 
 /** Réglages de l'artisan complétés par les valeurs par défaut. */
 export const readAutopilotSettings = (raw) => ({ ...AUTOPILOT_DEFAULTS, ...(raw && typeof raw === 'object' ? raw : {}) });
@@ -48,7 +54,7 @@ export const DEFAULT_FOLLOW_UP_STEPS = [
     { delay: 7, label: 'Première relance', context: 'Vérifier que le devis a bien été reçu et proposer de répondre à toute question immédiate.' },
     { delay: 7, label: 'Deuxième relance', context: 'Apporter de la valeur : partager un cas client similaire, une précision technique ou un comparatif pour aider à la décision.' },
     { delay: 7, label: 'Troisième relance', context: 'Proposer un appel téléphonique ou un contact via un autre canal (LinkedIn) pour lever les derniers freins.' },
-    { delay: 13, label: 'Message de clôture', context: 'Informer que le devis va être archivé sous peu et proposer un recontact futur si le projet se concrétise.' },
+    { delay: 13, label: 'Message de clôture', context: "Informer que le devis va être archivé sous peu, proposer un recontact futur si le projet se concrétise, et demander sans insister ce qui a pesé dans la décision si le client a fait un autre choix." },
 ];
 
 export const TIME_ZONE = 'Europe/Paris';
@@ -212,6 +218,7 @@ export const QUOTE_PLACEHOLDERS = ['client', 'devis', 'montant', 'date', 'lien',
 const QUOTE_OPTIONAL = ['lien', 'telephone', 'validite'];
 
 const LINK_LINE = 'Vous pouvez le consulter et le signer en ligne ici : {lien}';
+const LOST_REASON_LINE = "Et si vous avez finalement fait un autre choix, aucun souci : un mot en réponse pour me dire ce qui a pesé (le prix, le délai, un autre artisan, un projet reporté…) m'aiderait beaucoup à m'améliorer.";
 
 export const DEFAULT_QUOTE_TEMPLATES = {
     first: {
@@ -239,6 +246,9 @@ export const DEFAULT_QUOTE_TEMPLATES = {
             'Sans nouvelles de votre part, je vais classer ce dossier prochainement. ' +
             "Si votre projet est toujours d'actualité, même plus tard, il suffit de répondre à ce message ou de m'appeler : je reprendrai le dossier avec plaisir.\n" +
             'Mon numéro : {telephone}\n\n' +
+            // Seul moyen de savoir pourquoi un devis n'aboutit pas : le demander,
+            // une fois, au moment de classer le dossier.
+            `${LOST_REASON_LINE}\n\n` +
             LINK_LINE,
     },
     resume: {
@@ -495,6 +505,134 @@ export const buildReviewRequestEmail = (invoice, { client, profile, reviewUrl, s
     };
 };
 
+// ── 4. Nouvelles d'un ancien client ──────────────────────────────────────────
+//
+// Six mois (ou un an) après son dernier chantier, un message pour savoir si
+// tout va bien et rester en tête pour le prochain projet. Les travaux
+// suivants viennent le plus souvent d'anciens clients : encore faut-il leur
+// faire signe.
+//
+// Qui : un client pour qui un chantier est terminé (étape « terminé », devis
+// payé ou facture finale payée), sans rien depuis (aucun devis, facture,
+// relance ni paiement), qui ne doit rien et n'a aucun chantier en cours ni
+// projet reporté. Un seul message par chantier ; s'il refait travailler
+// l'artisan, le compteur repart du nouveau chantier.
+//
+// Jamais d'office : l'artisan l'active (réglage `checkins`). Et jamais en
+// rafale : trois par jour au plus, le temps d'écouler les anciens clients.
+
+export const CHECKIN_MONTH_OPTIONS = [6, 12];
+export const CHECKIN_DAYS = { 6: 182, 12: 365 };
+export const MAX_CHECKINS_PER_DAY = 3;
+
+/** Délai choisi par l'artisan (6 mois par défaut). */
+export const readCheckinMonths = (settings) => {
+    const months = Number(readAutopilotSettings(settings).checkin_months);
+    return CHECKIN_MONTH_OPTIONS.includes(months) ? months : 6;
+};
+
+const SIGNED_DOC_STATUSES = ['accepted', 'billed', 'paid'];
+const IN_FLIGHT_STAGES = ['planned', 'material_order', 'in_progress'];
+const isQuoteDoc = (doc) => (doc?.type || 'quote') === 'quote';
+
+/** Facture finale payée d'un devis (ni acompte ni situation). */
+const hasPaidFinalInvoice = (quote, docs) => docs.some((d) => d.type === 'invoice' && d.parent_id === quote.id
+    && d.status === 'paid' && !PARTIAL_INVOICE_RE.test(d.title || ''));
+
+/**
+ * Le travail de ce document est-il terminé ? Un devis : étape « terminé »,
+ * devis payé ou facture finale payée. Une facture directe (dépannage sans
+ * devis) : payée.
+ */
+const isWorkDone = (doc, docs) => {
+    if (!SIGNED_DOC_STATUSES.includes(doc.status)) return false;
+    if (isQuoteDoc(doc)) return isChantierFinished(doc) || doc.status === 'paid' || hasPaidFinalInvoice(doc, docs);
+    if (doc.type === 'invoice') return doc.status === 'paid' && doc.parent_id == null && !PARTIAL_INVOICE_RE.test(doc.title || '');
+    return false;
+};
+
+/** Dernier signe de vie d'un document : fin du chantier, paiement, signature, relance, ou sa date. */
+const lastDocDay = (doc) => [doc.work_completed_at, doc.paid_at, doc.signed_at, doc.last_followup_at, doc.date || doc.created_at]
+    .map(dayNumber).filter((n) => n != null).reduce((max, n) => Math.max(max, n), -Infinity);
+
+/**
+ * Anciens clients à qui prendre des nouvelles aujourd'hui, celui qui attend
+ * depuis le plus longtemps d'abord.
+ *
+ * @param {object[]} docs  devis et factures, avec `clients` joint
+ * @param {{ months?: number, now?: Date }} [options]
+ * @returns {{ doc: object, client_id: *, days: number }[]}  `doc` : le chantier
+ *   terminé le plus récent du client (il donne son intitulé au message).
+ */
+export const dueClientCheckins = (docs, { months = 6, now = new Date() } = {}) => {
+    const list = (Array.isArray(docs) ? docs : []).filter((d) => d && d.client_id != null);
+    const today = dayNumber(now);
+    const minDays = CHECKIN_DAYS[months] || CHECKIN_DAYS[6];
+    const billedIds = idsBilledByChildren(list);
+
+    const byClient = new Map();
+    for (const doc of list) {
+        if (!byClient.has(doc.client_id)) byClient.set(doc.client_id, []);
+        byClient.get(doc.client_id).push(doc);
+    }
+
+    const due = [];
+    for (const [clientId, clientDocs] of byClient) {
+        // De l'argent encore dû : c'est l'affaire des rappels de factures.
+        if (clientDocs.some((d) => isUnpaidInvoice(d) && !billedIds.has(d.id))) continue;
+        // Projet reporté par le client : le mail de reprise s'en charge.
+        if (clientDocs.some((d) => dayNumber(d.relance_snoozed_until) > today)) continue;
+        // Chantier signé pas encore terminé : on ne demande pas « tout va bien ? ».
+        const signedQuotes = clientDocs.filter((d) => isQuoteDoc(d) && !d.archived_at
+            && (SIGNED_DOC_STATUSES.includes(d.status) || (d.signed_at && d.status === 'sent')));
+        if (signedQuotes.some((d) => IN_FLIGHT_STAGES.includes(d.work_stage || 'planned') && !isWorkDone(d, clientDocs))) continue;
+
+        const done = clientDocs.filter((d) => isWorkDone(d, clientDocs));
+        if (done.length === 0) continue; // jamais été client
+
+        const lastDay = clientDocs.reduce((max, d) => Math.max(max, lastDocDay(d)), -Infinity);
+        if (!Number.isFinite(lastDay) || today - lastDay < minDays) continue;
+
+        // Le chantier dont on parle : le dernier devis terminé, à défaut la
+        // dernière facture directe.
+        const latest = (rows) => rows.reduce((best, d) => (!best || lastDocDay(d) > lastDocDay(best) ? d : best), null);
+        const anchor = latest(done.filter(isQuoteDoc)) || latest(done);
+        due.push({ doc: anchor, client_id: clientId, days: today - lastDay });
+    }
+    return due.sort((a, b) => b.days - a.days || String(a.client_id).localeCompare(String(b.client_id)));
+};
+
+// Modèle du message, modifiable par l'artisan (réglages du pilote :
+// checkin_subject / checkin_body). Repères remplacés à l'envoi :
+//   {client}     → « Mme Lafitte »
+//   {chantier}   → « Pose de prises extérieures » (intitulé du devis), ou « vos travaux »
+//   {telephone}  → le téléphone de l'artisan (ligne retirée s'il est absent)
+//   {entreprise} → le nom de l'entreprise
+export const CHECKIN_PLACEHOLDERS = ['{client}', '{chantier}', '{telephone}', '{entreprise}'];
+
+export const DEFAULT_CHECKIN_SUBJECT = 'Tout se passe bien depuis les travaux ?';
+export const DEFAULT_CHECKIN_BODY = 'Bonjour {client},\n\n' +
+    "Cela fait maintenant quelques mois que je suis intervenu chez vous pour {chantier}. Je prends simplement de vos nouvelles : tout fonctionne comme prévu ?\n\n" +
+    "S'il y a le moindre souci ou une question, dites-le moi en répondant à ce message : je préfère le savoir, et je repasse si besoin.\n\n" +
+    "Et si vous avez un autre projet en tête, même pour plus tard, je suis à votre disposition pour en parler.\n" +
+    'Mon numéro : {telephone}';
+
+export const buildClientCheckinEmail = (doc, { client, profile, settings } = {}) => {
+    const cfg = readAutopilotSettings(settings);
+    const vars = {
+        client: clientGreetingName(client?.name, 'fr', client?.civility) || '',
+        chantier: doc?.title ? `« ${doc.title} »` : 'vos travaux',
+        telephone: profile?.phone || '',
+        entreprise: profile?.company_name || profile?.full_name || 'votre artisan',
+    };
+    const subjectTpl = String(cfg.checkin_subject || '').trim() || DEFAULT_CHECKIN_SUBJECT;
+    const bodyTpl = String(cfg.checkin_body || '').trim() || DEFAULT_CHECKIN_BODY;
+    return {
+        subject: renderTemplate(subjectTpl, vars, ['telephone']),
+        body: `${renderTemplate(bodyTpl, vars, ['telephone'])}\n\n${signatureLines(profile)}`,
+    };
+};
+
 // ── Plan d'une exécution ─────────────────────────────────────────────────────
 
 /**
@@ -536,6 +674,7 @@ export const actionKey = (kind, refId, step) => `${kind}:${refId}:${step}`;
  * @param {Set<*>} [p.contactedToday] clients déjà contactés aujourd'hui
  * @param {Map<*, Set<string>>|Set<*>} [p.reviewedClients] plateformes d'avis déjà demandées, par client (cf. reviewedClientsMap)
  * @param {number} [p.sentToday]      e-mails déjà envoyés aujourd'hui
+ * @param {number} [p.checkinsToday]  prises de nouvelles déjà envoyées aujourd'hui
  * @param {string} [p.appUrl]         adresse de l'appli (liens de signature)
  * @param {Date} [p.now]
  * @param {boolean} [p.preview]       aperçu : ignore l'interrupteur et le plafond
@@ -547,7 +686,7 @@ export const actionKey = (kind, refId, step) => `${kind}:${refId}:${step}`;
  */
 export const planAutopilotRun = ({
     settings, profile, docs, steps, doneKeys = new Set(), contactedToday = new Set(),
-    reviewedClients = new Set(), sentToday = 0, appUrl = '', now = new Date(), preview = false, drafts = [],
+    reviewedClients = new Set(), sentToday = 0, checkinsToday = 0, appUrl = '', now = new Date(), preview = false, drafts = [],
 }) => {
     const cfg = readAutopilotSettings(settings);
     const actions = [];
@@ -588,7 +727,7 @@ export const planAutopilotRun = ({
         if (!action.skipped) contacted.add(action.client_id);
     };
 
-    // L'argent dû d'abord, puis les devis, puis les avis.
+    // L'argent dû d'abord, puis les devis, puis les avis, puis les anciens clients.
     if (cfg.invoices) {
         for (const doc of list) {
             const due = dueInvoiceReminder(doc, billedIds, now);
@@ -639,6 +778,25 @@ export const planAutopilotRun = ({
             if (!platform) continue; // avis déjà demandés ou laissés partout
             push(reviewAction(doc, { client, profile, platform, key, settings: cfg }));
             askedThisRun.add(doc.client_id);
+        }
+    }
+
+    if (cfg.checkins) {
+        // Trois par jour au plus, envoyés ou en attente de feu vert : la liste
+        // des anciens clients s'écoule sur plusieurs jours, sans rafale. Un
+        // message retenu par l'artisan (« Ne pas envoyer ») ne prend pas de place.
+        let room = Math.max(0, MAX_CHECKINS_PER_DAY - checkinsToday);
+        for (const { doc } of dueClientCheckins(list, { months: readCheckinMonths(cfg), now })) {
+            const key = actionKey('client_checkin', doc.id, 1);
+            if (doneKeys.has(key)) continue;
+            const held = Boolean(draftByKey.get(key)?.skipped);
+            if (room <= 0 && !held) continue;
+            const client = reachable(doc);
+            if (!client) continue;
+            const { subject, body } = buildClientCheckinEmail(doc, { client, profile, settings: cfg });
+            const before = actions.length + awaitingApproval.length;
+            push({ kind: 'client_checkin', key, quote_id: doc.id, client_id: doc.client_id, step: 1, to: client.email.trim(), subject, body, amount: 0, label: 'Ancien client' });
+            if (!held && actions.length + awaitingApproval.length > before) room -= 1;
         }
     }
 
@@ -740,11 +898,13 @@ export const summarizeActions = (rows = []) => {
     const quotes = of('quote_followup');
     const invoices = of('invoice_reminder');
     const reviews = of('review_request');
+    const checkins = of('client_checkin');
     return {
         quotes: { count: quotes.length, amount: sum(quotes) },
         invoices: { count: invoices.length, amount: sum(invoices) },
         reviews: { count: reviews.length },
-        total: quotes.length + invoices.length + reviews.length,
+        checkins: { count: checkins.length },
+        total: quotes.length + invoices.length + reviews.length + checkins.length,
     };
 };
 
@@ -760,6 +920,7 @@ export const buildEveningSummary = ({ sent = [], signed = [], paid = [], needsAr
     if (s.quotes.count) lines.push(`📨 ${plural(s.quotes.count, 'devis relancé', 'devis relancés')} (${euros(s.quotes.amount)})`);
     if (s.invoices.count) lines.push(`💶 ${plural(s.invoices.count, 'rappel de facture envoyé', 'rappels de facture envoyés')} (${euros(s.invoices.amount)})`);
     if (s.reviews.count) lines.push(`⭐ ${plural(s.reviews.count, "demande d'avis envoyée", "demandes d'avis envoyées")}`);
+    if (s.checkins.count) lines.push(`👋 ${plural(s.checkins.count, 'ancien client recontacté', 'anciens clients recontactés')}`);
     if (awaitingApproval.length) lines.push(`📝 ${plural(awaitingApproval.length, 'mail attend', 'mails attendent')} votre feu vert`);
     if (needsArtisan.length) lines.push(`⚠️ ${plural(needsArtisan.length, 'facture très en retard attend', 'factures très en retard attendent')} votre décision`);
     if (lines.length === 0) return null;

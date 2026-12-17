@@ -6,6 +6,7 @@ import {
     buildManualQuoteFollowUp, computeAutopilotGains, nextSendTime, sendTimeLabel, applyDraft,
     buildEveningSummary, summarizeActions, readAutopilotSettings, actionKey,
     DEFAULT_FOLLOW_UP_STEPS, MAX_EMAILS_PER_DAY, nextReviewPlatform, reviewedClientsMap,
+    dueClientCheckins, buildClientCheckinEmail, readCheckinMonths, MAX_CHECKINS_PER_DAY,
 } from './autopilot';
 
 // Mardi 10 novembre 2026, 10 h à Paris (9 h UTC).
@@ -563,8 +564,9 @@ describe('résumés', () => {
         const s = summarizeActions([
             { kind: 'quote_followup', amount: 1000 }, { kind: 'quote_followup', amount: 500 },
             { kind: 'invoice_reminder', amount: 650 }, { kind: 'review_request', amount: 0 },
+            { kind: 'client_checkin', amount: 0 },
         ]);
-        expect(s).toEqual({ quotes: { count: 2, amount: 1500 }, invoices: { count: 1, amount: 650 }, reviews: { count: 1 }, total: 4 });
+        expect(s).toEqual({ quotes: { count: 2, amount: 1500 }, invoices: { count: 1, amount: 650 }, reviews: { count: 1 }, checkins: { count: 1 }, total: 5 });
     });
 
     it('notification du soir en mots simples', () => {
@@ -577,5 +579,185 @@ describe('résumés', () => {
         expect(summary.body).toContain('2 devis relancés');
         expect(summary.body).toMatch(/4\s200 €/);
         expect(buildEveningSummary({})).toBeNull();
+    });
+
+    it('le point du soir compte les anciens clients recontactés', () => {
+        const summary = buildEveningSummary({ sent: [{ kind: 'client_checkin', amount: 0 }, { kind: 'client_checkin', amount: 0 }] });
+        expect(summary.body).toContain('2 anciens clients recontactés');
+    });
+});
+
+describe('dernier message de relance : pourquoi le devis n\'a pas abouti', () => {
+    const last = { index: 3, isLast: true };
+
+    it('demande au client ce qui a pesé, une fois, avant de classer le dossier', () => {
+        const { body } = buildQuoteFollowUpEmail(quote(), last, { client: client(10), profile, link: 'https://app/q/tok', now: NOW });
+        expect(body).toContain('je vais classer ce dossier');
+        expect(body).toContain('un autre choix');
+        expect(body).toContain('ce qui a pesé');
+        // La question passe avant le lien de signature, qui reste en fin de message.
+        expect(body.indexOf('ce qui a pesé')).toBeLessThan(body.indexOf('https://app/q/tok'));
+    });
+
+    it('ne pose pas la question dans les relances précédentes', () => {
+        for (const due of [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 0, resumed: true }]) {
+            const { body } = buildQuoteFollowUpEmail(quote(), due, { client: client(10), profile, link: 'https://app/q/tok', now: NOW });
+            expect(body).not.toContain('ce qui a pesé');
+        }
+    });
+
+    it('laisse intact le dernier message réécrit par l\'artisan', () => {
+        const settings = { quote_templates: { last: { body: 'Bonjour {client},\n\nDernier message.' } } };
+        const { body } = buildQuoteFollowUpEmail(quote(), last, { client: client(10), profile, settings, now: NOW });
+        expect(body).toContain('Dernier message.');
+        expect(body).not.toContain('ce qui a pesé');
+    });
+
+    it('la consigne par défaut de la dernière étape le prévoit aussi', () => {
+        expect(DEFAULT_FOLLOW_UP_STEPS[DEFAULT_FOLLOW_UP_STEPS.length - 1].context).toContain('ce qui a pesé');
+    });
+});
+
+describe('nouvelles d\'un ancien client', () => {
+    // NOW = 10 novembre 2026. Chantier terminé le 1er avril : 223 jours.
+    const doneQuote = (extra = {}) => quote({
+        id: 100, status: 'accepted', date: '2026-03-10', signed_at: '2026-03-12T10:00:00Z',
+        work_stage: 'completed', work_completed_at: '2026-04-01T16:00:00Z', title: 'Rénovation du tableau',
+        client_id: 40, clients: client(40), ...extra,
+    });
+    const settings = { enabled: true, checkins: true };
+    const base = { settings, profile, now: NOW, appUrl: 'https://app.artisanfacile.fr/' };
+    const kinds = (plan) => plan.actions.map(a => a.kind);
+
+    it('désactivé par défaut, même pilote activé et même en aperçu', () => {
+        expect(readAutopilotSettings(null).checkins).toBe(false);
+        expect(planAutopilotRun({ ...base, settings: { enabled: true }, docs: [doneQuote()] }).actions).toEqual([]);
+        expect(planAutopilotRun({ ...base, settings: {}, docs: [doneQuote()], preview: true }).actions).toEqual([]);
+    });
+
+    it('propose un message six mois après la fin du chantier', () => {
+        const { actions } = planAutopilotRun({ ...base, docs: [doneQuote()] });
+        expect(actions).toHaveLength(1);
+        const [a] = actions;
+        expect(a.kind).toBe('client_checkin');
+        expect(a.key).toBe(actionKey('client_checkin', 100, 1));
+        expect(a.quote_id).toBe(100);
+        expect(a.to).toBe('client40@exemple.fr');
+        expect(a.body).toContain('Bonjour Mme Lafitte,');
+        expect(a.body).toContain('« Rénovation du tableau »');
+        expect(a.body).toContain('Mon numéro : 06 00 00 00 00');
+        expect(a.body).toContain('Cordialement,');
+    });
+
+    it('pas avant six mois, et selon le délai choisi', () => {
+        const recent = doneQuote({ date: '2026-06-10', signed_at: '2026-06-12T10:00:00Z', work_completed_at: '2026-07-01T16:00:00Z' });
+        expect(dueClientCheckins([recent], { months: 6, now: NOW })).toEqual([]);
+        expect(dueClientCheckins([doneQuote()], { months: 6, now: NOW })).toHaveLength(1);
+        expect(dueClientCheckins([doneQuote()], { months: 12, now: NOW })).toEqual([]);
+        expect(planAutopilotRun({ ...base, settings: { ...settings, checkin_months: 12 }, docs: [doneQuote()] }).actions).toEqual([]);
+        expect(readCheckinMonths({ checkin_months: 12 })).toBe(12);
+        expect(readCheckinMonths({ checkin_months: 3 })).toBe(6);
+        expect(readCheckinMonths(null)).toBe(6);
+    });
+
+    it('compte depuis le dernier signe de vie du client, tous documents confondus', () => {
+        // Un devis envoyé en septembre au même client : pas un « ancien » client.
+        const newQuote = quote({ id: 101, status: 'sent', date: '2026-09-20', client_id: 40, clients: client(40) });
+        expect(dueClientCheckins([doneQuote(), newQuote], { now: NOW })).toEqual([]);
+        // Une facture finale payée en juillet repousse d'autant.
+        const paidLate = invoice({ id: 102, status: 'paid', date: '2026-04-02', paid_at: '2026-07-20T10:00:00Z', parent_id: 100, client_id: 40, clients: client(40) });
+        expect(dueClientCheckins([doneQuote(), paidLate], { now: NOW })).toEqual([]);
+    });
+
+    it('jamais à un client qui doit de l\'argent, a un chantier en cours ou un projet reporté', () => {
+        const unpaid = invoice({ id: 103, status: 'sent', date: '2026-03-01', valid_until: '2026-03-31', client_id: 40, clients: client(40) });
+        expect(dueClientCheckins([doneQuote(), unpaid], { now: NOW })).toEqual([]);
+
+        const inProgress = quote({ id: 104, status: 'accepted', date: '2026-02-01', signed_at: '2026-02-03T10:00:00Z', work_stage: 'in_progress', client_id: 40, clients: client(40) });
+        expect(dueClientCheckins([doneQuote(), inProgress], { now: NOW })).toEqual([]);
+
+        const postponed = quote({ id: 105, status: 'sent', date: '2026-02-01', relance_postponed: true, relance_snoozed_until: '2027-03-01', client_id: 40, clients: client(40) });
+        expect(dueClientCheckins([doneQuote(), postponed], { now: NOW })).toEqual([]);
+    });
+
+    it('jamais à un prospect qui n\'a rien signé', () => {
+        const oldProspect = quote({ id: 106, status: 'sent', date: '2026-02-01', client_id: 41, clients: client(41) });
+        expect(dueClientCheckins([oldProspect], { now: NOW })).toEqual([]);
+    });
+
+    it('sans étape « terminé » : la facture finale payée fait foi, pas un acompte', () => {
+        const signed = quote({ id: 110, status: 'accepted', date: '2026-02-10', signed_at: '2026-02-11T10:00:00Z', work_stage: 'planned', title: 'Pose de prises', client_id: 42, clients: client(42) });
+        const deposit = invoice({ id: 111, status: 'paid', date: '2026-02-12', paid_at: '2026-02-13T10:00:00Z', parent_id: 110, title: "Facture d'acompte - Pose de prises", client_id: 42, clients: client(42) });
+        const final = invoice({ id: 112, status: 'paid', date: '2026-03-20', paid_at: '2026-03-25T10:00:00Z', parent_id: 110, title: 'Facture de solde - Pose de prises', client_id: 42, clients: client(42) });
+        expect(dueClientCheckins([signed, deposit], { now: NOW })).toEqual([]); // chantier pas terminé
+        const due = dueClientCheckins([signed, deposit, final], { now: NOW });
+        expect(due).toHaveLength(1);
+        expect(due[0].doc.id).toBe(110); // on parle du devis, pas de la facture
+    });
+
+    it('un dépannage facturé sans devis compte aussi', () => {
+        const direct = invoice({ id: 120, status: 'paid', date: '2026-03-02', paid_at: '2026-03-02T18:00:00Z', title: 'Dépannage disjoncteur', client_id: 43, clients: client(43) });
+        const due = dueClientCheckins([direct], { now: NOW });
+        expect(due.map(d => d.doc.id)).toEqual([120]);
+    });
+
+    it('un seul message par chantier, et rien pour un client en pause ou sans e-mail', () => {
+        const done = new Set([actionKey('client_checkin', 100, 1)]);
+        expect(planAutopilotRun({ ...base, docs: [doneQuote()], doneKeys: done }).actions).toEqual([]);
+        expect(planAutopilotRun({ ...base, docs: [doneQuote({ clients: client(40, { autopilot_paused: true }) })] }).actions).toEqual([]);
+        expect(planAutopilotRun({ ...base, docs: [doneQuote({ clients: client(40, { email: '' }) })] }).actions).toEqual([]);
+    });
+
+    it('trois par jour au plus, le client qui attend depuis le plus longtemps d\'abord', () => {
+        const docs = Array.from({ length: 8 }, (_, i) => doneQuote({
+            id: 200 + i, client_id: 60 + i, clients: client(60 + i),
+            date: `2026-03-${String(10 + i).padStart(2, '0')}`, signed_at: null, work_completed_at: `2026-04-${String(1 + i).padStart(2, '0')}T16:00:00Z`,
+        }));
+        const first = planAutopilotRun({ ...base, docs });
+        expect(first.actions.map(a => a.quote_id)).toEqual([200, 201, 202]);
+        expect(first.actions).toHaveLength(MAX_CHECKINS_PER_DAY);
+        // Deux déjà partis aujourd'hui : il en reste un.
+        const doneKeys = new Set([actionKey('client_checkin', 200, 1), actionKey('client_checkin', 201, 1)]);
+        expect(planAutopilotRun({ ...base, docs, doneKeys, checkinsToday: 2 }).actions.map(a => a.quote_id)).toEqual([202]);
+        // Même en aperçu, pas plus de trois à la fois.
+        expect(planAutopilotRun({ ...base, docs, preview: true }).actions).toHaveLength(MAX_CHECKINS_PER_DAY);
+    });
+
+    it('après vérification : attend le feu vert, et un message retenu ne bloque pas les suivants', () => {
+        const docs = Array.from({ length: 5 }, (_, i) => doneQuote({
+            id: 300 + i, client_id: 80 + i, clients: client(80 + i),
+            date: `2026-03-${String(10 + i).padStart(2, '0')}`, signed_at: null, work_completed_at: `2026-04-${String(1 + i).padStart(2, '0')}T16:00:00Z`,
+        }));
+        const validation = { ...settings, relances_mode: 'validation' };
+        const plan = planAutopilotRun({ ...base, settings: validation, docs });
+        expect(plan.actions).toEqual([]);
+        expect(plan.awaitingApproval.map(a => a.quote_id)).toEqual([300, 301, 302]);
+
+        // Le premier validé part ; le deuxième, retenu, laisse sa place au suivant.
+        const drafts = [
+            { action_key: actionKey('client_checkin', 300, 1), approved: true },
+            { action_key: actionKey('client_checkin', 301, 1), skipped: true },
+        ];
+        const next = planAutopilotRun({ ...base, settings: validation, docs, drafts });
+        expect(next.actions.map(a => a.quote_id)).toEqual([300]);
+        expect(next.awaitingApproval.map(a => a.quote_id)).toEqual([302, 303]);
+    });
+
+    it('passe après les relances et ne double pas un mail du jour au même client', () => {
+        const followUp = quote({ id: 1, client_id: 10, clients: client(10) });
+        const plan = planAutopilotRun({ ...base, docs: [doneQuote(), followUp] });
+        expect(kinds(plan)).toEqual(['quote_followup', 'client_checkin']);
+        expect(planAutopilotRun({ ...base, docs: [doneQuote()], contactedToday: new Set([40]) }).actions).toEqual([]);
+    });
+
+    it('message modifiable par l\'artisan, sans ligne orpheline', () => {
+        const custom = { checkin_subject: 'Des nouvelles - {entreprise}', checkin_body: 'Bonjour {client},\n\nTout va bien depuis {chantier} ?\nMon numéro : {telephone}' };
+        const mail = buildClientCheckinEmail({ title: 'Borne de recharge' }, { client: client(1), profile, settings: custom });
+        expect(mail.subject).toBe('Des nouvelles - Red Den Connexion');
+        expect(mail.body).toContain('Tout va bien depuis « Borne de recharge » ?');
+
+        const noPhone = buildClientCheckinEmail({}, { client: client(1), profile: { ...profile, phone: '' } });
+        expect(noPhone.body).toContain('pour vos travaux');
+        expect(noPhone.body).not.toContain('Mon numéro');
     });
 });

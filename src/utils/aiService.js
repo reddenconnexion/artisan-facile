@@ -985,7 +985,7 @@ export const generateFollowUpEmail = async (quotes, client, step, context = {}) 
         // Étape 2 — Troisième relance (J+21)
         `Message direct et orienté action (4-5 phrases). Proposer explicitement un appel téléphonique pour lever les derniers doutes — c'est souvent plus simple qu'un échange d'emails.`,
         // Étape 3 — Message de clôture (J+34)
-        `Message de clôture respectueux (4-5 phrases). Informer que le${isGrouped ? 's devis vont être archivés' : ' devis va être archivé'} prochainement. Laisser une porte ouverte pour un recontact futur, sans aucune pression. Ton chaleureux.`,
+        `Message de clôture respectueux (5-6 phrases). Informer que le${isGrouped ? 's devis vont être archivés' : ' devis va être archivé'} prochainement. Laisser une porte ouverte pour un recontact futur, sans aucune pression. Terminer par une question simple, posée une seule fois : si le client a finalement fait un autre choix, qu'est-ce qui a pesé (prix, délai, autre artisan, projet reporté) ? Préciser que sa réponse aide l'artisan à s'améliorer. Ton chaleureux.`,
     ];
 
     // Devis rouvert par le client après sa date de validité : signal d'intérêt

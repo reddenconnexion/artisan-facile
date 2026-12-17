@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, FileText, Receipt, Star, ChevronRight, Loader2 } from 'lucide-react';
+import { Bot, FileText, Receipt, Star, ChevronRight, Loader2, HeartHandshake } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { toast } from 'sonner';
@@ -12,11 +12,12 @@ import { TRIAL_DAYS } from '../utils/founderOffer';
 import AutopilotSetup from './AutopilotSetup';
 import { isAutopilotSetupDone, isSetupDismissed } from '../utils/autopilotSetup';
 
-const KIND_ICONS = { quote_followup: FileText, invoice_reminder: Receipt, review_request: Star };
+const KIND_ICONS = { quote_followup: FileText, invoice_reminder: Receipt, review_request: Star, client_checkin: HeartHandshake };
 const KIND_TEXT = {
     quote_followup: 'Devis relancé',
     invoice_reminder: 'Facture réclamée',
     review_request: 'Avis demandé',
+    client_checkin: 'Nouvelles prises',
 };
 
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
@@ -27,6 +28,7 @@ const pendingSentence = (p) => {
     if (p.quotes.count) parts.push(`${plural(p.quotes.count, 'devis', 'devis')} sans réponse (${formatCurrencyRounded(p.quotes.amount)})`);
     if (p.invoices.count) parts.push(`${plural(p.invoices.count, 'facture en retard', 'factures en retard')} (${formatCurrencyRounded(p.invoices.amount)})`);
     if (p.reviews.count) parts.push(`${plural(p.reviews.count, 'client à qui demander un avis', 'clients à qui demander un avis')}`);
+    if (p.checkins?.count) parts.push(`${plural(p.checkins.count, 'ancien client à recontacter', 'anciens clients à recontacter')}`);
     return parts.join(', ');
 };
 
@@ -168,6 +170,9 @@ const AutopilotCard = () => {
                             <Stat icon={FileText} value={week.quotes.count} label={`devis relancés${week.quotes.amount ? ` · ${formatCurrencyRounded(week.quotes.amount)}` : ''}`} />
                             <Stat icon={Receipt} value={week.invoices.count} label={`factures réclamées${week.invoices.amount ? ` · ${formatCurrencyRounded(week.invoices.amount)}` : ''}`} />
                             <Stat icon={Star} value={week.reviews.count} label="avis demandés" />
+                            {week.checkins?.count > 0 && (
+                                <Stat icon={HeartHandshake} value={week.checkins.count} label="anciens clients recontactés" />
+                            )}
                         </div>
                         <ul className="mt-3 space-y-1.5">
                             {recent.slice(0, 4).map((r) => {
