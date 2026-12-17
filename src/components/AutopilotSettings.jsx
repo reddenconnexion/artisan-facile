@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, FileText, Receipt, Star, BellRing, Loader2, Mail, AlertTriangle } from 'lucide-react';
+import { Bot, FileText, Receipt, Star, BellRing, Loader2, Mail, AlertTriangle, HeartHandshake } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAutopilot } from '../hooks/useAutopilot';
 import { formatCurrencyRounded } from '../utils/format';
-import { configuredReviewPlatforms } from '../utils/autopilot';
+import { configuredReviewPlatforms, CHECKIN_MONTH_OPTIONS, readCheckinMonths, MAX_CHECKINS_PER_DAY } from '../utils/autopilot';
 import ReviewTemplateEditor from './ReviewTemplateEditor';
+import CheckinTemplateEditor from './CheckinTemplateEditor';
 import QuoteTemplatesEditor from './QuoteTemplatesEditor';
 import InvoiceTemplatesEditor from './InvoiceTemplatesEditor';
 import RelancesModeChoice from './RelancesModeChoice';
 
 const ITEMS = [
-    { key: 'quotes', icon: FileText, title: 'Relancer mes devis pas encore signés', text: 'À J+7, J+14 et J+21, puis un dernier message avant de classer le devis.' },
+    { key: 'quotes', icon: FileText, title: 'Relancer mes devis pas encore signés', text: "À J+7, J+14 et J+21, puis un dernier message avant de classer le devis : il demande aussi au client ce qui l'a freiné." },
     { key: 'invoices', icon: Receipt, title: 'Réclamer mes factures en retard', text: "Rappel aimable 3 jours après l'échéance, puis rappel ferme 10 jours plus tard. La mise en demeure, c'est vous qui décidez." },
     { key: 'reviews', icon: Star, title: 'Demander un avis en fin de chantier', text: "Quand vous terminez le chantier et quittez les lieux (après « Je repars » si vous pointez). Google d'abord ; au chantier suivant chez le même client, Facebook puis PagesJaunes si vous avez ces liens. Jamais deux fois la même plateforme, ni celle où le client a déjà laissé un avis." },
+    { key: 'checkins', icon: HeartHandshake, title: "Prendre des nouvelles de mes anciens clients", text: `Quelques mois après son dernier chantier, un message pour savoir si tout va bien et rester en tête pour le prochain projet. Jamais à un client qui a un chantier en cours, un projet reporté ou une facture à régler. ${MAX_CHECKINS_PER_DAY} par jour au plus.` },
     { key: 'summary', icon: BellRing, title: 'Le point du soir à 18 h', text: 'Une notification : signé, payé, relancé.' },
 ];
 
@@ -113,6 +115,32 @@ const AutopilotSettings = () => {
                                 )}
                                 {key === 'invoices' && (
                                     <InvoiceTemplatesEditor settings={settings} save={save} profile={profile} />
+                                )}
+                                {key === 'checkins' && (
+                                    <>
+                                        <div className="mt-2 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Délai après le dernier chantier">
+                                            <span className="text-xs text-gray-500 dark:text-gray-400">Après le dernier chantier :</span>
+                                            {CHECKIN_MONTH_OPTIONS.map((months) => {
+                                                const selected = readCheckinMonths(settings) === months;
+                                                return (
+                                                    <button
+                                                        key={months}
+                                                        type="button"
+                                                        role="radio"
+                                                        aria-checked={selected}
+                                                        disabled={saving || !settings.enabled}
+                                                        onClick={() => update({ checkin_months: months })}
+                                                        className={`px-2.5 py-1 text-xs font-medium rounded-full border transition-colors disabled:opacity-50 ${selected
+                                                            ? 'border-green-500 bg-green-50 text-green-800 dark:bg-green-900/30 dark:text-green-300 dark:border-green-600'
+                                                            : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/40'}`}
+                                                    >
+                                                        {months === 12 ? '1 an' : `${months} mois`}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <CheckinTemplateEditor settings={settings} save={save} profile={profile} />
+                                    </>
                                 )}
                                 {key === 'summary' && (
                                     <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">

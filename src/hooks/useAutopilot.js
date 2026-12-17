@@ -55,6 +55,7 @@ const fetchAutopilotData = async (userId, profile) => {
         doneKeys: new Set(log.filter((r) => r.action_key && (r.status === 'sent' || r.day === today)).map((r) => r.action_key)),
         contactedToday: new Set(sentTodayRows.map((r) => r.client_id)),
         reviewedClients: reviewedClientsMap(reviewsRes.error ? [] : (reviewsRes.data || [])),
+        checkinsToday: sentTodayRows.filter((r) => r.kind === 'client_checkin').length,
         drafts,
         preview: true,
     });

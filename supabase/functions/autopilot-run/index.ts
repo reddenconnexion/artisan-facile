@@ -9,11 +9,13 @@
 //     (chantier terminé depuis 3 h à 7 jours, téléphone resté sans réseau).
 //     Avis : Google d'abord ; un client déjà sollicité ou qui a déjà laissé
 //     un avis Google se voit proposer Facebook, puis PagesJaunes.
+//     Si l'artisan l'a activé : prise de nouvelles d'un ancien client, six
+//     mois ou un an après son dernier chantier (trois par jour au plus).
 //   • À 18 h : résumé de la journée en notification.
 //
 // Mode « après vérification » (autopilot_settings.relances_mode =
-// 'validation') : les relances de devis, rappels de factures et demandes
-// d'avis ne partent qu'une fois validés par l'artisan dans l'écran Pilote
+// 'validation') : les relances de devis, rappels de factures, demandes
+// d'avis et prises de nouvelles ne partent qu'une fois validés par l'artisan dans l'écran Pilote
 // (autopilot_drafts.approved) ; le résumé du soir compte ceux en attente.
 //
 // Les règles (qui, quand, quel texte) vivent dans _shared/lib/autopilot.js,
@@ -56,7 +58,10 @@ const KIND_LABELS: Record<string, string> = {
     quote_followup: 'Relance automatique du devis',
     invoice_reminder: 'Rappel automatique de facture',
     review_request: "Demande d'avis automatique",
+    client_checkin: 'Prise de nouvelles automatique',
 };
+// Mails qui comptent comme une relance du document (compteur, historique).
+const FOLLOW_UP_KINDS = ['quote_followup', 'invoice_reminder'];
 
 async function secretsMatch(a: string, b: string): Promise<boolean> {
     const digest = async (v: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
@@ -211,7 +216,7 @@ async function sendActions(admin: SupabaseClient, profile: Profile, actions: Act
             const at = new Date().toISOString();
             // Même suivi qu'une relance manuelle : compteur du devis,
             // historique des relances, fil du client.
-            if (a.kind !== 'review_request') {
+            if (FOLLOW_UP_KINDS.includes(a.kind)) {
                 await admin.from('quote_follow_ups').insert({
                     quote_id: a.quote_id, user_id: profile.id, follow_up_number: a.step, content: a.body, method: 'email',
                 });
@@ -298,7 +303,8 @@ async function runForUser(admin: SupabaseClient, profile: Profile, opts: {
     const { actions, needsArtisan, awaitingApproval } = planAutopilotRun({
         settings, profile, docs: docsRes.data ?? [], steps: profile.follow_up_settings?.steps,
         doneKeys, contactedToday, reviewedClients, drafts: draftsRes.data ?? [],
-        sentToday: todayRows.filter((r) => r.status === 'sent').length, appUrl, now,
+        sentToday: todayRows.filter((r) => r.status === 'sent').length,
+        checkinsToday: todayRows.filter((r) => r.status === 'sent' && r.kind === 'client_checkin').length, appUrl, now,
     }) as { actions: Action[]; needsArtisan: object[]; awaitingApproval: object[] };
     result.needsArtisan = needsArtisan.length;
     result.awaitingApproval = awaitingApproval.length;

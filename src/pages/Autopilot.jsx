@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Bot, FileText, Receipt, Star, Clock, PauseCircle, PlayCircle, Pencil, RotateCcw, Loader2,
-    ChevronDown, ChevronUp, AlertTriangle, CheckCircle, Send, Settings, ShieldCheck,
+    ChevronDown, ChevronUp, AlertTriangle, CheckCircle, Send, Settings, ShieldCheck, HeartHandshake,
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { fr } from 'date-fns/locale';
@@ -13,6 +13,7 @@ import { formatCurrencyRounded } from '../utils/format';
 import { TRIAL_DAYS } from '../utils/founderOffer';
 import FollowUpPostpone from '../components/FollowUpPostpone';
 import ReviewTemplateEditor from '../components/ReviewTemplateEditor';
+import CheckinTemplateEditor from '../components/CheckinTemplateEditor';
 import AutopilotSetup from '../components/AutopilotSetup';
 import AutopilotGains from '../components/AutopilotGains';
 import QuoteTemplatesEditor from '../components/QuoteTemplatesEditor';
@@ -23,6 +24,7 @@ const KINDS = {
     quote_followup: { icon: FileText, label: 'Relance de devis', color: 'text-blue-600 dark:text-blue-400' },
     invoice_reminder: { icon: Receipt, label: 'Rappel de facture', color: 'text-orange-600 dark:text-orange-400' },
     review_request: { icon: Star, label: "Demande d'avis", color: 'text-amber-500' },
+    client_checkin: { icon: HeartHandshake, label: 'Nouvelles', color: 'text-teal-600 dark:text-teal-400' },
 };
 
 const card = 'bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm';
@@ -226,7 +228,7 @@ const Autopilot = () => {
         setApprovingAll(true);
         try {
             await approveDrafts(toApprove);
-            toast.success(`${toApprove.length} relance${toApprove.length > 1 ? 's validées : elles partiront' : ' validée : elle partira'} au prochain envoi.`);
+            toast.success(`${toApprove.length} mail${toApprove.length > 1 ? 's validés : ils partiront' : ' validé : il partira'} au prochain envoi.`);
         } catch (e) {
             toast.error('Non enregistré : ' + e.message);
         } finally {
@@ -281,7 +283,7 @@ const Autopilot = () => {
                     <CheckCircle size={18} className="text-green-600 shrink-0 mt-0.5" />
                     <p className="text-sm text-gray-700 dark:text-gray-200">
                         {settings.relances_mode === 'validation'
-                            ? "Activé, envois après vérification : l'appli prépare relances et demandes d'avis, elles ne partent qu'une fois validées par vous (du lundi au vendredi entre 9 h et 18 h)."
+                            ? "Activé, envois après vérification : l'appli prépare les mails (relances, demandes d'avis, nouvelles des anciens clients), ils ne partent qu'une fois validés par vous (du lundi au vendredi entre 9 h et 18 h)."
                             : 'Activé. Les mails partent du lundi au vendredi entre 9 h et 18 h. Relisez-les ci-dessous : vous pouvez en modifier le texte ou les retenir.'}
                     </p>
                 </div>
@@ -332,7 +334,7 @@ const Autopilot = () => {
                 {active.length + held.length === 0 ? (
                     toApprove.length > 0 ? (
                         <p className={`${card} p-4 text-sm text-gray-600 dark:text-gray-300`}>
-                            Aucun mail validé en attente de départ. Validez les relances ci-dessus pour qu'elles partent.
+                            Aucun mail validé en attente de départ. Validez les mails ci-dessus pour qu'ils partent.
                         </p>
                     ) : (
                         <p className={`${card} p-4 text-sm text-gray-600 dark:text-gray-300`}>
@@ -385,6 +387,19 @@ const Autopilot = () => {
                             <Star size={15} className="text-amber-500" /> Demande d'avis (fin de chantier)
                         </p>
                         <div className="ml-6"><ReviewTemplateEditor settings={settings} save={save} profile={profile} /></div>
+                    </div>
+                    <div className="mt-3">
+                        <p className="text-sm font-medium text-gray-800 dark:text-gray-100 flex items-center gap-2">
+                            <HeartHandshake size={15} className="text-teal-600 dark:text-teal-400" /> Nouvelles d'un ancien client
+                        </p>
+                        <div className="ml-6">
+                            <CheckinTemplateEditor settings={settings} save={save} profile={profile} />
+                            {!settings.checkins && (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                    Pas encore activé. <Link to="/app/subscription#pilote" className="underline">L'activer dans les réglages</Link>
+                                </p>
+                            )}
+                        </div>
                     </div>
                 </section>
             )}
