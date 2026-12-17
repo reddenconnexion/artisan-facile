@@ -2164,9 +2164,17 @@ const DevisForm = () => {
         }
     };
 
+    // « Retour » ramène à l'écran d'origine quand il est connu (fiche client
+    // d'où le document a été ouvert), sinon à la liste des devis. Mémorisé au
+    // montage : l'état de navigation disparaît aux redirections internes.
+    const returnToRef = useRef(
+        typeof location.state?.returnTo === 'string' && location.state.returnTo.startsWith('/app/')
+            ? location.state.returnTo
+            : null
+    );
     const handleBack = () => {
         setIsExiting(true);
-        setTimeout(() => navigate('/app/devis'), 260);
+        setTimeout(() => navigate(returnToRef.current || '/app/devis'), 260);
     };
 
     // Verrouillage si Signé/Facturé/Payé/Annulé
