@@ -243,7 +243,7 @@ const ClientHistory = ({ clientId }) => {
                         <li key={item.id}>
                             <button
                                 type="button"
-                                onClick={() => navigate(`/app/devis/${item.id}`)}
+                                onClick={() => navigate(`/app/devis/${item.id}`, { state: { returnTo: `/app/clients/${clientId}` } })}
                                 className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-gray-50 dark:active:bg-gray-800"
                             >
                                 <span className="min-w-0 flex-1">
@@ -285,7 +285,7 @@ const ClientHistory = ({ clientId }) => {
                                 history.map((item) => (
                                     <tr
                                         key={item.id}
-                                        onClick={() => navigate(`/app/devis/${item.id}`)}
+                                        onClick={() => navigate(`/app/devis/${item.id}`, { state: { returnTo: `/app/clients/${clientId}` } })}
                                         className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
                                     >
                                         <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
