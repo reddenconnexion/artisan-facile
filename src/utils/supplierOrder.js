@@ -176,20 +176,105 @@ export const suggestItemMatches = (lines, items, alreadyLinked = new Set()) => {
     return out;
 };
 
+const refOfItem = (it) => (it.reference ? referenceKey(it.reference, null) : extractReferenceNorm(it.description));
+
 /**
- * Chantier probable d'une ligne : celui dont la liste « à commander » porte
- * la même référence (s'il n'y en a qu'un).
+ * Chantier probable d'une ligne, d'après son contenu : celui dont la liste
+ * « à commander » attend encore la même référence, sinon un libellé proche.
+ * Rien n'est proposé quand plusieurs chantiers attendent la même pièce.
+ *
+ * Une ligne prévue déjà réglée par un achat (`alreadyLinked`) ou déjà reçue
+ * n'attire plus de commande : le matériel de ce chantier est là.
+ * `quoteIds` limite la recherche aux chantiers ouverts.
  */
-export const suggestQuoteForLine = (line, items) => {
+export const suggestQuoteForLine = (line, items, alreadyLinked = new Set(), quoteIds = null) => {
+    const pool = (items || []).filter((it) => it
+        && it.quote_id != null
+        && it.status !== 'cancelled' && it.status !== 'received'
+        && !alreadyLinked.has(it.id)
+        && (!quoteIds || quoteIds.has(Number(it.quote_id))));
+    const only = (set) => (set.size === 1 ? [...set][0] : null);
+
     const ref = referenceKey(line.reference, line.label);
-    if (!ref) return null;
-    const quotes = new Set();
-    for (const it of items || []) {
-        if (!it || it.quote_id == null || it.status === 'cancelled') continue;
-        const itRef = it.reference ? referenceKey(it.reference, null) : extractReferenceNorm(it.description);
-        if (itRef === ref) quotes.add(Number(it.quote_id));
+    if (ref) {
+        const byRef = new Set(pool.filter((it) => refOfItem(it) === ref).map((it) => Number(it.quote_id)));
+        if (byRef.size > 0) return only(byRef);
     }
-    return quotes.size === 1 ? [...quotes][0] : null;
+    const byLabel = new Set(
+        pool.filter((it) => labelSimilarity(line.label, it.description) >= SIMILARITY_MIN).map((it) => Number(it.quote_id)),
+    );
+    return only(byLabel);
+};
+
+const STOCK_WORDS = /(^|[^a-z])(stock|atelier)([^a-z]|$)/;
+
+/** Ligne notée « stock » ou « atelier » : un achat hors chantier. */
+export const looksLikeStock = (label) =>
+    STOCK_WORDS.test(String(label || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+
+/**
+ * Imputation automatique des lignes d'une commande.
+ *
+ * Chaque ligne va d'abord au chantier que son contenu désigne
+ * (`suggestQuoteForLine`), ou en stock si son libellé le dit. Avec
+ * `spread` (une commande qu'on importe, relue avant d'enregistrer), les
+ * lignes restantes suivent le chantier nommé dans le mail ou ouvert à
+ * l'écran (`fallbackQuoteId`), sinon celui des autres lignes quand elles
+ * désignent toutes le même : on commande le plus souvent pour un chantier.
+ *
+ * @returns {Map<string, number|'stock'>} clé de ligne → chantier ou STOCK
+ */
+export const suggestChantiers = (lines, { items, alreadyLinked = new Set(), quoteIds = null, fallbackQuoteId = null, spread = false } = {}) => {
+    const out = new Map();
+    for (const l of lines || []) {
+        const own = suggestQuoteForLine(l, items, alreadyLinked, quoteIds);
+        if (own != null) out.set(l.key, own);
+        else if (looksLikeStock(l.label)) out.set(l.key, STOCK);
+    }
+    if (!spread) return out;
+    const found = new Set([...out.values()].filter((v) => typeof v === 'number'));
+    const rest = fallbackQuoteId ?? (found.size === 1 ? [...found][0] : null);
+    if (rest != null) {
+        for (const l of lines || []) if (!out.has(l.key)) out.set(l.key, rest);
+    }
+    return out;
+};
+
+/**
+ * Ce que l'appli sait imputer seule parmi les achats « à rattacher » :
+ * la ligne prévue qu'ils règlent (`link`), une ligne en plus sur le chantier
+ * reconnu (`attach`), ou le stock (`ignore`). Une ligne prévue ne sert
+ * qu'une fois sur l'ensemble du lot.
+ *
+ * Un achat daté d'avant le devis n'est pas proposé sur ce chantier : on
+ * n'achète pas le matériel d'un chantier qui n'était pas encore chiffré.
+ *
+ * @param {Array} purchases lignes supplier_purchases non rattachées
+ * @param {Array<{id:number, date?:string}>} [quotes] chantiers ouverts
+ * @returns {Array<{id:number, action:'link'|'attach'|'ignore', quoteId:number|null, itemId:number|null}>}
+ */
+export const planAutoAttach = (purchases, items, alreadyLinked = new Set(), quotes = null) => {
+    const lines = (purchases || []).map((p) => ({ key: String(p.id), id: p.id, reference: p.reference, label: p.product_name, date: p.purchase_date }));
+    const sites = new Map();
+    for (const l of lines) {
+        const quoteIds = quotes && new Set(
+            quotes.filter((q) => !l.date || !q.date || String(q.date).slice(0, 10) <= String(l.date).slice(0, 10)).map((q) => q.id),
+        );
+        const site = suggestChantiers([l], { items, alreadyLinked, quoteIds }).get(l.key);
+        if (site != null) sites.set(l.key, site);
+    }
+    const placed = lines.filter((l) => typeof sites.get(l.key) === 'number').map((l) => ({ ...l, quoteId: sites.get(l.key) }));
+    const matches = suggestItemMatches(placed, items, alreadyLinked);
+    const out = [];
+    for (const l of lines) {
+        const site = sites.get(l.key);
+        if (site === STOCK) out.push({ id: l.id, action: 'ignore', quoteId: null, itemId: null });
+        else if (typeof site === 'number') {
+            const itemId = matches.get(l.key) ?? null;
+            out.push({ id: l.id, action: itemId ? 'link' : 'attach', quoteId: site, itemId });
+        }
+    }
+    return out;
 };
 
 /**

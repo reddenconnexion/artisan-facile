@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Mail, Link2, EyeOff, ChevronDown, ChevronRight, Loader2, Package } from 'lucide-react';
+import { Mail, Link2, EyeOff, ChevronDown, ChevronRight, Loader2, Package, Sparkles } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { Button, Card, PageHeader, EmptyState, LoadingState } from '../components/ui';
 import SupplierOrderImportModal from '../components/SupplierOrderImportModal';
@@ -9,7 +9,7 @@ import { useProcurementItems } from '../hooks/useDataCache';
 import {
     useOpenChantiers, useSupplierPurchases, useSupplierOrders, useInvalidateSupplierOrders, linkedItemIds,
 } from '../hooks/useSupplierOrders';
-import { chantierLabel, suggestItemMatches } from '../utils/supplierOrder';
+import { chantierLabel, suggestItemMatches, planAutoAttach } from '../utils/supplierOrder';
 import { formatDate, formatPrice } from '../utils/format';
 
 const STATUS = {
@@ -22,9 +22,21 @@ const STATUS = {
 
 const selectCls = 'w-full px-2.5 py-1.5 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white';
 
-/** Une ligne d'achat pas encore imputée : choix du chantier puis de la ligne prévue. */
-const UnmatchedRow = ({ p, chantiers, openItems, linked, onDone }) => {
-    const [quoteId, setQuoteId] = useState('');
+/** Applique une imputation calculée par `planAutoAttach`. */
+const applyPlan = (step) => {
+    if (step.action === 'ignore') return supabase.rpc('ignore_supplier_purchase', { p_purchase_id: step.id });
+    if (step.action === 'link') return supabase.rpc('link_supplier_purchase', { p_purchase_id: step.id, p_item_id: step.itemId });
+    return supabase.rpc('attach_supplier_purchase_to_quote', { p_purchase_id: step.id, p_quote_id: step.quoteId });
+};
+
+/**
+ * Une ligne d'achat pas encore imputée : choix du chantier puis de la ligne
+ * prévue. `auto` est ce que l'appli a reconnu seule : le chantier arrive
+ * déjà choisi, il ne reste qu'à valider (ou corriger).
+ */
+const UnmatchedRow = ({ p, chantiers, openItems, linked, auto, onDone }) => {
+    const [quoteChoice, setQuoteChoice] = useState(undefined);
+    const quoteId = quoteChoice !== undefined ? quoteChoice : (auto?.quoteId ? String(auto.quoteId) : '');
     const [itemId, setItemId] = useState(undefined);
     const [busy, setBusy] = useState(false);
 
@@ -35,7 +47,8 @@ const UnmatchedRow = ({ p, chantiers, openItems, linked, onDone }) => {
         const m = suggestItemMatches([{ key: 'x', quoteId: qid, reference: p.reference, label: p.product_name }], openItems, linked);
         return m.get('x') ?? null;
     }, [qid, p.reference, p.product_name, openItems, linked]);
-    const chosenItem = itemId !== undefined ? itemId : suggested;
+    const autoItem = auto && qid === auto.quoteId ? auto.itemId : suggested;
+    const chosenItem = itemId !== undefined ? itemId : autoItem;
 
     const run = async (fn) => {
         setBusy(true);
@@ -67,8 +80,14 @@ const UnmatchedRow = ({ p, chantiers, openItems, linked, onDone }) => {
                 </div>
                 <span className="text-sm font-semibold text-gray-900 dark:text-white whitespace-nowrap">{formatPrice(p.total_price)}</span>
             </div>
+            {auto && quoteChoice === undefined && (
+                <p className="text-xs text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {auto.action === 'ignore' ? 'Noté comme stock dans le libellé' : 'Chantier reconnu automatiquement'}
+                </p>
+            )}
             <div className="flex flex-col sm:flex-row gap-2">
-                <select className={selectCls} value={quoteId} onChange={(e) => { setQuoteId(e.target.value); setItemId(undefined); }} aria-label="Chantier">
+                <select className={selectCls} value={quoteId} onChange={(e) => { setQuoteChoice(e.target.value); setItemId(undefined); }} aria-label="Chantier">
                     <option value="">Choisir le chantier…</option>
                     {chantiers.map((q) => <option key={q.id} value={String(q.id)}>{chantierLabel(q)}</option>)}
                 </select>
@@ -98,6 +117,7 @@ const UnmatchedRow = ({ p, chantiers, openItems, linked, onDone }) => {
 const SupplierOrders = () => {
     const [importOpen, setImportOpen] = useState(false);
     const [expanded, setExpanded] = useState({});
+    const [autoBusy, setAutoBusy] = useState(false);
     const invalidate = useInvalidateSupplierOrders();
     const { data: chantiers = [] } = useOpenChantiers();
     const { data: procItems = [] } = useProcurementItems();
@@ -110,7 +130,34 @@ const SupplierOrders = () => {
         [procItems, linked],
     );
     const chantierById = useMemo(() => new Map(chantiers.map((q) => [q.id, q])), [chantiers]);
-    const unmatched = purchases.filter((p) => p.match_status === 'unmatched');
+    const unmatched = useMemo(() => purchases.filter((p) => p.match_status === 'unmatched'), [purchases]);
+    // Ce que l'appli sait imputer seule : chantier reconnu par la référence ou
+    // le libellé d'une ligne « à commander », ou achat noté « stock ».
+    const plan = useMemo(
+        () => planAutoAttach(unmatched, procItems, linked, chantiers),
+        [unmatched, procItems, linked, chantiers],
+    );
+    const planById = useMemo(() => new Map(plan.map((s) => [s.id, s])), [plan]);
+    const toSite = plan.filter((s) => s.action !== 'ignore').length;
+    const toStock = plan.length - toSite;
+
+    const attachAll = async () => {
+        setAutoBusy(true);
+        let done = 0;
+        try {
+            for (const step of plan) {
+                const { error } = await applyPlan(step);
+                if (error) throw error;
+                done += 1;
+            }
+            toast.success(`${done} achat${done > 1 ? 's' : ''} imputé${done > 1 ? 's' : ''}`);
+        } catch (err) {
+            toast.error(`${err.message || 'Imputation interrompue'} (${done} sur ${plan.length} imputés)`);
+        } finally {
+            invalidate();
+            setAutoBusy(false);
+        }
+    };
     const linesByOrder = useMemo(() => {
         const m = new Map();
         for (const p of purchases) {
@@ -139,9 +186,23 @@ const SupplierOrders = () => {
                                 <p className="font-semibold text-gray-900 dark:text-white">À rattacher ({unmatched.length})</p>
                                 <p className="text-xs text-gray-500 dark:text-gray-400">Achats que l'appli n'a pas su imputer seule. Tant qu'ils ne sont pas rattachés, ils ne comptent dans aucune marge.</p>
                             </div>
+                            {plan.length > 0 && (
+                                <div className="px-4 py-3 border-b border-gray-100 dark:border-white/10 bg-emerald-50/60 dark:bg-emerald-900/10 flex flex-col sm:flex-row sm:items-center gap-2">
+                                    <p className="text-sm text-gray-800 dark:text-gray-200 flex-1">
+                                        {[
+                                            toSite ? `${toSite} achat${toSite > 1 ? 's' : ''} reconnu${toSite > 1 ? 's' : ''} sur un chantier` : null,
+                                            toStock ? `${toStock} noté${toStock > 1 ? 's' : ''} stock` : null,
+                                        ].filter(Boolean).join(', ')}.
+                                    </p>
+                                    <Button size="sm" onClick={attachAll} disabled={autoBusy}>
+                                        {autoBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                                        Tout imputer ({plan.length})
+                                    </Button>
+                                </div>
+                            )}
                             <ul className="divide-y divide-gray-100 dark:divide-white/10">
                                 {unmatched.map((p) => (
-                                    <UnmatchedRow key={p.id} p={p} chantiers={chantiers} openItems={openItems} linked={linked} onDone={invalidate} />
+                                    <UnmatchedRow key={p.id} p={p} chantiers={chantiers} openItems={openItems} linked={linked} auto={planById.get(p.id)} onDone={invalidate} />
                                 ))}
                             </ul>
                         </Card>
