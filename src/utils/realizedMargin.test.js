@@ -32,6 +32,16 @@ describe('procurementCostByQuote', () => {
         expect(agg.costKnown).toBe(20);
     });
 
+    it('ignore les lignes annulées (article annulé puis recommandé ailleurs)', () => {
+        const map = procurementCostByQuote([
+            { quote_id: 5, quantity: 1, buying_price: 769.92, status: 'cancelled' },
+            { quote_id: 5, quantity: 1, buying_price: 775, status: 'received' },
+            { quote_id: 6, quantity: 2, buying_price: 40, status: 'cancelled' },
+        ]);
+        expect(map.get(5)).toMatchObject({ cost: 775, totalCount: 1, pricedCount: 1 });
+        expect(map.has(6)).toBe(false); // un devis dont tout est annulé n'a aucun achat suivi
+    });
+
     it('tolère les listes vides ou invalides', () => {
         expect(procurementCostByQuote([]).size).toBe(0);
         expect(procurementCostByQuote(null).size).toBe(0);
@@ -181,6 +191,22 @@ describe('realizedNetAdjustment', () => {
         const a = realizedNetAdjustment(entries, costByQuote);
         expect(a.caMaterielReal).toBe(250);
         expect(a.realMaterialCost).toBe(100); // le coût du devis 9, une seule fois
+    });
+
+    it('n\'impute pas le coût du chantier à un document sans matériel (facture de clôture)', () => {
+        // Le matériel du chantier 9 a été encaissé un mois plus tôt par l'acompte
+        // matériel ; la clôture payée ce mois-ci ne porte que de la main d'œuvre.
+        const a = realizedNetAdjustment([{ id: 588, parentId: 9, materialAmount: 0 }], costByQuote);
+        expect(a).toEqual({ caMaterielReal: 0, realMaterialCost: 0, coveredCount: 0 });
+    });
+
+    it('une clôture sans matériel ne fait pas entrer son chantier dans le coût des autres', () => {
+        const entries = [
+            { id: 7, parentId: null, materialAmount: 400 },                    // coût réel 50
+            { id: 588, parentId: 9, materialAmount: 0.0000000000002 },         // clôture, résidu d'arrondi
+        ];
+        const a = realizedNetAdjustment(entries, costByQuote);
+        expect(a).toEqual({ caMaterielReal: 400, realMaterialCost: 50, coveredCount: 1 });
     });
 
     it('additionne les coûts de chantiers DISTINCTS', () => {

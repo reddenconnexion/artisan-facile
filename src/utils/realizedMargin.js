@@ -32,11 +32,16 @@ const num = (v) => {
  *   - saleKnown / costKnown : mêmes sommes restreintes aux lignes ayant PV et
  *     PA connus — base d'une marge matière comparable (page Approvisionnement).
  *   - totalCount / pricedCount : couverture (lignes liées / au prix renseigné).
+ *
+ * Une ligne ANNULÉE (status 'cancelled') n'est pas un achat : elle est ignorée,
+ * comme dans le rapprochement des commandes fournisseur. Sans cela, un article
+ * annulé puis recommandé ailleurs compterait deux fois dans le coût du chantier.
  */
 export const procurementCostByQuote = (rows) => {
     const map = new Map();
     (Array.isArray(rows) ? rows : []).forEach((r) => {
         if (r == null || r.quote_id == null) return;
+        if (r.status === 'cancelled') return;
         const key = Number(r.quote_id);
         if (!Number.isFinite(key)) return;
         let agg = map.get(key);
@@ -294,6 +299,13 @@ export const groupMaterialsMargin = (rows) => {
  * le nombre de documents et le revenu net sous-évalué. Le CA, lui, s'additionne
  * normalement — il est bien propre à chaque document.
  *
+ * Un document SANS part matériel (facture de clôture dont le matériel a déjà
+ * été réglé par l'acompte matériel, facture de main d'œuvre seule) n'apporte
+ * aucun CA matériel à la période : il ne doit pas non plus y faire entrer le
+ * coût d'achat du chantier. Ce coût a sa contrepartie dans la période où le
+ * matériel a été encaissé ; l'imputer ici le compterait une seconde fois, face
+ * à un CA nul.
+ *
  * @param {Array<{id:number|string, parentId?:number|string|null, materialAmount:number}>} entries
  *        Factures comptées dans la période (id + part matériel HT).
  * @param {Map} costByQuote Résultat de procurementCostByQuote.
@@ -310,6 +322,8 @@ export const realizedNetAdjustment = (entries, costByQuote) => {
     const countedSources = new Set();
     (Array.isArray(entries) ? entries : []).forEach((e) => {
         if (!e) return;
+        // Pas de matériel facturé sur ce document : ni CA ni coût matière ici.
+        if (Math.abs(num(e.materialAmount)) < 0.005) return;
         // Source du coût : le devis lui-même, à défaut son parent.
         const ownKey = Number(e.id);
         const parentKey = e.parentId != null ? Number(e.parentId) : null;
