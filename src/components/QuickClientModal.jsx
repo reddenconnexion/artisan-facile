@@ -9,6 +9,8 @@ import { parseClientBlock } from '../utils/addressParser';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { Input, Field } from './ui';
 import CivilityPicker from './CivilityPicker';
+import AcquisitionSourcePicker from './AcquisitionSourcePicker';
+import { normalizeAcquisitionSource, isMissingAcquisitionColumn } from '../utils/acquisitionSource';
 
 /**
  * Création rapide d'un client sans quitter la page (devis en cours) :
@@ -33,6 +35,7 @@ const QuickClientModal = ({ initialName = '', onClose, onCreated }) => {
         postal_code: '',
         city: '',
         type: 'individual',
+        acquisition_source: null,
     });
 
     const set = (field) => (e) => setForm(prev => ({ ...prev, [field]: e.target.value }));
@@ -61,11 +64,16 @@ const QuickClientModal = ({ initialName = '', onClose, onCreated }) => {
         }
         setSaving(true);
         try {
-            const { data, error } = await supabase
-                .from('clients')
-                .insert([{ ...form, civility: form.civility || null, name: form.name.trim(), status: 'lead', user_id: user.id }])
-                .select()
-                .single();
+            const row = { ...form, civility: form.civility || null, acquisition_source: normalizeAcquisitionSource(form.acquisition_source), name: form.name.trim(), status: 'lead', user_id: user.id };
+            const insert = (payload) => supabase.from('clients').insert([payload]).select().single();
+            let { data, error } = await insert(row);
+            // Base pas encore à jour (colonne « origine » absente) : le client
+            // est créé quand même, sans l'origine.
+            if (isMissingAcquisitionColumn(error)) {
+                const withoutSource = { ...row };
+                delete withoutSource.acquisition_source;
+                ({ data, error } = await insert(withoutSource));
+            }
             if (error) throw error;
             toast.success('Client créé');
             onCreated(data);
@@ -148,6 +156,15 @@ const QuickClientModal = ({ initialName = '', onClose, onCreated }) => {
                         <Field label="Ville" htmlFor="quick-client-city" className="col-span-2">
                             <Input id="quick-client-city" value={form.city} onChange={set('city')} autoComplete="address-level2" />
                         </Field>
+                    </div>
+                    <div>
+                        <span id="quick-client-source-label" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Comment vous a-t-il connu ?</span>
+                        <AcquisitionSourcePicker
+                            id="quick-client-source"
+                            size="sm"
+                            value={form.acquisition_source}
+                            onChange={(acquisition_source) => setForm(prev => ({ ...prev, acquisition_source }))}
+                        />
                     </div>
                 </div>
 

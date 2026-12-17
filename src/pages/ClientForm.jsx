@@ -17,6 +17,8 @@ import CivilityPicker from '../components/CivilityPicker';
 import { parseClientBlock, parseClientSms } from '../utils/addressParser';
 import { formatDate, formatDateTime } from '../utils/format';
 import ClientReviewsLeft from '../components/ClientReviewsLeft';
+import AcquisitionSourcePicker from '../components/AcquisitionSourcePicker';
+import { normalizeAcquisitionSource, isMissingAcquisitionColumn } from '../utils/acquisitionSource';
 
 // ProjectPhotos pulls in react-zoom-pan-pinch + react-easy-crop + heavy
 // canvas compositing logic (~80 KB). Only edit-mode users with photos
@@ -402,6 +404,7 @@ const ClientForm = () => {
         notes: '',
         status: 'lead',
         type: 'individual',
+        acquisition_source: null,
         siren: '',
         tva_intracom: '',
         portal_token: null,
@@ -471,6 +474,7 @@ const ClientForm = () => {
                     portal_token_expires_at: data.portal_token_expires_at || null,
                     portal_token_revoked: data.portal_token_revoked || false,
                     type: data.type || 'professional',
+                    acquisition_source: normalizeAcquisitionSource(data.acquisition_source),
                     siren: data.siren || '',
                     tva_intracom: data.tva_intracom || '',
                     contacts: data.contacts || []
@@ -642,29 +646,39 @@ const ClientForm = () => {
             const clientData = {
                 ...formData,
                 civility: formData.civility || null,
+                acquisition_source: normalizeAcquisitionSource(formData.acquisition_source),
                 user_id: user.id
             };
 
-            let error;
-            if (isEditing) {
-                // For updates, we don't need to resend user_id, and we should add updated_at
-                const { user_id, ...updateData } = clientData;
-                const { data, error: updateError } = await supabase
-                    .from('clients')
-                    .update({ ...updateData, updated_at: new Date() })
-                    .eq('id', id)
-                    .select();
+            const saveClient = async (payload) => {
+                if (isEditing) {
+                    // For updates, we don't need to resend user_id, and we should add updated_at
+                    const { user_id, ...updateData } = payload;
+                    const { data, error: updateError } = await supabase
+                        .from('clients')
+                        .update({ ...updateData, updated_at: new Date() })
+                        .eq('id', id)
+                        .select();
 
-                if (!updateError && (!data || data.length === 0)) {
-                    throw new Error("L'enregistrement a échoué (client introuvable ou permissions insuffisantes).");
+                    if (!updateError && (!data || data.length === 0)) {
+                        throw new Error("L'enregistrement a échoué (client introuvable ou permissions insuffisantes).");
+                    }
+                    return updateError;
                 }
-                error = updateError;
-            } else {
                 const { error: insertError } = await supabase
                     .from('clients')
-                    .insert([clientData])
+                    .insert([payload])
                     .select();
-                error = insertError;
+                return insertError;
+            };
+
+            let error = await saveClient(clientData);
+            // Base pas encore à jour (colonne « origine » absente) : la fiche
+            // s'enregistre quand même, sans l'origine.
+            if (isMissingAcquisitionColumn(error)) {
+                const withoutSource = { ...clientData };
+                delete withoutSource.acquisition_source;
+                error = await saveClient(withoutSource);
             }
 
             if (error) throw error;
@@ -1069,6 +1083,19 @@ const ClientForm = () => {
                                 />
                             </div>
                         </div>
+                    </div>
+
+                    <div>
+                        <span id="acquisition-source-label" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Comment ce client vous a-t-il connu ?
+                        </span>
+                        <AcquisitionSourcePicker
+                            value={formData.acquisition_source}
+                            onChange={(acquisition_source) => setFormData(prev => ({ ...prev, acquisition_source }))}
+                        />
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            Un appui suffit. Vous verrez ensuite, sur la page Clients, quel canal vous rapporte le plus de chantiers signés.
+                        </p>
                     </div>
 
                     {isEditing && typeof autopilotPaused === 'boolean' && (
