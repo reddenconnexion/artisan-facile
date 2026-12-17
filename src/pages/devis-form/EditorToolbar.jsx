@@ -34,6 +34,7 @@ const EditorToolbar = ({
     isLocked,
     isOnline,
     lastSaved,
+    serverSavedAt = null,
     loading,
     openCsvPasteModal,
     openPdfOverview,
@@ -143,11 +144,16 @@ const EditorToolbar = ({
 
             <div className="flex items-center gap-2">
                 {/* Auto-save indicator */}
-                {(!isEditing || !isOnline) && (
+                {/* « Brouillon enregistré » seulement quand il est dans la base :
+                    avant, un devis gardé sur le seul téléphone s'affichait
+                    « Brouillon sauvegardé » et l'artisan ne l'enregistrait jamais. */}
+                {(serverSavedAt || !isEditing || !isOnline) && (
                     <AutoSaveIndicator
-                        lastSaved={lastSaved}
+                        lastSaved={(isOnline && serverSavedAt) || lastSaved}
                         saving={saving}
-                        label={isOnline ? 'Brouillon sauvegardé' : 'Hors-ligne · gardé sur le téléphone'}
+                        label={!isOnline
+                            ? 'Hors-ligne · gardé sur le téléphone'
+                            : serverSavedAt ? 'Brouillon enregistré' : 'Gardé sur ce téléphone'}
                     />
                 )}
                 {/* Retour à la vue aperçu PDF (documents finalisés) */}
