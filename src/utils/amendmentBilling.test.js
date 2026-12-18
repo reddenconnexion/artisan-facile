@@ -7,6 +7,7 @@ import {
     isPostClosingComplement,
     complementInvoiceTitle,
     amendmentProjectTotals,
+    amendmentCompletionBalance,
     amendmentParentContext,
 } from './amendmentBilling';
 
@@ -204,6 +205,34 @@ describe('amendmentProjectTotals — avenants précédents', () => {
     it('avec situations : base = situations + avenants précédents', () => {
         const t = amendmentProjectTotals({ total_ttc: 5000, progress_total: 2000, previous_amendments_total: 800 }, 300);
         expect(t).toMatchObject({ baseline: 2000, newTotal: 3100, showRemaining: false });
+    });
+});
+
+describe('amendmentCompletionBalance', () => {
+    it('ajoute au solde de l’avenant le reste à régler sur le devis initial', () => {
+        // Devis 1 500 € dont 1 010 € de fournitures réglées en acompte : reste 490 €.
+        // Avenant 297,43 € dont 267,43 € de fournitures en acompte : solde 30 €.
+        const b = amendmentCompletionBalance({ total_ttc: 1500, deposit_total: 1010 }, 297.43, 267.43);
+        expect(b).toMatchObject({ amendmentBalance: 30, parentRemaining: 490, total: 520, initialDepositInvoiced: true });
+    });
+
+    it('compte les avenants précédents signés et non facturés', () => {
+        const b = amendmentCompletionBalance({
+            total_ttc: 1000, deposit_total: 600,
+            previous_amendments_total: 200, previous_amendments_count: 1,
+        }, 100, 40);
+        expect(b).toMatchObject({ amendmentBalance: 60, parentRemaining: 600, total: 660, previousAmendmentsCount: 1 });
+    });
+
+    it('signale un devis initial sans acompte facturé', () => {
+        const b = amendmentCompletionBalance({ total_ttc: 1000 }, 100, 40);
+        expect(b).toMatchObject({ parentRemaining: 1000, total: 1060, initialDepositInvoiced: false });
+    });
+
+    it('ne détaille rien sans contexte parent, avec situations ou devis initial soldé', () => {
+        expect(amendmentCompletionBalance(null, 100, 40)).toBeNull();
+        expect(amendmentCompletionBalance({ total_ttc: 1000, progress_total: 500 }, 100, 40)).toBeNull();
+        expect(amendmentCompletionBalance({ total_ttc: 1000, deposit_total: 1000 }, 100, 40)).toBeNull();
     });
 });
 

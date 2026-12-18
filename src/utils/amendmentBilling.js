@@ -220,3 +220,40 @@ export function amendmentProjectTotals(parentQuoteData, amendmentTTC) {
         remaining: newTotal - depositTotal - previousAmendmentsBilledTTC,
     };
 }
+
+/**
+ * Solde réellement dû à la fin des travaux, vu depuis un avenant.
+ *
+ * Le bloc « Conditions de règlement » d'un avenant n'annonçait que SON solde
+ * (ex. 30 € de main d'œuvre) sous le libellé « Solde à la fin des travaux » :
+ * le client — et l'artisan — y lisaient le solde du chantier, alors qu'il
+ * reste aussi à régler le devis initial (ex. 490 €). On détaille donc :
+ *   solde de l'avenant + reste à régler sur le devis initial = solde total.
+ *
+ * Renvoie null quand ce détail n'a pas lieu d'être : contexte parent absent,
+ * facturation par situations (le solde suit alors les situations), ou plus
+ * rien à régler sur le devis initial.
+ *
+ * @param {object|null} parentQuoteData  formData.parent_quote_data
+ * @param {number} amendmentTTC          montant TTC de l'avenant
+ * @param {number} amendmentDepositTTC   acompte demandé sur cet avenant
+ */
+export function amendmentCompletionBalance(parentQuoteData, amendmentTTC, amendmentDepositTTC = 0) {
+    const t = amendmentProjectTotals(parentQuoteData, parseFloat(amendmentTTC) || 0);
+    if (t.initialTTC <= 0 || t.progressTotal > 0) return null;
+    const round2 = (n) => Math.round(n * 100) / 100;
+    // Ce qui reste dû hors de cet avenant : devis initial + avenants
+    // précédents signés − acomptes facturés − avenants déjà facturés.
+    const parentRemaining = round2(t.remaining - t.amendmentTTC);
+    if (parentRemaining <= 0) return null;
+    const amendmentBalance = round2(t.amendmentTTC - (parseFloat(amendmentDepositTTC) || 0));
+    return {
+        amendmentBalance,
+        parentRemaining,
+        total: Math.max(round2(parentRemaining + amendmentBalance), 0),
+        previousAmendmentsCount: t.previousAmendmentsCount,
+        // Sans acompte facturé sur le devis initial, le « reste » comprend
+        // encore son acompte : le total n'est pas dû qu'en fin de travaux.
+        initialDepositInvoiced: t.depositTotal > 0,
+    };
+}

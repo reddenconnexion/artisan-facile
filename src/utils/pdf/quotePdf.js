@@ -11,7 +11,7 @@ import { materialDepositAmounts, quoteLineAmount } from '../materialDeposit';
 import { splitQuoteOptionLines } from '../quoteOptionLines';
 import { capWorkObject } from '../workObject';
 import { amendmentIndexOf } from '../amendmentIndex';
-import { amendmentProjectTotals } from '../amendmentBilling';
+import { amendmentProjectTotals, amendmentCompletionBalance } from '../amendmentBilling';
 import { isVatFranchise, vatFranchiseTotal } from '../vatFranchise';
 import { formatAmount, formatDate } from '../format';
 import { PDF_I18N } from './i18n';
@@ -1074,6 +1074,55 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         currentY += explainLines.length * 3.6 + 8;
     }
 
+    // Lignes « libellé … montant » des conditions de règlement. `isTotal` met
+    // aussi le libellé en gras (ligne de solde total d'un avenant).
+    const drawConditionRows = (rows) => rows.forEach(([label, value, highlight, isTotal]) => {
+        doc.setFontSize(9);
+        doc.setFont(undefined, isTotal ? 'bold' : 'normal');
+        doc.setTextColor(...(isTotal ? ink : subtle));
+        doc.text(label, 14, currentY + 2.5);
+        doc.setFont(undefined, 'bold');
+        doc.setTextColor(...(highlight ? accent : ink));
+        doc.text(value, 196, currentY + 2.5, { align: 'right' });
+        doc.setDrawColor(...hairline);
+        doc.setLineWidth(0.15);
+        doc.line(14, currentY + 5, 196, currentY + 5);
+        currentY += 7;
+    });
+
+    // Avenant : « Solde à la fin des travaux » ne doit pas se lire comme le
+    // solde du chantier quand il reste aussi le devis initial à régler. On
+    // détaille solde de l'avenant + reste du devis initial = solde total
+    // (amendmentCompletionBalance). Sans contexte parent, on précise au moins
+    // que le solde affiché est celui de l'avenant.
+    const conditionRows = (depositLabel, amendmentDepositLabel, depositTTC, balanceTTC, labor) => {
+        if (!isAmendment) {
+            return [
+                [depositLabel, fmtMoney(depositTTC), true],
+                [L.balanceOnCompletion, fmtMoney(balanceTTC), false],
+            ];
+        }
+        const ownLabel = labor ? L.amendmentBalanceLabor : L.amendmentBalance;
+        const rows = [[amendmentDepositLabel, fmtMoney(depositTTC), true]];
+        const completion = amendmentCompletionBalance(
+            devis.parent_quote_data, Number(devis.total_ttc) || 0, depositTTC,
+        );
+        if (!completion) {
+            rows.push([ownLabel, fmtMoney(balanceTTC), false]);
+            return rows;
+        }
+        rows.push([ownLabel, fmtMoney(completion.amendmentBalance), false]);
+        rows.push([
+            L.initialQuoteRemaining(devis.parent_quote_data?.quote_number, completion.previousAmendmentsCount > 0),
+            fmtMoney(completion.parentRemaining), false,
+        ]);
+        rows.push([
+            completion.initialDepositInvoiced ? L.totalBalanceOnCompletion : L.totalRemainingAfterDeposit,
+            fmtMoney(completion.total), true, true,
+        ]);
+        return rows;
+    };
+
     // ── Conditions de règlement (acompte matériel) : tableau acompte / solde ──
     // Les fournitures optionnelles sont exclues de l'acompte (cf.
     // materialDeposit.js) : tant qu'une option n'est pas retenue, elle ne fait
@@ -1086,8 +1135,9 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
     if (depositAmounts) {
         const { materialTTC, balanceTTC } = depositAmounts;
 
+        const depositRows = conditionRows(L.depositOnOrder, L.amendmentDepositOnOrder, materialTTC, balanceTTC, true);
         const sentenceLines = doc.splitTextToSize(L.depositSentence, 182);
-        const depositBlockH = 8 + 2 * 7 + sentenceLines.length * 3.6 + 6;
+        const depositBlockH = 8 + depositRows.length * 7 + sentenceLines.length * 3.6 + 6;
         if (currentY + depositBlockH > 280) {
             doc.addPage();
             currentY = 20;
@@ -1099,23 +1149,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         doc.text(L.paymentConditions, 14, currentY);
         currentY += 5.5;
 
-        const depositRows = [
-            [L.depositOnOrder, fmtMoney(materialTTC), true],
-            [L.balanceOnCompletion, fmtMoney(balanceTTC), false],
-        ];
-        depositRows.forEach(([label, value, highlight]) => {
-            doc.setFontSize(9);
-            doc.setFont(undefined, 'normal');
-            doc.setTextColor(...subtle);
-            doc.text(label, 14, currentY + 2.5);
-            doc.setFont(undefined, 'bold');
-            doc.setTextColor(...(highlight ? accent : ink));
-            doc.text(value, 196, currentY + 2.5, { align: 'right' });
-            doc.setDrawColor(...hairline);
-            doc.setLineWidth(0.15);
-            doc.line(14, currentY + 5, 196, currentY + 5);
-            currentY += 7;
-        });
+        drawConditionRows(depositRows);
 
         doc.setFontSize(8);
         doc.setFont(undefined, 'italic');
@@ -1134,8 +1168,9 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         const depositTTC = totalTTC * depositPct / 100;
         const balanceTTC = Math.max(totalTTC - depositTTC, 0);
 
+        const depositRows = conditionRows(L.depositOnSignature(depositPct), L.depositOnSignature(depositPct), depositTTC, balanceTTC, false);
         const sentenceLines = doc.splitTextToSize(L.depositSentenceGeneric, 182);
-        const depositBlockH = 8 + 2 * 7 + sentenceLines.length * 3.6 + 6;
+        const depositBlockH = 8 + depositRows.length * 7 + sentenceLines.length * 3.6 + 6;
         if (currentY + depositBlockH > 280) {
             doc.addPage();
             currentY = 20;
@@ -1147,23 +1182,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         doc.text(L.paymentConditions, 14, currentY);
         currentY += 5.5;
 
-        const depositRows = [
-            [L.depositOnSignature(depositPct), fmtMoney(depositTTC), true],
-            [L.balanceOnCompletion, fmtMoney(balanceTTC), false],
-        ];
-        depositRows.forEach(([label, value, highlight]) => {
-            doc.setFontSize(9);
-            doc.setFont(undefined, 'normal');
-            doc.setTextColor(...subtle);
-            doc.text(label, 14, currentY + 2.5);
-            doc.setFont(undefined, 'bold');
-            doc.setTextColor(...(highlight ? accent : ink));
-            doc.text(value, 196, currentY + 2.5, { align: 'right' });
-            doc.setDrawColor(...hairline);
-            doc.setLineWidth(0.15);
-            doc.line(14, currentY + 5, 196, currentY + 5);
-            currentY += 7;
-        });
+        drawConditionRows(depositRows);
 
         doc.setFontSize(8);
         doc.setFont(undefined, 'italic');

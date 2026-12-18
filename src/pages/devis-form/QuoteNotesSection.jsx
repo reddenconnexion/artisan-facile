@@ -1,6 +1,7 @@
 import { Star, Sparkles } from 'lucide-react';
 import { Input } from '../../components/ui';
 import { materialDepositAmounts } from '../../utils/materialDeposit';
+import { amendmentCompletionBalance } from '../../utils/amendmentBilling';
 import { autoGrow } from './quoteHelpers';
 
 /**
@@ -69,13 +70,23 @@ const QuoteNotesSection = ({
                 });
                 if (!deposit) return null;
                 const mTTC = deposit.materialTTC;
+                // Avenant : le solde de fin de travaux affiché au PDF reprend
+                // aussi ce qui reste à régler sur le devis initial.
+                const completion = formData.type === 'amendment'
+                    ? amendmentCompletionBalance(formData.parent_quote_data, total, mTTC)
+                    : null;
                 return (
                     <p
                         className="mt-2 text-xs text-gray-500 dark:text-gray-400 flex items-start gap-1.5 cursor-help"
                         title={`Mention ajoutée au PDF : "Un acompte correspondant à la totalité du matériel (${mTTC.toFixed(2)} € TTC) est requis à la signature."`}
                     >
                         <Star className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-blue-400" />
-                        <span>Mention « Acompte matériel » ({mTTC.toFixed(2)} € TTC à la signature) ajoutée automatiquement au PDF.</span>
+                        <span>
+                            Mention « Acompte matériel » ({mTTC.toFixed(2)} € TTC à la signature) ajoutée automatiquement au PDF.
+                            {completion && (
+                                <> {completion.initialDepositInvoiced ? 'Solde total à la fin des travaux' : 'Reste à régler sur le chantier, hors cet acompte'} : <strong>{completion.total.toFixed(2)} €</strong> ({completion.amendmentBalance.toFixed(2)} € sur cet avenant + {completion.parentRemaining.toFixed(2)} € restant sur le devis initial).</>
+                            )}
+                        </span>
                     </p>
                 );
             })()}
