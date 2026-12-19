@@ -133,7 +133,7 @@ const AdminStats = () => {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Kpi
               icon={Users} label="Artisans inscrits" value={totals.real_artisans}
-              sub={`dont ${totals.other_artisans} autres que vous`}
+              sub="hors votre compte"
             />
             <Kpi
               icon={UserCheck} label="Actifs (30 j)" value={totals.active_30d}
@@ -237,7 +237,7 @@ const AdminStats = () => {
           </div>
 
           <p className="text-xs text-gray-400 dark:text-gray-500 px-1">
-            Les comptes de démonstration et de test sont exclus de ces chiffres.
+            Votre compte et les comptes de démonstration et de test sont exclus de ces chiffres.
             {data?.generated_at && ` Données au ${formatDateTime(data.generated_at, { dateStyle: 'short', timeStyle: 'short' })}.`}
           </p>
         </>
