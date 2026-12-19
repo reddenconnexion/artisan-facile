@@ -35,8 +35,8 @@ import { isOffline, isNetworkError, offlineSaveMessage } from '../utils/offlineS
 import DevisProgress from '../components/DevisProgress';
 import { useInvalidateCache, useQuotes } from '../hooks/useDataCache';
 import { trackEvent } from '../utils/analytics';
-import { maybeShowFirstPdfSurvey } from '../components/FirstPdfSurvey';
-import { registerWeakSignal } from '../utils/weakSignals';
+import LegalMentionsModal from '../components/LegalMentionsModal';
+import { registerWeakSignal, openFeedback } from '../utils/weakSignals';
 import { usePaymentMethodPrompt } from '../hooks/usePaymentMethodPrompt';
 import { useQuoteMargin } from '../hooks/useQuoteMargin';
 import { useAvenantLogic } from '../hooks/useAvenantLogic';
@@ -482,6 +482,23 @@ const DevisForm = () => {
     // client) qu'un brouillon existant du même type → proposer de le reprendre.
     const { data: cachedQuotes = [] } = useQuotes();
     const [duplicateDismissed, setDuplicateDismissed] = useState(false);
+
+    // Mentions légales demandées sur place au moment du PDF (voir
+    // handleDownloadPDF). `legalPrompt` garde les arguments du PDF en attente ;
+    // une fois le profil enregistré (ou l'artisan ayant choisi « Plus tard »),
+    // le PDF repart avec les mêmes arguments.
+    const [legalPrompt, setLegalPrompt] = useState(null);
+    const [pdfRetry, setPdfRetry] = useState(null);
+    const legalDeclinedRef = useRef(false);
+    useEffect(() => {
+        if (!pdfRetry || !userProfile?.siret || !userProfile?.company_name) return;
+        const args = pdfRetry;
+        setPdfRetry(null);
+        handleDownloadPDF(args.forceInvoice, { detailed: args.detailed, overrides: args.overrides });
+    // handleDownloadPDF est stable dans l'usage ; relancer sur ses changements
+    // referait le PDF à chaque rendu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pdfRetry, userProfile?.siret, userProfile?.company_name]);
     const duplicateDraft = useMemo(() => {
         if (isEditing || duplicateDismissed) return null;
         const title = (formData.title || '').trim().toLowerCase();
@@ -1800,13 +1817,18 @@ const DevisForm = () => {
                 const missing = [!userProfile?.company_name && 'le nom de votre entreprise', !userProfile?.siret && 'votre SIRET'].filter(Boolean).join(' et ');
                 trackEvent('pdf_profil_incomplet', { company: !!userProfile?.company_name, siret: !!userProfile?.siret });
                 registerWeakSignal('pdf_profil_incomplet');
+                // Demandé sur place : deux champs et l'annuaire des entreprises,
+                // puis le PDF repart tout seul. Renvoyer vers les réglages ne
+                // marchait pas (11 alertes, 0 profil complété sur le moment).
+                if (!legalDeclinedRef.current) {
+                    setLegalPrompt({ forceInvoice, detailed, overrides });
+                    return;
+                }
+                // Deuxième passage (l'artisan a choisi « Plus tard ») : le PDF
+                // part quand même, avec un rappel discret.
                 toast.warning(`Il manque ${missing} sur ce document.`, {
-                    description: 'Mentions obligatoires sur un devis ou une facture. Deux minutes dans votre profil, puis le PDF se met à jour.',
-                    duration: 8000,
-                    action: {
-                        label: 'Compléter mon profil',
-                        onClick: () => navigate('/app/settings?tab=entreprise'),
-                    },
+                    description: 'Mentions obligatoires sur un devis ou une facture.',
+                    duration: 6000,
                 });
             }
 
@@ -1852,11 +1874,6 @@ const DevisForm = () => {
             // lui-même. Tant qu'il reste « brouillon », aucune relance (manuelle
             // ou automatique) ne le suit : on propose de le marquer envoyé.
             trackEvent('pdf_telecharge', { type: isInvoice ? 'invoice' : formData.type, status: formData.status, detailed, is_new: !isEditing });
-            maybeShowFirstPdfSurvey({
-                userId: user?.id,
-                documentsCount: cachedQuotes.length,
-                context: { type: isInvoice ? 'invoice' : formData.type, used_ai: usedAiInSession },
-            });
             if (!detailed && !isInvoice && formData.status === 'draft' && isEditing && id && id !== 'new') {
                 // Le PDF d'un brouillon est presque toujours téléchargé pour
                 // être envoyé au client hors de l'appli (1 seul envoi par
@@ -1896,10 +1913,13 @@ const DevisForm = () => {
                         });
                     });
             } else {
+                // Porte d'entrée unique et discrète vers le formulaire de retour
+                // (les sollicitations à chaud ont toutes été fermées).
                 toast.success(
                     detailed
                         ? 'Copie interne détaillée générée'
-                        : (isInvoice ? 'Facture générée avec succès' : 'PDF généré avec succès')
+                        : (isInvoice ? 'Facture générée avec succès' : 'PDF généré avec succès'),
+                    { action: { label: 'Un souci ? Dites-le nous', onClick: () => openFeedback('pdf') } },
                 );
             }
         } catch (error) {
@@ -2373,6 +2393,26 @@ const DevisForm = () => {
                     <span className="text-indigo-200">— Le temps de création est mesuré. Enregistrez quand votre devis est prêt.</span>
                 </div>
             )}
+
+            <LegalMentionsModal
+                open={!!legalPrompt}
+                profile={userProfile}
+                context="pdf"
+                onSaved={(fields) => {
+                    setUserProfile(prev => ({ ...(prev || {}), ...fields }));
+                    setPdfRetry(legalPrompt);
+                    setLegalPrompt(null);
+                }}
+                onClose={() => {
+                    if (!legalPrompt) return;
+                    // « Plus tard » : le PDF part quand même, le rappel reste discret.
+                    legalDeclinedRef.current = true;
+                    const args = legalPrompt;
+                    setLegalPrompt(null);
+                    trackEvent('mentions_legales_reportees');
+                    handleDownloadPDF(args.forceInvoice, { detailed: args.detailed, overrides: args.overrides });
+                }}
+            />
 
             <DuplicateDraftBanner
                 duplicate={duplicateDraft}

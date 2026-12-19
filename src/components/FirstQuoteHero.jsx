@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FileText, Sparkles, Loader2, Building2, ChevronRight, LayoutGrid, Users, Tags, Hash, Upload, TrendingUp } from 'lucide-react';
 import { useUserProfile } from '../hooks/useDataCache';
+import LegalMentionsModal from './LegalMentionsModal';
 import { useExampleQuote } from '../hooks/useExampleQuote';
 import { trackEvent } from '../utils/analytics';
 
@@ -48,6 +50,7 @@ const IMPORTS = [
 const FirstQuoteHero = ({ onShowAll }) => {
     const navigate = useNavigate();
     const { data: profile } = useUserProfile();
+    const [legalOpen, setLegalOpen] = useState(false);
     const { startExample, busy } = useExampleQuote('accueil');
 
     const profileMissing = [
@@ -107,18 +110,23 @@ const FirstQuoteHero = ({ onShowAll }) => {
             </div>
 
             {profileMissing.length > 0 && (
-                <Link
-                    to="/app/settings?tab=entreprise"
-                    onClick={() => trackEvent('premiers_pas_profil')}
-                    className="flex items-center gap-3 p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 hover:border-amber-400 transition-colors"
-                >
-                    <Building2 className="w-5 h-5 text-amber-600 shrink-0" />
-                    <span className="flex-1 text-sm text-amber-900 dark:text-amber-200">
-                        Pour que vos devis soient en règle, ajoutez {profileMissing.join(' et ')}.
-                        Vous pouvez aussi le faire après votre premier devis.
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-amber-600 shrink-0" />
-                </Link>
+                <>
+                    {/* Deux champs sur place (SIRET + annuaire), pas un détour par les
+                        réglages : personne ne faisait le détour. */}
+                    <button
+                        type="button"
+                        onClick={() => { trackEvent('premiers_pas_profil'); setLegalOpen(true); }}
+                        className="w-full text-left flex items-center gap-3 p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 hover:border-amber-400 transition-colors"
+                    >
+                        <Building2 className="w-5 h-5 text-amber-600 shrink-0" />
+                        <span className="flex-1 text-sm text-amber-900 dark:text-amber-200">
+                            Pour que vos devis soient en règle, ajoutez {profileMissing.join(' et ')}.
+                            Trente secondes avec votre SIRET, l'annuaire remplit le reste.
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-amber-600 shrink-0" />
+                    </button>
+                    <LegalMentionsModal open={legalOpen} onClose={() => setLegalOpen(false)} profile={profile} context="accueil" />
+                </>
             )}
 
             <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 sm:p-6">
