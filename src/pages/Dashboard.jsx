@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { formatCompactCurrency, formatDate } from '../utils/format';
 
 // Animate a number from its previous value to `target` each time target changes.
@@ -49,6 +49,7 @@ import StorageUsageWidget from '../components/StorageUsageWidget';
 import QuickActions from '../components/QuickActions';
 import TodayPanel from '../components/TodayPanel';
 import OnboardingChecklist from '../components/OnboardingChecklist';
+import { trackEvent } from '../utils/analytics';
 import FirstQuoteHero from '../components/FirstQuoteHero';
 import { useFirstSteps } from '../hooks/useFirstSteps';
 import DemoDataBanner from '../components/DemoDataBanner';
@@ -1010,6 +1011,17 @@ const RevenueBar = ({ label, value, max, color, onClick, formatter }) => {
 };
 
 const Dashboard = () => {
+    // Mesure des clics par bloc de l'accueil (rapport du 19 déc., H6) : la
+    // page retient longtemps sans qu'on sache ce qui sert. Chaque bloc porte
+    // data-bloc ; on note le bloc et le libellé court de ce qui a été cliqué.
+    const trackDashboardClick = (event) => {
+        const target = event.target?.closest?.('a, button, [role="button"], summary');
+        if (!target) return;
+        const bloc = target.closest('[data-bloc]')?.getAttribute('data-bloc') || 'hors_bloc';
+        const label = (target.getAttribute('aria-label') || target.getAttribute('title') || target.textContent || '')
+            .replace(/\s+/g, ' ').trim().slice(0, 40);
+        trackEvent('accueil_clic', { bloc, cible: label || undefined });
+    };
     const { user } = useAuth();
     const firstSteps = useFirstSteps();
     const navigate = useNavigate();
@@ -1339,18 +1351,18 @@ const Dashboard = () => {
     // pilote automatique ni les statistiques — vides pour lui de toute façon.
     if (firstSteps.active) {
         return (
-            <div className="space-y-6 relative">
+            <div className="space-y-6 relative" onClickCapture={trackDashboardClick}>
                 <h1 className="text-[34px] leading-none font-bold tracking-tight text-gray-900 dark:text-white">
                     Bienvenue
                 </h1>
-                <DemoDataBanner />
-                <FirstQuoteHero onShowAll={firstSteps.showAll} />
+                <div data-bloc="demo"><DemoDataBanner /></div>
+                <div data-bloc="premiers_pas"><FirstQuoteHero onShowAll={firstSteps.showAll} /></div>
             </div>
         );
     }
 
     return (
-        <div className="space-y-6 relative">
+        <div className="space-y-6 relative" onClickCapture={trackDashboardClick}>
             {detailsView && (
                 <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setDetailsView(null)}>
                     <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-lg w-full max-h-[80vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
@@ -1404,28 +1416,28 @@ const Dashboard = () => {
 
             {/* Gestes du chantier, outils terrain et RDV du jour : l'ancien
                 « Mode terrain » est désormais le haut de l'accueil. */}
-            <TodayPanel />
+            <div data-bloc="aujourdhui"><TodayPanel /></div>
 
             {/* Exemples hérités de la démo (clients, devis, coordonnées fictives) :
                 proposés à la suppression en un geste. */}
-            <DemoDataBanner />
+            <div data-bloc="demo"><DemoDataBanner /></div>
 
             {/* Checklist d'onboarding — affichée tant que les étapes essentielles
                 ne sont pas validées (ou jusqu'à dismiss explicite) */}
-            <OnboardingChecklist />
+            <div data-bloc="checklist"><OnboardingChecklist /></div>
 
             {/* Pilote automatique : ce que l'appli a fait (Pro) ou ferait (gratuit),
                 chiffré avec les vrais devis et factures de l'artisan. */}
-            <AutopilotCard />
+            <div data-bloc="pilote"><AutopilotCard /></div>
 
             {/* Offre membre fondateur — comptes gratuits, tant qu'il reste des places */}
-            <FounderOfferBanner />
+            <div data-bloc="offre_fondateur"><FounderOfferBanner /></div>
 
-            {/* Widgets — ordre fixe (orderedWidgetIds). Fragment = aucun nœud
-                DOM ajouté, donc l'espacement space-y-6 reste correct. */}
+            {/* Widgets — ordre fixe (orderedWidgetIds). Un seul nœud par widget
+                (data-bloc pour la mesure des clics), l'espacement space-y-6 tient. */}
             {orderedWidgetIds.map((id) => {
                 const node = widgetRenderers[id]?.();
-                return node ? <React.Fragment key={id}>{node}</React.Fragment> : null;
+                return node ? <div key={id} data-bloc={id}>{node}</div> : null;
             })}
 
             {/* Copilot Artisan : assistant IA contextuel sur le dashboard */}

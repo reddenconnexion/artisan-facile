@@ -40,8 +40,10 @@ const AutoSaveIndicator = ({ lastSaved, saving = false, label = 'Brouillon sauve
             aria-live="polite"
         >
             <Check className="w-3.5 h-3.5" />
-            {/* Texte masqué sur écran très étroit (écran externe d'un pliant) :
-                la coche seule suffit, le détail reste dans l'infobulle. */}
+            {/* Sur téléphone, l'heure visible rassure : l'artisan n'a plus besoin
+                de générer un PDF « pour garder » son travail (rapport du 19 déc.,
+                un artisan mobile : 17 abandons, 4 PDF, 0 enregistrement). */}
+            <span className="min-[480px]:hidden">Enregistré {lastSaved.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
             <span className="hidden min-[480px]:inline">{label} <span className="text-gray-400">{formatRelative(lastSaved)}</span></span>
         </span>
     );
