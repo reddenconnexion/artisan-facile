@@ -115,15 +115,21 @@ de 90 jours restent à l'artisan ; un client peut être exclu depuis sa fiche.
 
 ## 6. Relance d'accueil à J+2 (`onboarding-nudge`)
 
-Un e-mail unique aux artisans inscrits depuis 2 à 7 jours qui n'ont encore
-créé aucun devis, avec un exemple de leur métier et un lien vers le premier
-devis. La fonction se déploie avec les autres ; la migration
-`20261128120000_onboarding_nudge.sql` ajoute `profiles.onboarding_nudge_sent_at`
-et la sélection `onboarding_nudge_candidates()`.
+Deux e-mails aux artisans inscrits qui n'ont encore créé aucun devis :
+à J+2 (2 à 7 jours après l'inscription, s'ils ont ouvert l'application au
+moins une fois) une question courte « qu'est-ce qui vous a arrêté ? » avec un
+lien vers le premier devis ; à J+7 (7 à 14 jours, relancés une fois) une seule
+question ouverte, sans lien. Les deux se répondent par simple réponse au mail
+et portent le pixel d'ouverture des mails de documents. Migrations
+`20261128120000_onboarding_nudge.sql` et `20261219100000_onboarding_followup.sql`
+(`profiles.onboarding_nudge_sent_at`, `profiles.onboarding_followup_sent_at`,
+sélections `onboarding_nudge_candidates()` et `onboarding_followup_candidates()`).
 
 1. Secrets d'Edge Function : `RESEND_API_KEY` (déjà en place pour le pilote
-   automatique). `ONBOARDING_REPLY_TO` est facultatif : adresse qui reçoit les
-   réponses des artisans (par défaut, l'adresse de la plateforme).
+   automatique). **`ONBOARDING_REPLY_TO` doit être renseigné** avec l'adresse
+   qui lit les réponses des artisans : les deux mails sont des questions, leur
+   intérêt est dans les réponses. Sans lui, les réponses partent vers
+   l'adresse de la plateforme.
 
 2. Planification, dans l'éditeur SQL de Supabase (une seule fois), avec le même
    secret que le pilote automatique :

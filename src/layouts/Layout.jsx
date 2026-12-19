@@ -11,7 +11,7 @@ import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTestMode } from '../context/TestModeContext';
 import { setAnalyticsUser, trackEvent, trackPageView } from '../utils/analytics';
-import { HELP_EVENT, helpMessageFor } from '../utils/weakSignals';
+import { OPEN_FEEDBACK_EVENT } from '../utils/weakSignals';
 import { usePlanLimits } from '../hooks/usePlanLimits';
 import { isAdmin } from '../constants/admin';
 
@@ -27,8 +27,6 @@ import { useFirstSteps } from '../hooks/useFirstSteps';
 import KeyboardShortcutsHelp from '../components/KeyboardShortcutsHelp';
 import NotificationCenter from '../components/NotificationCenter';
 import FeedbackModal from '../components/FeedbackModal';
-import { useActiveArtisanSurvey } from '../components/ActiveArtisanSurvey';
-import { isSurveyFriendlyPath } from '../utils/activeArtisanSurvey';
 
 // Déconnexion isolée du reste des actions, avec confirmation : un appui raté
 // à côté du mode sombre ne doit pas fermer la session sur chantier.
@@ -146,26 +144,19 @@ const Layout = () => {
   React.useEffect(() => { setAnalyticsUser(user); }, [user]);
   React.useEffect(() => { trackPageView(location.pathname); }, [location.pathname]);
 
-  // QCM « artisan actif » : proposé sur le tableau de bord et les listes aux
-  // comptes qui ont au moins 10 documents, pour trouver où l'appli fait
-  // perdre du temps. Jamais par-dessus une fiche en cours de saisie.
-  useActiveArtisanSurvey(user, isSurveyFriendlyPath(location.pathname));
-
-  // Signaux faibles : deux dictées en erreur, deux brouillons recréés… On
-  // propose le formulaire de retour à ce moment-là, pas dans un menu.
+  // Sollicitations dans l'appli : le QCM « artisan actif », le sondage après
+  // le premier PDF et les propositions d'aide sur signaux faibles ont tous été
+  // fermés sans réponse (0 sur 11, rapport du 19 déc.). On n'interrompt plus :
+  // une seule porte d'entrée discrète (« Un souci ? Dites-le nous » sous le PDF
+  // généré, et le menu) ouvre le formulaire de retour ; la collecte active se
+  // fait par e-mail (J+2, J+7).
   React.useEffect(() => {
-    const onOfferHelp = (event) => {
-      const kind = event?.detail?.kind || 'inconnu';
-      toast(helpMessageFor(kind), {
-        duration: 15000,
-        action: {
-          label: 'Nous le dire',
-          onClick: () => { trackEvent('aide_acceptee', { kind }); setShowFeedback(true); },
-        },
-      });
+    const onOpenFeedback = (event) => {
+      trackEvent('retour_ouvert', { source: event?.detail?.source || 'inconnue' });
+      setShowFeedback(true);
     };
-    window.addEventListener(HELP_EVENT, onOfferHelp);
-    return () => window.removeEventListener(HELP_EVENT, onOfferHelp);
+    window.addEventListener(OPEN_FEEDBACK_EVENT, onOpenFeedback);
+    return () => window.removeEventListener(OPEN_FEEDBACK_EVENT, onOpenFeedback);
   }, []);
 
   // Job Library Hydration Logic

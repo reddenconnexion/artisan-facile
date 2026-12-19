@@ -9,8 +9,9 @@ import { AUTH_INPUT_CLASS as inputClass } from '../constants/ui';
 import { toastError } from '../utils/supabaseErrorHandler';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { ROUTE_META } from '../content/publicPages';
-import { resetDemoProfile } from '../utils/demoCleanup';
+import { removeDemoData } from '../utils/demoCleanup';
 import { setAnalyticsUser, trackEvent } from '../utils/analytics';
+import { getAcquisition } from '../utils/acquisition';
 
 const JOB_OPTIONS = [
     { value: 'electricien', label: 'Électricien' },
@@ -56,7 +57,10 @@ const Register = () => {
             const { data, error } = await signUp({
                 email,
                 password,
-                options: { data: { job_type: jobType } }
+                // Source d'acquisition (première page, site d'origine, utm) :
+                // sans donnée personnelle, pour comprendre d'où viennent les
+                // inscriptions.
+                options: { data: { job_type: jobType, ...(getAcquisition() ? { acquisition: getAcquisition() } : {}) } }
             });
             if (error) throw error;
 
@@ -66,14 +70,17 @@ const Register = () => {
             // remet au propre tout de suite et on applique le métier choisi ;
             // les clients et devis d'exemple sont proposés à la suppression sur
             // l'accueil (DemoDataBanner).
+            // Depuis le 19 décembre, les exemples (clients, devis, bibliothèque)
+            // sont aussi retirés tout de suite : le bandeau de nettoyage n'était
+            // presque jamais utilisé et les exemples s'accumulaient.
             if (wasDemo && data.user?.id) {
                 try {
-                    await resetDemoProfile(data.user.id);
+                    const cleaned = await removeDemoData(data.user.id);
                     if (jobType) {
                         await supabase.from('profiles').update({ trade: jobType }).eq('id', data.user.id);
                     }
                     setAnalyticsUser(data.user);
-                    trackEvent('demo_convertie_en_compte');
+                    trackEvent('demo_convertie_en_compte', { clients: cleaned.clientsDeleted, quotes: cleaned.quotesDeleted });
                 } catch (cleanupError) {
                     console.error('Demo profile reset failed:', cleanupError);
                 }

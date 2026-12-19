@@ -1,56 +1,52 @@
 import { trackEvent } from './analytics';
 
 /**
- * Signaux faibles de friction : un artisan qui subit deux fois de suite la
- * même difficulté (dictée en erreur, brouillon recréé en doublon…) n'écrit
- * presque jamais de retour spontanément (2 retours en onze mois). On lui
- * tend la main à ce moment précis, via un événement que la mise en page
- * écoute pour proposer le formulaire de retour.
+ * Signaux faibles de friction et porte d'entrée unique vers le formulaire
+ * de retour.
  *
- * Compteurs en sessionStorage : une proposition par type et par session.
+ * Version du 28 novembre : au deuxième signal du même type (dictée en
+ * erreur, doublon de brouillon…), un toast proposait d'écrire un retour.
+ * Rapport du 19 décembre : 5 propositions, 0 acceptée, et deux autres
+ * sollicitations (sondage après PDF, QCM) également toutes fermées. On ne
+ * propose plus rien à chaud : les signaux sont seulement comptés et tracés,
+ * pour l'analyse ; l'artisan a une porte discrète (« Un souci ? Dites-le
+ * nous ») quand il le décide, et la collecte active se fait par e-mail.
  */
 
-export const HELP_EVENT = 'af:offer-help';
+/** Événement fenêtre écouté par la mise en page : ouvre le formulaire de retour. */
+export const OPEN_FEEDBACK_EVENT = 'af:open-feedback';
+
+/** Ouvre le formulaire de retour, en notant d'où vient la demande. */
+export const openFeedback = (source = 'inconnue') => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent(OPEN_FEEDBACK_EVENT, { detail: { source } }));
+};
 
 const THRESHOLD = 2;
-
 const key = (kind) => `af_weak_signal_${kind}`;
 
-/** Enregistre une occurrence ; déclenche la proposition d'aide au seuil. */
+/**
+ * Compte une occurrence d'un signal faible. Au seuil, trace un événement
+ * d'analyse (une fois par type et par session), sans rien afficher.
+ * @returns {boolean} true au franchissement du seuil
+ */
 export const registerWeakSignal = (kind, details = {}) => {
     let count = 1;
-    let offered = false;
+    let signaled = false;
     try {
         const raw = sessionStorage.getItem(key(kind));
-        const prev = raw ? JSON.parse(raw) : { count: 0, offered: false };
+        const prev = raw ? JSON.parse(raw) : { count: 0, signaled: false };
         count = (prev.count || 0) + 1;
-        offered = !!prev.offered;
-        sessionStorage.setItem(key(kind), JSON.stringify({ count, offered }));
+        signaled = !!prev.signaled;
+        sessionStorage.setItem(key(kind), JSON.stringify({ count, signaled }));
     } catch { /* stockage indisponible : on ne compte qu'en mémoire */ }
 
-    if (count >= THRESHOLD && !offered) {
-        try { sessionStorage.setItem(key(kind), JSON.stringify({ count, offered: true })); } catch { /* ignore */ }
-        trackEvent('aide_proposee', { kind, count });
-        if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent(HELP_EVENT, { detail: { kind, count, ...details } }));
-        }
+    if (count >= THRESHOLD && !signaled) {
+        try { sessionStorage.setItem(key(kind), JSON.stringify({ count, signaled: true })); } catch { /* ignore */ }
+        trackEvent('signal_faible_seuil', { kind, count, ...details });
         return true;
     }
     return false;
-};
-
-/** Message adapté au type de difficulté, pour la proposition d'aide. */
-export const helpMessageFor = (kind) => {
-    switch (kind) {
-        case 'memo_erreur':
-            return 'La dictée vocale vous résiste. Dites-nous en deux mots ce qui se passe, on regarde.';
-        case 'doublon_brouillon':
-            return 'Vous recréez un document qui existe déjà en brouillon. Quelque chose vous gêne pour le retrouver ?';
-        case 'pdf_profil_incomplet':
-            return 'Le PDF part sans vos mentions légales. Un souci pour compléter votre profil ?';
-        default:
-            return 'On dirait que quelque chose coince. Dites-le nous en deux mots.';
-    }
 };
 
 /** Pour les tests. */
