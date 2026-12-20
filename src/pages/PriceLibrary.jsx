@@ -286,6 +286,7 @@ const PriceLibrary = () => {
     const handleImportTrade = async ({ trade, label }) => {
         const rows = tradeLibraryRows(trade, {
             userId: user.id,
+            ...rates,
             existingDescriptions: items.map(i => i.description),
         });
         if (rows.length === 0) {
@@ -786,6 +787,10 @@ const PriceLibrary = () => {
                         </div>
                         <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
                             Des prix de départ à corriger selon vos fournisseurs. Vos articles existants ne sont pas modifiés : seuls les articles absents sont ajoutés.
+                            {' '}
+                            {hourlyRate
+                                ? `Les prestations avec un temps de pose sont chiffrées à votre taux de ${String(hourlyRate).replace('.', ',')} €/h.`
+                                : 'Renseignez votre taux horaire (Profil → Tarifs) pour chiffrer les prestations à votre taux.'}
                         </p>
                         <ul className="divide-y divide-gray-100 dark:divide-gray-800">
                             {tradeOptions.map(option => {

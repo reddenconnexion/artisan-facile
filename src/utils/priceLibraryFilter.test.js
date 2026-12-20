@@ -86,3 +86,39 @@ describe('bases de prix de départ', () => {
         }
     });
 });
+
+describe('temps de pose des bases métier', () => {
+    it('donne un temps de pose aux prestations de chaque métier hors électricité', () => {
+        for (const [trade, list] of Object.entries(JOB_LIBRARIES)) {
+            if (trade === 'electricien') continue; // ouvrages électricité : catalogue à part
+            const timed = list.filter(i => i.labor_hours > 0);
+            expect(timed.length, trade).toBeGreaterThanOrEqual(10);
+            for (const item of list.filter(i => i.unit === 'heure')) {
+                expect(item.labor_hours, `${trade} · ${item.description}`).toBe(1);
+            }
+        }
+    });
+    it('reste cohérent avec le prix de la base au taux du métier et à un coefficient de 1,3', () => {
+        for (const [trade, list] of Object.entries(JOB_LIBRARIES)) {
+            const hour = list.find(i => i.unit === 'heure' && i.labor_hours === 1);
+            if (!hour) continue;
+            for (const item of list.filter(i => i.labor_hours > 0)) {
+                const computed = item.labor_hours * hour.price + (item.buying_price || 0) * 1.3;
+                // Écart dû aux arrondis du temps (0,01 h) et du prix d'achat.
+                expect(Math.abs(computed - item.price), `${trade} · ${item.description}`)
+                    .toBeLessThanOrEqual(Math.max(1, item.price * 0.03));
+            }
+        }
+    });
+    it('chiffre les prestations au taux horaire de l\'artisan à l\'ajout d\'une base', () => {
+        const base = JOB_LIBRARIES.plombier.find(i => i.description === 'Remplacement mitigeur (pose seule)');
+        const find = (rows) => rows.find(r => r.description === base.description);
+        expect(find(tradeLibraryRows('plombier', { userId: 'u1' })).price).toBe(base.price);
+        const priced = find(tradeLibraryRows('plombier', { userId: 'u1', hourlyRate: 70, marginCoef: 1.5 }));
+        expect(priced.price).toBeCloseTo(base.labor_hours * 70, 2);
+        expect(priced.labor_hours).toBe(base.labor_hours);
+        // Une fourniture sans temps de pose garde son prix.
+        const tube = JOB_LIBRARIES.plombier[0];
+        expect(tradeLibraryRows('plombier', { userId: 'u1', hourlyRate: 70 })[0].price).toBe(tube.price);
+    });
+});
