@@ -66,22 +66,25 @@ export const useInvoiceTransmission = () => {
    * Lance la transmission.
    * @param {{ devis: object, client: object, userProfile: object }} params
    */
-  const transmit = useCallback(async ({ devis, client, userProfile }) => {
+  const transmit = useCallback(async ({ devis, client, userProfile, skipPdf = false }) => {
     setLoading(true);
     setError(null);
     setStatus(null);
     setReference(null);
 
     try {
-      // 1. Générer le PDF Factur-X en mémoire (blob) — utilisé par le mode PDP générique
-      const pdfBlob = await generateDevisPDF(devis, client, userProfile, true, 'blob');
-      if (!pdfBlob) throw new Error('Impossible de générer le PDF Factur-X');
-
-      // 2. Convertir en base64
-      const pdfBase64 = await blobToBase64(pdfBlob);
-
-      // 3. Appeler l'edge function transmit-invoice
-      const body = await callTransmitFunction({ quote_id: devis.id, pdf_base64: pdfBase64 });
+      // Avec SUPER PDP, la facture est construite côté serveur : pas de PDF.
+      let body;
+      if (skipPdf) {
+        body = await callTransmitFunction({ quote_id: devis.id });
+      } else {
+        // 1. Générer le PDF Factur-X en mémoire (blob) — utilisé par le mode PDP générique
+        const pdfBlob = await generateDevisPDF(devis, client, userProfile, true, 'blob');
+        if (!pdfBlob) throw new Error('Impossible de générer le PDF Factur-X');
+        // 2. Convertir en base64, 3. appeler l'edge function transmit-invoice
+        const pdfBase64 = await blobToBase64(pdfBlob);
+        body = await callTransmitFunction({ quote_id: devis.id, pdf_base64: pdfBase64 });
+      }
 
       const ref = body.reference ?? null;
       const nextStatus = body.status ?? 'sent';
