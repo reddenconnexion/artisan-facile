@@ -69,7 +69,7 @@ L'essai Pro s'active depuis l'application, après la création du compte gratuit
 ## Questions fréquentes
 
 **Artisan Facile est-il vraiment gratuit ?**
-Oui — et pas seulement en période d'essai. Le plan Essentiel est gratuit pour toujours, sans carte bancaire, sans engagement. Il inclut les devis et factures illimités, l'agenda, le CRM clients, la bibliothèque de prix et le mode hors ligne. Le plan Pro ajoute le pilote automatique (relances de devis et de factures, demandes d'avis Google, point du soir) et s'essaie 30 jours gratuitement.
+Oui — et pas seulement en période d'essai. Le plan Essentiel est gratuit pour toujours, sans carte bancaire, sans engagement. Il inclut les devis et factures illimités, l'agenda, le CRM clients, la bibliothèque de prix et le mode hors ligne. Le plan Pro ajoute le pilote automatique (relances de devis et de factures, paiement par carte des factures, demandes d'avis Google, point du soir) et s'essaie 30 jours gratuitement.
 
 **Je démarre mon activité d'artisan, est-ce fait pour moi ?**
 Absolument. Artisan Facile a été conçu pour les artisans en début d'activité et les auto-entrepreneurs. L'interface est simple et en français, aucune formation n'est nécessaire. Vous êtes opérationnel en moins de 5 minutes et vous créez votre premier devis professionnel dès le premier jour.
