@@ -67,3 +67,22 @@ describe('tradeLibraryRows', () => {
         expect(tradeLibraryRows('astronaute', { userId: 'u1' })).toEqual([]);
     });
 });
+
+describe('bases de prix de départ', () => {
+    it('chaque métier a des articles complets, sans doublon de description', () => {
+        for (const [trade, list] of Object.entries(JOB_LIBRARIES)) {
+            const keys = list.map(i => i.description.trim().toLowerCase());
+            expect(new Set(keys).size, trade).toBe(keys.length);
+            for (const item of list) {
+                expect(item.price, `${trade} · ${item.description}`).toBeGreaterThan(0);
+                expect(item.unit, `${trade} · ${item.description}`).toBeTruthy();
+                expect(item.category, `${trade} · ${item.description}`).toBeTruthy();
+            }
+        }
+    });
+    it('chaque métier propose au moins 30 prix, prestations comprises', () => {
+        for (const [trade, list] of Object.entries(JOB_LIBRARIES)) {
+            expect(list.length, trade).toBeGreaterThanOrEqual(30);
+        }
+    });
+});
