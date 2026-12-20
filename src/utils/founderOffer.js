@@ -11,7 +11,7 @@ export const PRO_PRICES = {
     founder: { month: 990, year: 9900 },
 };
 
-// Coordonnées affichées aux membres fondateurs pour réserver la visio de 30 min
+// Coordonnées affichées aux membres fondateurs pour joindre Denis en cas de question
 // (appel, SMS ou e-mail ; affichées en clair si l'appareil n'ouvre pas le lien).
 export const FOUNDER_CONTACT_EMAIL = 'rotvener97@gmail.com';
 export const FOUNDER_CONTACT_PHONE = '06 95 10 08 23';
@@ -65,32 +65,29 @@ export const trialNotice = (trialEnd, now = new Date()) => {
     return `Essai gratuit · 1er prélèvement le ${date}`;
 };
 
-/** Lien mailto pour réserver la visio d'accueil des membres fondateurs. */
-export const founderVisioMailto = ({ name, company } = {}) => {
+/** Lien mailto pour poser une question à Denis (membres fondateurs). */
+export const founderContactMailto = ({ name, company } = {}) => {
     const who = [name, company].filter(Boolean).join(' — ');
-    const subject = 'Visio membre fondateur Artisan Facile';
+    const subject = 'Question membre fondateur Artisan Facile';
     const body = [
         'Bonjour Denis,',
         '',
-        `Je viens de rejoindre Artisan Facile Pro en tant que membre fondateur${who ? ` (${who})` : ''}.`,
-        'Je souhaite réserver ma visio de 30 minutes pour mettre en place ma bibliothèque de prix et mon premier devis.',
-        '',
-        'Mes disponibilités :',
+        `Membre fondateur d'Artisan Facile Pro${who ? ` (${who})` : ''}, j'ai une question :`,
         '',
     ].join('\n');
     return `mailto:${FOUNDER_CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 };
 
 /** Lien d'appel vers Denis. */
-export const founderVisioTel = () => `tel:${FOUNDER_CONTACT_PHONE_E164}`;
+export const founderContactTel = () => `tel:${FOUNDER_CONTACT_PHONE_E164}`;
 
 /**
  * SMS prérempli vers Denis. « ?&body= » est compris à la fois par iOS
  * (qui attend « &body= ») et par Android (qui attend « ?body= »).
  */
-export const founderVisioSms = ({ name, company } = {}) => {
+export const founderContactSms = ({ name, company } = {}) => {
     const who = [name, company].filter(Boolean).join(' — ');
-    const body = `Bonjour Denis, membre fondateur Artisan Facile${who ? ` (${who})` : ''} : je souhaite réserver ma visio de 30 min. Mes disponibilités : `;
+    const body = `Bonjour Denis, membre fondateur Artisan Facile${who ? ` (${who})` : ''} , j'ai une question : `;
     return `sms:${FOUNDER_CONTACT_PHONE_E164}?&body=${encodeURIComponent(body)}`;
 };
 

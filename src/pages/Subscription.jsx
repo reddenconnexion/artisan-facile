@@ -14,7 +14,7 @@ import { PRO_BENEFITS, PRO_PRICES, formatEuros, proOffer, trialNotice } from '..
 import { useFounderSpots } from '../hooks/useFounderSpots';
 import { useUserProfile } from '../hooks/useDataCache';
 import FounderOfferCard from '../components/FounderOfferCard';
-import FounderVisioContact from '../components/FounderVisioContact';
+import FounderSupportContact from '../components/FounderSupportContact';
 import AutopilotSettings from '../components/AutopilotSettings';
 import { useAutopilot } from '../hooks/useAutopilot';
 import { formatCurrencyRounded } from '../utils/format';
@@ -408,7 +408,7 @@ const Subscription = () => {
                                 : 'Toutes les fonctionnalités sont disponibles.'}
                     </p>
                     {isFounder && !cancelNotice && (
-                        <FounderVisioContact name={profile?.full_name} company={profile?.company_name} />
+                        <FounderSupportContact name={profile?.full_name} company={profile?.company_name} />
                     )}
                     <button
                         onClick={handleManageSubscription}
