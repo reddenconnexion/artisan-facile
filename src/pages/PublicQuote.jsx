@@ -11,6 +11,7 @@ import { isSignatureBlocked } from '../utils/quoteSignability';
 import { isIosLikeDevice, renderPdfBlobToPageImages } from '../utils/pdfPageImages';
 import SignatureModal from '../components/SignatureModal';
 import DepositPaymentCard from '../components/DepositPaymentCard';
+import InvoiceCardPayment from '../components/InvoiceCardPayment';
 import { depositDue, paymentReference } from '../utils/depositPayment';
 import { Toaster, toast } from 'sonner';
 import { formatDate } from '../utils/format';
@@ -543,6 +544,18 @@ const PublicQuote = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Paiement par carte d'une facture (artisan Pro avec Stripe relié) :
+                le bandeau ne s'affiche qu'après confirmation par le serveur. */}
+            {quote.type === 'invoice' && (quote.status !== 'paid' || new URLSearchParams(window.location.search).get('paiement') === 'ok') && (
+                <InvoiceCardPayment
+                    supabase={supabase}
+                    token={token}
+                    lang={lang}
+                    artisanName={artisan.company_name || artisan.full_name}
+                    amountLabel={(Number(quote.total_ttc) || 0).toLocaleString(lang === 'en' ? 'en-GB' : 'fr-FR', { style: 'currency', currency: 'EUR' })}
+                />
+            )}
 
             {/* Signature fermée : le client doit comprendre l'état du document
                 dès l'ouverture, et savoir quoi faire — pas découvrir le refus

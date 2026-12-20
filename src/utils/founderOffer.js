@@ -114,6 +114,13 @@ export const PRO_BENEFITS = [
         free: 'Vous devez y penser et cliquer',
     },
     {
+        key: 'card',
+        pro: 'Bouton « Payer par carte »',
+        title: 'Vos clients paient par carte',
+        text: "Votre client règle la facture par carte depuis le lien reçu, même devant vous à la fin du dépannage. L'argent arrive sur votre compte et la facture passe en « Payée » toute seule.",
+        free: 'Virement ou chèque à attendre',
+    },
+    {
         key: 'reviews',
         pro: "Demandé automatiquement",
         title: 'Des avis Google sans rien demander',
