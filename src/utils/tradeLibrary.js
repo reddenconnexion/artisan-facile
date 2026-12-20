@@ -1,12 +1,8 @@
 import { supabase } from './supabase';
 import { JOB_LIBRARIES } from '../constants/jobLibraries';
+import { TRADE_LIBRARY_LABELS } from './tradeLibraryRows';
 
-export const TRADE_LIBRARY_LABELS = {
-    electricien: 'Électricien', plombier: 'Plombier', peintre: 'Peintre',
-    macon: 'Maçon', menuisier: 'Menuisier', paysagiste: 'Paysagiste',
-    chauffagiste: 'Chauffagiste', carreleur: 'Carreleur', plaquiste: 'Plaquiste',
-    charpentier: 'Charpentier', multiservice: 'Multi-service',
-};
+export { TRADE_LIBRARY_LABELS };
 
 /**
  * Charge la bibliothèque de prix de départ du métier, seulement si celle de

@@ -8,6 +8,7 @@ import { PRO_BENEFITS, TRIAL_DAYS, proOffer, spotsLabel } from '../utils/founder
 import { PUBLIC_PAGE_LINKS, ROUTE_META } from '../content/publicPages';
 import { usePageMeta } from '../hooks/usePageMeta';
 import HeroQuoteCarousel from '../components/HeroQuoteCarousel';
+import CompetitorComparison from '../components/CompetitorComparison';
 
 const LandingPage = () => {
     const founderSpots = useFounderSpots();
@@ -655,6 +656,9 @@ const LandingPage = () => {
                     </p>
                 </div>
             </section>
+
+            {/* Comparatif avec les autres logiciels */}
+            <CompetitorComparison proPrice={proOffer(0, 'month').priceLabel} />
 
             {/* Pricing / Offer Section */}
             <section className="py-20 bg-blue-600">
