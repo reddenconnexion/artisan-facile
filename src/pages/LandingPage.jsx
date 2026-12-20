@@ -810,7 +810,7 @@ const LandingPage = () => {
                                     'Tout du plan Essentiel, plus le pilote automatique :',
                                     ...PRO_BENEFITS.map((b) => b.title),
                                     ...(proPlan.founder ? [
-                                        'Visio de 30 min avec Denis, électricien depuis 25 ans, pour démarrer',
+                                        'Denis, électricien depuis 25 ans, joignable pour répondre à vos questions',
                                         'Tarif fondateur bloqué à vie',
                                     ] : []),
                                     '1er mois remboursé s\'il ne vous convient pas',

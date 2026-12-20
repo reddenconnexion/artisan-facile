@@ -1145,7 +1145,7 @@ export const PUBLIC_PAGES = [
                     "**Le plan Essentiel restera gratuit.** Devis et factures illimités, bibliothèque, agenda, clients, mode hors ligne, signature, Factur-X : ce qu'il faut pour démarrer ne coûtera jamais rien. Pas de période d'essai qui se termine, pas de carte bancaire demandée.",
                     "**Des mots de chantier, pas de jargon.** Si quelque chose n'est pas clair en trente secondes, c'est un défaut du logiciel, pas le vôtre.",
                     "**Vos données vous appartiennent.** Elles sont hébergées en Europe, sauvegardées chaque jour, jamais vendues, et vous pouvez les exporter.",
-                    "**Un vrai interlocuteur.** Les retours arrivent chez moi, pas dans un centre d'appels. Les membres fondateurs du plan Pro ont une visio de 30 minutes avec moi pour mettre en place leur bibliothèque et leur premier devis.",
+                    "**Un vrai interlocuteur.** Les retours arrivent chez moi, pas dans un centre d'appels. Les membres fondateurs du plan Pro peuvent me joindre par téléphone, SMS ou e-mail pour toutes leurs questions, comme un service client.",
                 ],
             },
             {
