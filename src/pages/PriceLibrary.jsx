@@ -8,7 +8,7 @@ import { useUserProfile } from '../hooks/useDataCache';
 import RealtimeStatusBadge from '../components/RealtimeStatusBadge';
 import MarginCoefficientSetting from '../components/MarginCoefficientSetting';
 import { toast } from 'sonner';
-import { Plus, Upload, Download, Trash2, Search, FileSpreadsheet, X, Save, Pencil, BookOpen, ChevronDown, Zap, RefreshCw, Clock } from 'lucide-react';
+import { Plus, Upload, Download, Trash2, Search, FileSpreadsheet, X, Save, Pencil, BookOpen, ChevronDown, Zap, RefreshCw, Clock, Hammer } from 'lucide-react';
 import Papa from 'papaparse';
 import { readSheet } from 'read-excel-file/browser';
 import { exportToCSV } from '../utils/csvExport';
@@ -16,6 +16,8 @@ import { OverflowMenu } from '../components/ui';
 import { mapImportedRows, splitUpsert, suggestedSellingPrice, priceLibraryCsvColumns } from '../utils/priceLibraryCsv';
 import { buildOuvrageRows, ouvragePrice, ouvragePriceUpdates, parseHourlyRate } from '../utils/ouvrages';
 import { OUVRAGES_ELECTRICITE } from '../constants/ouvragesElectricite';
+import { filterLibrary, libraryCategories, sortLibrary, LIBRARY_SORTS } from '../utils/priceLibraryFilter';
+import { tradeLibraryOptions, tradeLibraryRows } from '../utils/tradeLibraryRows';
 
 const EMPTY_ITEM = {
     description: '',
@@ -45,6 +47,10 @@ const PriceLibrary = () => {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState('');
+    const [sort, setSort] = useState('recent');
+    const [showTradeModal, setShowTradeModal] = useState(false);
+    const [tradeBusy, setTradeBusy] = useState(false);
     // « /app/library?import=1 » ouvre directement l'import (suggestion faite
     // à l'inscription : reprendre ses prix d'un autre logiciel).
     const [showImportModal, setShowImportModal] = useState(
@@ -274,6 +280,34 @@ const PriceLibrary = () => {
         }
     };
 
+    // Base de prix d'un métier ajoutée à une bibliothèque déjà commencée
+    // (second corps d'état, chantier tous corps d'état) : seuls les articles
+    // absents sont insérés.
+    const handleImportTrade = async ({ trade, label }) => {
+        const rows = tradeLibraryRows(trade, {
+            userId: user.id,
+            ...rates,
+            existingDescriptions: items.map(i => i.description),
+        });
+        if (rows.length === 0) {
+            toast.info(`Toute la base ${label} est déjà dans votre bibliothèque.`);
+            return;
+        }
+        setTradeBusy(true);
+        try {
+            const { error } = await supabase.from('price_library').insert(rows);
+            if (error) throw error;
+            toast.success(`${rows.length} prix ${label} ajoutés à votre bibliothèque`);
+            setShowTradeModal(false);
+            fetchItems();
+        } catch (error) {
+            console.error('Import trade library error:', error);
+            toast.error("Impossible d'ajouter cette base de prix");
+        } finally {
+            setTradeBusy(false);
+        }
+    };
+
     const handleRecomputeOuvrages = async () => {
         if (!hourlyRate) {
             toast.error('Renseignez d\'abord votre taux horaire (Profil → Tarifs).');
@@ -371,14 +405,18 @@ const PriceLibrary = () => {
         }
     };
 
-    const filteredItems = items.filter(item => {
-        // Exclude acomptes
-        if (item.description.toLowerCase().includes('acompte')) return false;
-
-        return item.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (item.category && item.category.toLowerCase().includes(searchTerm.toLowerCase())) ||
-            (item.supplier && item.supplier.toLowerCase().includes(searchTerm.toLowerCase()));
-    });
+    // Les acomptes enregistrés depuis un devis ne sont pas des articles.
+    const libraryItems = items.filter(item => !item.description.toLowerCase().includes('acompte'));
+    const categories = libraryCategories(libraryItems);
+    // Catégorie vidée ou renommée entre-temps : le filtre ne doit pas masquer toute la liste.
+    const activeCategory = categories.some(c => c.name === categoryFilter) ? categoryFilter : '';
+    const filteredItems = sortLibrary(
+        filterLibrary(libraryItems, { search: searchTerm, category: activeCategory }),
+        sort
+    );
+    const isFiltered = Boolean(searchTerm.trim() || activeCategory);
+    const tradeOptions = tradeLibraryOptions();
+    const existingKeys = new Set(items.map(i => String(i.description ?? '').trim().toLowerCase()));
 
     return (
         <div className="max-w-6xl mx-auto">
@@ -417,6 +455,12 @@ const PriceLibrary = () => {
                                 onClick: () => setShowImportModal(true),
                             },
                             {
+                                label: 'Ajouter une base de prix métier',
+                                description: 'Plomberie, peinture, maçonnerie… les prix de départ d\'un autre corps d\'état',
+                                icon: Hammer,
+                                onClick: () => setShowTradeModal(true),
+                            },
+                            {
                                 label: 'Ajouter les ouvrages électricité',
                                 description: 'Ouvrages avec temps de pose, neuf et rénovation, chiffrés à votre taux horaire',
                                 icon: Zap,
@@ -450,16 +494,66 @@ const PriceLibrary = () => {
             {/* Coefficient de marge : réglé là où il sert (aussi dans Profil). */}
             <MarginCoefficientSetting />
 
-            {/* Search */}
-            <div className="mb-6 relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                <input
-                    type="text"
-                    placeholder="Rechercher un ouvrage..."
-                    className="w-full pl-10 pr-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                />
+            {/* Recherche, tri, catégories */}
+            <div className="mb-6 space-y-3">
+                <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="relative flex-1">
+                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+                        <input
+                            type="text"
+                            placeholder="Rechercher un ouvrage, une référence…"
+                            aria-label="Rechercher dans la bibliothèque"
+                            className="w-full pl-10 pr-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                        />
+                    </div>
+                    <select
+                        aria-label="Trier la bibliothèque"
+                        value={sort}
+                        onChange={(e) => setSort(e.target.value)}
+                        className="px-3 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    >
+                        {LIBRARY_SORTS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                </div>
+                {categories.length > 1 && (
+                    <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
+                        {[{ name: '', label: 'Tout', count: libraryItems.length }, ...categories.map(c => ({ ...c, label: c.name }))].map(c => {
+                            const active = c.name === activeCategory;
+                            return (
+                                <button
+                                    key={c.name || '__all'}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => setCategoryFilter(c.name)}
+                                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-sm font-medium border transition-colors ${active
+                                        ? 'bg-blue-600 border-blue-600 text-white'
+                                        : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-blue-300'}`}
+                                >
+                                    {c.label}
+                                    <span className={`text-xs ${active ? 'text-blue-100' : 'text-gray-400'}`}>{c.count}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+                {!loading && libraryItems.length > 0 && (
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                        {isFiltered
+                            ? `${filteredItems.length} sur ${libraryItems.length} articles`
+                            : `${libraryItems.length} article${libraryItems.length > 1 ? 's' : ''}`}
+                        {isFiltered && (
+                            <button
+                                type="button"
+                                onClick={() => { setSearchTerm(''); setCategoryFilter(''); }}
+                                className="ml-2 text-blue-600 hover:underline"
+                            >
+                                Tout afficher
+                            </button>
+                        )}
+                    </p>
+                )}
             </div>
 
             {/* List */}
@@ -473,14 +567,14 @@ const PriceLibrary = () => {
                         <div className="px-4 py-12 text-center">
                             <p className="text-3xl mb-3">⚡</p>
                             <p className="font-semibold text-gray-900 dark:text-white mb-1">
-                                {searchTerm ? 'Aucun résultat' : 'Votre bibliothèque est vide'}
+                                {isFiltered ? 'Aucun résultat' : 'Votre bibliothèque est vide'}
                             </p>
                             <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 max-w-xs mx-auto">
-                                {searchTerm
-                                    ? `Aucune prestation ne correspond à "${searchTerm}".`
+                                {isFiltered
+                                    ? 'Aucune prestation ne correspond à votre recherche.'
                                     : 'Ajoutez vos prestations habituelles (déplacement, pose, fournitures…) pour les insérer en un clic dans n\'importe quel devis.'}
                             </p>
-                            {!searchTerm && (
+                            {!isFiltered && (
                                 <button
                                     onClick={() => { setEditingItem(null); setNewItem({ ...EMPTY_ITEM }); setPriceEdited(false); setShowAddModal(true); }}
                                     className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
@@ -563,14 +657,14 @@ const PriceLibrary = () => {
                                     <td colSpan="5" className="px-6 py-16 text-center">
                                         <p className="text-3xl mb-3">⚡</p>
                                         <p className="font-semibold text-gray-900 dark:text-white mb-1">
-                                            {searchTerm ? 'Aucun résultat' : 'Votre bibliothèque est vide'}
+                                            {isFiltered ? 'Aucun résultat' : 'Votre bibliothèque est vide'}
                                         </p>
                                         <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 max-w-xs mx-auto">
-                                            {searchTerm
-                                                ? `Aucune prestation ne correspond à "${searchTerm}".`
+                                            {isFiltered
+                                                ? 'Aucune prestation ne correspond à votre recherche.'
                                                 : 'Ajoutez vos prestations habituelles (déplacement, pose, fournitures…) pour les insérer en un clic dans n\'importe quel devis.'}
                                         </p>
-                                        {!searchTerm && (
+                                        {!isFiltered && (
                                             <button
                                                 onClick={() => { setEditingItem(null); setNewItem({ ...EMPTY_ITEM }); setPriceEdited(false); setShowAddModal(true); }}
                                                 className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
@@ -677,6 +771,54 @@ const PriceLibrary = () => {
                                 />
                             </div>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Base de prix d'un métier */}
+            {showTradeModal && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
+                        <div className="flex justify-between items-center mb-2">
+                            <h3 className="text-lg font-bold text-gray-900 dark:text-white">Ajouter une base de prix métier</h3>
+                            <button onClick={() => setShowTradeModal(false)} aria-label="Fermer" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+                            Des prix de départ à corriger selon vos fournisseurs. Vos articles existants ne sont pas modifiés : seuls les articles absents sont ajoutés.
+                            {' '}
+                            {hourlyRate
+                                ? `Les prestations avec un temps de pose sont chiffrées à votre taux de ${String(hourlyRate).replace('.', ',')} €/h.`
+                                : 'Renseignez votre taux horaire (Profil → Tarifs) pour chiffrer les prestations à votre taux.'}
+                        </p>
+                        <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                            {tradeOptions.map(option => {
+                                const missing = tradeLibraryRows(option.trade, { existingDescriptions: [...existingKeys] }).length;
+                                return (
+                                    <li key={option.trade} className="flex items-center justify-between gap-3 py-2.5">
+                                        <div className="min-w-0">
+                                            <p className="font-medium text-gray-900 dark:text-white">{option.label}</p>
+                                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                {missing === 0
+                                                    ? 'Déjà dans votre bibliothèque'
+                                                    : missing === option.count
+                                                        ? `${option.count} prix`
+                                                        : `${missing} prix à ajouter sur ${option.count}`}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={tradeBusy || missing === 0}
+                                            onClick={() => handleImportTrade(option)}
+                                            className="shrink-0 px-3 py-2 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-200 disabled:text-gray-400 dark:disabled:bg-gray-800 dark:disabled:text-gray-600"
+                                        >
+                                            Ajouter
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
                     </div>
                 </div>
             )}
