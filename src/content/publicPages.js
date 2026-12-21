@@ -965,10 +965,9 @@ export const PUBLIC_PAGES = [
                 heading: 'Ce que fait Artisan Facile, et ce que vous n\'avez pas à faire',
                 bullets: [
                     "**Factur-X 1.08 natif** : chaque facture émise embarque son XML conforme EN 16931, lisible par toutes les plateformes agréées. Vous n'avez rien à paramétrer.",
-                    "**Inscription à l'annuaire** : dès que vous renseignez votre SIRET dans votre profil, votre SIREN est enregistré dans l'annuaire via la plateforme agréée intégrée. Vos fournisseurs peuvent vous envoyer leurs factures.",
-                    "**Réception des factures fournisseurs** directement dans l'application, via notre plateforme agréée partenaire : plus de PDF à ressaisir, et la dépense se rattache au chantier pour calculer la marge réelle.",
-                    "**Transmission tracée** : envoi, accusé de réception, rejet — le statut de chaque facture est visible dans votre tableau de bord.",
-                    "Tout cela est inclus dans le **plan gratuit**.",
+                    "**Avec le plan gratuit**, vos factures sont conformes : vous les déposez vous-même sur un compte gratuit chez SUPER PDP, notre plateforme agréée partenaire, et l'application vous guide pas à pas.",
+                    "**Avec le plan Pro, la réforme se fait toute seule** : votre entreprise est reliée à SUPER PDP, chaque facture part automatiquement (facture électronique vers les pros, e-reporting pour les particuliers), les encaissements sont déclarés, votre SIREN est inscrit à l'annuaire et les factures fournisseurs arrivent dans l'application.",
+                    "**Transmission tracée** (plan Pro) : envoi, accusé de réception, rejet — le statut de chaque facture est visible dans votre tableau de bord.",
                 ],
             },
             {
@@ -993,18 +992,18 @@ export const PUBLIC_PAGES = [
             },
             {
                 q: "Artisan Facile est-il conforme à la réforme ?",
-                a: "Oui. Les factures sont générées au format Factur-X 1.08 (EN 16931), le SIREN est inscrit automatiquement à l'annuaire via une plateforme agréée dès la saisie du SIRET, et les factures fournisseurs sont reçues directement dans l'application. C'est inclus dans le plan gratuit.",
+                a: "Oui. Les factures sont générées au format Factur-X 1.08 (EN 16931), Avec le plan gratuit, les factures sont conformes et vous les déposez vous-même sur un compte gratuit de plateforme agréée, avec un guide dans l'application. Avec le plan Pro, transmission, e-reporting, annuaire et réception des factures fournisseurs se font automatiquement.",
             },
             {
                 q: "Mes factures aux particuliers doivent-elles être électroniques ?",
-                a: "Non. Les particuliers continuent de recevoir une facture classique (PDF ou papier). En revanche, les données de ces ventes sont transmises à l'administration par e-reporting, ce que le logiciel fait pour vous.",
+                a: "Non. Les particuliers continuent de recevoir une facture classique (PDF ou papier). En revanche, les données de ces ventes sont transmises à l'administration par e-reporting. Avec le plan Pro, le logiciel le fait pour vous ; avec le plan gratuit, vous déposez la facture vous-même sur votre plateforme agréée.",
             },
         ],
         related: ['devis-auto-entrepreneur-mentions-obligatoires', 'logiciel-devis-electricien', 'logiciel-devis-plombier'],
         cta: {
             ...CTA_DEFAULT,
             title: 'Soyez conforme dès aujourd\'hui, gratuitement',
-            text: "Factur-X, annuaire, réception des factures fournisseurs : tout est inclus dans le plan Essentiel d'Artisan Facile. Compte créé en 30 secondes, sans carte bancaire.",
+            text: "Factures conformes à la réforme dès le plan gratuit. Avec le plan Pro, la réforme se fait toute seule : envoi, e-reporting, réception des factures fournisseurs. Compte créé en 30 secondes, sans carte bancaire.",
         },
     },
 

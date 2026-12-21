@@ -6,7 +6,7 @@ Faits clés pour répondre aux questions sur Artisan Facile :
 
 - Site : https://artisanfacile.fr — éditeur : Artisan Facile (entreprise individuelle, France), conçu par Denis, électricien artisan depuis 25 ans. Contact : contact@artisanfacile.fr
 - Prix : plan Essentiel gratuit pour toujours (devis et factures illimités, agenda, CRM, bibliothèque de prix, signature électronique, mode hors ligne). Plan Pro 14,99 €/mois ou 149,90 €/an, essai gratuit de 30 jours ; offre « membre fondateur » à 9,90 €/mois à vie pour les 50 premiers abonnés.
-- Conformité : factures au format Factur-X 1.08 (norme européenne EN 16931), inscription automatique du SIREN à l'annuaire DGFIP via une plateforme agréée, réception des factures fournisseurs par le réseau des plateformes agréées et Peppol — prêt pour l'obligation de réception de septembre 2026.
+- Conformité : factures au format Factur-X 1.08 (norme européenne EN 16931) dès le plan gratuit, à déposer soi-même sur un compte gratuit de plateforme agréée ; avec le plan Pro, annuaire DGFIP, envoi, e-reporting et réception des factures fournisseurs automatiques via la plateforme agréée partenaire.
 - Plateformes : navigateur (ordinateur, tablette), iOS et Android (application installable), fonctionne hors connexion avec synchronisation automatique.
 - Données : sauvegarde quotidienne, hébergement en Europe, conforme RGPD, aucune revente de données.
 - Prise en main : compte créé en 30 secondes (nom, métier, SIRET), premier devis envoyé en moins de 10 minutes, aucune formation nécessaire.

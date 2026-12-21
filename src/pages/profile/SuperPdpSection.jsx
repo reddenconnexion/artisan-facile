@@ -7,6 +7,7 @@ import { Send, CheckCircle, AlertTriangle, Loader2, Link2, RefreshCw, Crown } fr
 import { toast } from 'sonner';
 import { useSuperPdpConnection } from '../../hooks/useSuperPdpConnection';
 import { usePlanLimits } from '../../hooks/usePlanLimits';
+import SelfFilingGuide from './SelfFilingGuide';
 import { superpdpConnect, superpdpSyncNow, VAT_REGIME_OPTIONS } from '../../utils/superpdpClient';
 
 const fieldClass = 'block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-sm';
@@ -68,6 +69,7 @@ const SuperPdpSection = () => {
                         )}
                         <p className="text-sm text-gray-600 dark:text-gray-300">
                             Les ventes aux particuliers devront être déclarées en e-reporting à partir du 1er septembre 2027.
+                            Vos factures sont déjà conformes : vous pouvez les déposer vous-même, gratuitement (voir ci-dessous).
                             Avec la formule Pro, Artisan Facile s'en charge pour vous, automatiquement.
                         </p>
                         <Link
@@ -77,6 +79,7 @@ const SuperPdpSection = () => {
                             <Crown className="w-4 h-4" />
                             Passer à la formule Pro
                         </Link>
+                        <SelfFilingGuide />
                     </div>
                 ) : !connected ? (
                     <div className="space-y-3 max-w-lg">

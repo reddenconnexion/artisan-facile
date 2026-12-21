@@ -141,4 +141,11 @@ export const PRO_BENEFITS = [
         text: "Vous parlez, l'appli écrit le devis, le rapport ou le mail. Rien à régler.",
         free: 'Clé IA à installer vous-même, 10 dictées par mois',
     },
+    {
+        key: 'einvoice',
+        pro: "Envoyé et déclaré tout seul",
+        title: 'La facture électronique se fait toute seule',
+        text: "Chaque facture part toute seule à la plateforme agréée : facture électronique pour vos clients pros, e-reporting pour les particuliers, encaissements déclarés. Les factures de vos fournisseurs arrivent dans l'appli.",
+        free: 'Factures conformes, à déposer vous-même',
+    },
 ];

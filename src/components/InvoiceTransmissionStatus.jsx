@@ -157,6 +157,15 @@ const InvoiceTransmissionStatus = ({ devis, client, userProfile, onSuccess, onSt
         </p>
       )}
 
+      {/* Formule gratuite : dépôt manuel du PDF (Factur-X conforme) sur un compte SUPER PDP */}
+      {!isPro && !currentStatus && (
+        <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+          Formule gratuite : téléchargez le PDF de {docLabel} et déposez-le vous-même sur votre compte SUPER PDP gratuit.{' '}
+          <a href="/app/settings" className="font-medium underline hover:text-gray-800">Voir le guide</a>
+          {' '}ou passez à la formule Pro pour un envoi automatique.
+        </p>
+      )}
+
       <div className="flex gap-2">
         {/* Bouton de transmission */}
         {(eligibility.eligible || alreadySent) && (
