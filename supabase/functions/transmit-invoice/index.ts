@@ -52,7 +52,7 @@ import {
 import { corsHeaders, corsPreflight, json, requireUser } from '../_shared/http.ts';
 import { APP_URL } from '../_shared/app-url.ts';
 import { getSuperPdpConfig } from '../_shared/superpdp.ts';
-import { loadConnection, transmitQuote, syncEvents, QUOTE_FIELDS, SERVICE as SUPERPDP } from '../_shared/superpdp-flow.ts';
+import { hasProPlan, loadConnection, transmitQuote, syncEvents, PRO_REQUIRED_MESSAGE, QUOTE_FIELDS, SERVICE as SUPERPDP } from '../_shared/superpdp-flow.ts';
 
 const DOC_LABEL: Record<string, string> = { invoice: 'facture', credit_note: 'avoir' };
 
@@ -262,6 +262,7 @@ Deno.serve(async (req) => {
     const spCfg = getSuperPdpConfig(APP_URL);
     const spConn = spCfg ? await loadConnection(supabaseAdmin, user.id) : null;
     if (spCfg && spConn && (!isSync || quote.transmission_service === SUPERPDP)) {
+      if (!(await hasProPlan(supabaseAdmin, user.id))) return json({ error: PRO_REQUIRED_MESSAGE, reason: 'pro_required' }, 403);
       if (isSync) {
         await syncEvents(supabaseAdmin, spCfg, spConn);
         const { data: fresh } = await supabaseAdmin.from('quotes')

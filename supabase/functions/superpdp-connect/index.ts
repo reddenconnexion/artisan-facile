@@ -19,6 +19,7 @@ import {
   apiRequest, buildAuthorizeUrl, exchangeCode, getSuperPdpConfig, revokeToken,
   signState, siretToSiren, storeNewTokens, verifyState, type Connection,
 } from '../_shared/superpdp.ts';
+import { hasProPlan, PRO_REQUIRED_MESSAGE } from '../_shared/superpdp-flow.ts';
 
 const VAT_REGIMES = ['vat_exemption', 'monthly', 'quarterly', 'simplified'];
 
@@ -62,6 +63,12 @@ Deno.serve(async (req) => {
     }
 
     if (!cfg) return json({ error: "La connexion à SUPER PDP n'est pas encore ouverte." }, 503);
+
+    // Chaque entreprise connectée est facturée (vérification d'identité) :
+    // connexion réservée aux abonnés Pro.
+    if ((action === 'start' || action === 'callback') && !(await hasProPlan(admin, user.id))) {
+      return json({ error: PRO_REQUIRED_MESSAGE, reason: 'pro_required' }, 403);
+    }
 
     if (action === 'start') {
       const { data: profile } = await admin.from('profiles').select('siret, professional_email').eq('id', user.id).maybeSingle();

@@ -2,9 +2,11 @@
 // d'Artisan Facile : factures électroniques vers les pros, e-reporting des
 // ventes aux particuliers, réception des factures fournisseurs.
 import { useState } from 'react';
-import { Send, CheckCircle, AlertTriangle, Loader2, Link2, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Send, CheckCircle, AlertTriangle, Loader2, Link2, RefreshCw, Crown } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSuperPdpConnection } from '../../hooks/useSuperPdpConnection';
+import { usePlanLimits } from '../../hooks/usePlanLimits';
 import { superpdpConnect, superpdpSyncNow, VAT_REGIME_OPTIONS } from '../../utils/superpdpClient';
 
 const fieldClass = 'block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-sm';
@@ -13,6 +15,7 @@ const formatDateTime = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { d
 
 const SuperPdpSection = () => {
     const { connection, connected, loading, refresh } = useSuperPdpConnection();
+    const { isPro, loading: planLoading } = usePlanLimits();
     const [busy, setBusy] = useState(null);
     const [vatNumber, setVatNumber] = useState(null);
 
@@ -50,11 +53,31 @@ const SuperPdpSection = () => {
                     Reliez votre entreprise à SUPER PDP, la Plateforme Agréée utilisée par Artisan Facile. Ensuite, chaque facture émise part
                     toute seule : en facture électronique vers vos clients pros, et en e-reporting pour vos clients particuliers
                     (obligatoire au 1er septembre 2027 pour les micro-entreprises). Les factures de vos fournisseurs arrivent dans
-                    « Factures reçues ». Inclus dans toutes les formules.
+                    « Factures reçues ». Inclus dans la formule Pro.
                 </p>
 
-                {loading ? (
+                {loading || planLoading ? (
                     <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
+                ) : !isPro ? (
+                    <div className="space-y-3 max-w-lg">
+                        {connected && (
+                            <div className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                                <span>Votre abonnement Pro a pris fin : vos factures ne partent plus vers SUPER PDP. Réabonnez-vous pour reprendre les envois.</span>
+                            </div>
+                        )}
+                        <p className="text-sm text-gray-600 dark:text-gray-300">
+                            Les ventes aux particuliers devront être déclarées en e-reporting à partir du 1er septembre 2027.
+                            Avec la formule Pro, Artisan Facile s'en charge pour vous, automatiquement.
+                        </p>
+                        <Link
+                            to="/app/subscription"
+                            className="inline-flex px-4 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 font-medium text-sm items-center gap-2"
+                        >
+                            <Crown className="w-4 h-4" />
+                            Passer à la formule Pro
+                        </Link>
+                    </div>
                 ) : !connected ? (
                     <div className="space-y-3 max-w-lg">
                         {connection?.status === 'error' && (

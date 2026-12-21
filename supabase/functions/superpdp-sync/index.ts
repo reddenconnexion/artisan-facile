@@ -15,7 +15,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeadersWith, corsPreflight, json, requireUser } from '../_shared/http.ts';
 import { APP_URL } from '../_shared/app-url.ts';
 import { getSuperPdpConfig, type Connection, type SuperPdpConfig } from '../_shared/superpdp.ts';
-import { QUOTE_FIELDS, reportPayment, syncEvents, syncReceived, transmitQuote } from '../_shared/superpdp-flow.ts';
+import { hasProPlan, PRO_PLANS, PRO_REQUIRED_MESSAGE, QUOTE_FIELDS, reportPayment, syncEvents, syncReceived, transmitQuote } from '../_shared/superpdp-flow.ts';
 
 const corsHeaders = corsHeadersWith('x-cron-secret');
 const SETTLE_MS = 15 * 60 * 1000;
@@ -105,6 +105,7 @@ Deno.serve(async (req) => {
     if (auth.response) return auth.response;
     const { data: conn } = await admin.from('superpdp_connections').select('*').eq('user_id', auth.user.id).eq('status', 'active').maybeSingle();
     if (!conn) return json({ error: "Aucun compte SUPER PDP n'est connecté." }, 404, corsHeaders);
+    if (!(await hasProPlan(admin, auth.user.id))) return json({ error: PRO_REQUIRED_MESSAGE, reason: 'pro_required' }, 403, corsHeaders);
     return json(await syncConnection(admin, cfg, conn), 200, corsHeaders);
   }
 
@@ -117,7 +118,17 @@ Deno.serve(async (req) => {
   if (!authorized) return json({ error: 'Non autorisé' }, 401, corsHeaders);
 
   const { data: conns } = await admin.from('superpdp_connections').select('*').eq('status', 'active');
+  // Abonnement Pro terminé : plus aucun envoi facturé, on le signale à l'artisan.
+  const { data: pros } = await admin.from('profiles').select('id')
+    .in('id', (conns ?? []).map((c: { user_id: string }) => c.user_id)).in('plan', PRO_PLANS);
+  const proIds = new Set((pros ?? []).map((p: { id: string }) => p.id));
   const reports = [];
-  for (const conn of conns ?? []) reports.push(await syncConnection(admin, cfg, conn));
+  for (const conn of conns ?? []) {
+    if (!proIds.has(conn.user_id)) {
+      await admin.from('superpdp_connections').update({ last_error: `${PRO_REQUIRED_MESSAGE} Les envois sont en pause.` }).eq('user_id', conn.user_id);
+      continue;
+    }
+    reports.push(await syncConnection(admin, cfg, conn));
+  }
   return json({ connections: reports.length, reports }, 200, corsHeaders);
 });

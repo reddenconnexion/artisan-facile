@@ -17,6 +17,18 @@ export const SERVICE = 'superpdp';
 
 export const QUOTE_FIELDS = 'id, quote_number, invoice_number, type, is_external, parent_id, user_id, client_id, status, title, date, valid_until, items, include_tva, vat_on_debits, total_ht, total_tva, total_ttc, paid_at, payment_reported_at, transmission_status, transmission_service, transmission_ref, transmission_rule';
 
+/**
+ * SUPER PDP facture chaque envoi et chaque entreprise connectée à Artisan
+ * Facile : le service est réservé à la formule Pro (décision du 21/12/2026).
+ */
+export const PRO_PLANS = ['pro', 'owner'];
+export const PRO_REQUIRED_MESSAGE = 'La facture électronique et l’e-reporting via SUPER PDP sont inclus dans la formule Pro.';
+
+export async function hasProPlan(admin: Admin, userId: string): Promise<boolean> {
+  const { data } = await admin.from('profiles').select('plan').eq('id', userId).maybeSingle();
+  return PRO_PLANS.includes(String(data?.plan ?? ''));
+}
+
 export async function loadConnection(admin: Admin, userId: string): Promise<Connection | null> {
   const { data } = await admin.from('superpdp_connections').select('*').eq('user_id', userId).eq('status', 'active').maybeSingle();
   return data ?? null;

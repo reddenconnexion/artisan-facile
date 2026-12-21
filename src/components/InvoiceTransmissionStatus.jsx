@@ -21,6 +21,7 @@ import { Send, CheckCircle, XCircle, Clock, Loader2, Info, RefreshCw, Ban } from
 import { useInvoiceTransmission } from '../hooks/useInvoiceTransmission';
 import { getEInvoiceEligibility, getSuperPdpEligibility, transmissionRule } from '../utils/einvoiceEligibility';
 import { useSuperPdpConnection } from '../hooks/useSuperPdpConnection';
+import { usePlanLimits } from '../hooks/usePlanLimits';
 
 // Libellés et couleurs par statut DB
 const STATUS_CONFIG = {
@@ -53,7 +54,10 @@ const STATUS_CONFIG = {
 
 const InvoiceTransmissionStatus = ({ devis, client, userProfile, onSuccess, onStatusChange }) => {
   const { transmit, sync, loading, syncing, status: hookStatus, reference, error } = useInvoiceTransmission();
-  const { connected: superpdp } = useSuperPdpConnection();
+  const { connected: superpdpConnected } = useSuperPdpConnection();
+  const { isPro } = usePlanLimits();
+  // SUPER PDP n'envoie que pour les abonnés Pro (cf. superpdp-flow.ts).
+  const superpdp = superpdpConnected && isPro;
   const [showDetail, setShowDetail] = useState(false);
 
   // Priorité : état local (après une action) → état DB (initial). Une remise à
