@@ -2201,6 +2201,8 @@ const VisiteTechniqueMode = ({ onBack, resumeVisitId = null }) => {
                     onDictate={handleDictateStop}
                     onFinish={() => handleFinishVisit({ force: true })}
                     canFinish={canAnalyze && !visitRecorder.isRecording}
+                    rooms={surveyTemplate?.zonePresets || []}
+                    recording={visitRecorder.isRecording}
                 />
             )}
 
