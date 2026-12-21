@@ -1,5 +1,6 @@
 // Formule Essentiel : l'artisan dépose lui-même ses factures sur un compte
-// SUPER PDP gratuit. Le PDF d'Artisan Facile contient déjà le Factur-X
+// SUPER PDP gratuit (envoi aux clients pros seulement : SUPER PDP ne fait
+// l'e-reporting qu'en API, réponse du 21/12/2026). Le PDF d'Artisan Facile contient déjà le Factur-X
 // conforme à la réforme (validé par le validateur SUPER PDP).
 import { ExternalLink } from 'lucide-react';
 
@@ -14,11 +15,11 @@ const STEPS = [
     },
     {
         title: 'Déposez-la sur SUPER PDP',
-        text: 'Dans SUPER PDP, ouvrez « Factures de vente », cliquez sur « Envoyer… » et choisissez le PDF. Un client pro la reçoit sur sa plateforme ; pour un particulier, la vente est déclarée aux impôts (e-reporting).',
+        text: 'Dans SUPER PDP, ouvrez « Factures de vente », cliquez sur « Envoyer… » et choisissez le PDF. Votre client pro la reçoit sur sa plateforme.',
     },
     {
-        title: 'Déclarez le paiement',
-        text: 'Quand le client a payé, ouvrez la facture dans SUPER PDP, cliquez sur « Envoyer un statut… » et choisissez « Encaissée ». C’est ce qui déclare l’encaissement.',
+        title: 'Indiquez le paiement',
+        text: 'Quand le client a payé, ouvrez la facture dans SUPER PDP, cliquez sur « Envoyer un statut… » et choisissez « Encaissée ».',
     },
 ];
 
@@ -29,7 +30,11 @@ const SelfFilingGuide = () => (
         </summary>
         <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
             Vos factures Artisan Facile sont déjà conformes à la réforme. Avec un compte gratuit chez SUPER PDP,
-            vous pouvez les envoyer et les déclarer vous-même, facture par facture.
+            vous pouvez les envoyer vous-même à vos clients professionnels, facture par facture.
+        </p>
+        <p className="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            Ventes aux particuliers : l’e-reporting (obligatoire au 1er septembre 2027) ne peut pas se faire depuis un
+            compte gratuit SUPER PDP. Il est fait automatiquement avec la formule Pro.
         </p>
         <ol className="mt-3 space-y-3">
             {STEPS.map((step, i) => (

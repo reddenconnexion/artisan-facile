@@ -799,7 +799,7 @@ const LandingPage = () => {
                             },
                             {
                                 question: "Artisan Facile est-il compatible avec la réforme de la facturation électronique 2026 ?",
-                                answer: "Oui. Artisan Facile génère des factures au format Factur-X 1.08, la norme officielle française basée sur la norme européenne EN 16931. Avec le plan gratuit, vous déposez vous-même vos factures sur un compte gratuit de plateforme agréée, avec un guide pas à pas dans l'appli. Avec le plan Pro, votre entreprise est reliée à notre plateforme agréée partenaire : inscription à l'annuaire DGFIP, envoi des factures, e-reporting des ventes aux particuliers et réception des factures fournisseurs se font tout seuls."
+                                answer: "Oui. Artisan Facile génère des factures au format Factur-X 1.08, la norme officielle française basée sur la norme européenne EN 16931. Avec le plan gratuit, vous déposez vous-même les factures de vos clients professionnels sur un compte gratuit de plateforme agréée, avec un guide pas à pas dans l'appli. Avec le plan Pro, votre entreprise est reliée à notre plateforme agréée partenaire : inscription à l'annuaire DGFIP, envoi des factures, e-reporting des ventes aux particuliers et réception des factures fournisseurs se font tout seuls."
                             }
                         ].map(({ question, answer }, i) => (
                             <div key={i} className="bg-gray-50 rounded-2xl p-6 border border-gray-100">

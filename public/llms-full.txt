@@ -37,7 +37,7 @@ Artisan Facile est un logiciel de gestion gratuit, en français, pour les artisa
 
 ## Facturation électronique 2026 : déjà conforme
 
-Plan gratuit : factures conformes, déposées par l'artisan sur un compte gratuit de plateforme agréée (guide dans l'appli). Plan Pro : la réforme se fait toute seule via la plateforme agréée partenaire SUPER PDP.
+Plan gratuit : factures conformes ; l'artisan dépose lui-même celles de ses clients professionnels sur un compte gratuit de plateforme agréée (guide dans l'appli). L'e-reporting des ventes aux particuliers est réservé au plan Pro. Plan Pro : la réforme se fait toute seule via la plateforme agréée partenaire SUPER PDP.
 
 - Factur-X 1.08 : chaque facture PDF embarque un fichier XML conforme à la norme européenne EN 16931.
 - Annuaire DGFIP (Pro) : dès que l'artisan relie son entreprise à la plateforme agréée, son SIREN est enregistré automatiquement dans l'annuaire officiel.
@@ -86,7 +86,7 @@ Moins de 2 minutes. Grâce à la bibliothèque d'ouvrages et de prix pré-rempli
 Oui. L'application fonctionne en mode hors ligne : vous travaillez normalement sans réseau, et vos données se synchronisent automatiquement dès que vous retrouvez une connexion.
 
 **Artisan Facile est-il compatible avec la réforme de la facturation électronique 2026 ?**
-Oui. Les factures sont générées au format Factur-X 1.08 (norme EN 16931) dès le plan gratuit ; l'artisan les dépose lui-même sur un compte gratuit de plateforme agréée, avec un guide dans l'appli. Avec le plan Pro, inscription à l'annuaire DGFIP, envoi, e-reporting et réception des factures fournisseurs sont automatiques.
+Oui. Les factures sont générées au format Factur-X 1.08 (norme EN 16931) dès le plan gratuit ; l'artisan dépose lui-même celles de ses clients professionnels sur un compte gratuit de plateforme agréée, avec un guide dans l'appli. Avec le plan Pro, inscription à l'annuaire DGFIP, envoi, e-reporting et réception des factures fournisseurs sont automatiques.
 
 **Faut-il installer quelque chose ?**
 Non. Artisan Facile s'utilise dans le navigateur et peut s'installer comme une application sur iPhone, Android, tablette et ordinateur.

@@ -965,7 +965,7 @@ export const PUBLIC_PAGES = [
                 heading: 'Ce que fait Artisan Facile, et ce que vous n\'avez pas à faire',
                 bullets: [
                     "**Factur-X 1.08 natif** : chaque facture émise embarque son XML conforme EN 16931, lisible par toutes les plateformes agréées. Vous n'avez rien à paramétrer.",
-                    "**Avec le plan gratuit**, vos factures sont conformes : vous les déposez vous-même sur un compte gratuit chez SUPER PDP, notre plateforme agréée partenaire, et l'application vous guide pas à pas.",
+                    "**Avec le plan gratuit**, vos factures sont conformes : pour vos clients professionnels, vous les déposez vous-même sur un compte gratuit chez SUPER PDP, notre plateforme agréée partenaire, et l'application vous guide pas à pas. L'e-reporting des ventes aux particuliers se fait avec le plan Pro.",
                     "**Avec le plan Pro, la réforme se fait toute seule** : votre entreprise est reliée à SUPER PDP, chaque facture part automatiquement (facture électronique vers les pros, e-reporting pour les particuliers), les encaissements sont déclarés, votre SIREN est inscrit à l'annuaire et les factures fournisseurs arrivent dans l'application.",
                     "**Transmission tracée** (plan Pro) : envoi, accusé de réception, rejet — le statut de chaque facture est visible dans votre tableau de bord.",
                 ],
@@ -992,11 +992,11 @@ export const PUBLIC_PAGES = [
             },
             {
                 q: "Artisan Facile est-il conforme à la réforme ?",
-                a: "Oui. Les factures sont générées au format Factur-X 1.08 (EN 16931), Avec le plan gratuit, les factures sont conformes et vous les déposez vous-même sur un compte gratuit de plateforme agréée, avec un guide dans l'application. Avec le plan Pro, transmission, e-reporting, annuaire et réception des factures fournisseurs se font automatiquement.",
+                a: "Oui. Les factures sont générées au format Factur-X 1.08 (EN 16931), Avec le plan gratuit, les factures sont conformes et vous déposez vous-même celles de vos clients professionnels sur un compte gratuit de plateforme agréée, avec un guide dans l'application. Avec le plan Pro, transmission, e-reporting, annuaire et réception des factures fournisseurs se font automatiquement.",
             },
             {
                 q: "Mes factures aux particuliers doivent-elles être électroniques ?",
-                a: "Non. Les particuliers continuent de recevoir une facture classique (PDF ou papier). En revanche, les données de ces ventes sont transmises à l'administration par e-reporting. Avec le plan Pro, le logiciel le fait pour vous ; avec le plan gratuit, vous déposez la facture vous-même sur votre plateforme agréée.",
+                a: "Non. Les particuliers continuent de recevoir une facture classique (PDF ou papier). En revanche, les données de ces ventes sont transmises à l'administration par e-reporting. Avec le plan Pro, le logiciel le fait pour vous.",
             },
         ],
         related: ['devis-auto-entrepreneur-mentions-obligatoires', 'logiciel-devis-electricien', 'logiciel-devis-plombier'],

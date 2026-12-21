@@ -146,6 +146,6 @@ export const PRO_BENEFITS = [
         pro: "Envoyé et déclaré tout seul",
         title: 'La facture électronique se fait toute seule',
         text: "Chaque facture part toute seule à la plateforme agréée : facture électronique pour vos clients pros, e-reporting pour les particuliers, encaissements déclarés. Les factures de vos fournisseurs arrivent dans l'appli.",
-        free: 'Factures conformes, à déposer vous-même',
+        free: 'Factures conformes, à déposer vous-même pour les pros ; pas d’e-reporting',
     },
 ];

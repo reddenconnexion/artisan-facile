@@ -69,7 +69,7 @@ const SuperPdpSection = () => {
                         )}
                         <p className="text-sm text-gray-600 dark:text-gray-300">
                             Les ventes aux particuliers devront être déclarées en e-reporting à partir du 1er septembre 2027.
-                            Vos factures sont déjà conformes : vous pouvez les déposer vous-même, gratuitement (voir ci-dessous).
+                            Vos factures sont déjà conformes : pour vos clients pros, vous pouvez les déposer vous-même, gratuitement (voir ci-dessous).
                             Avec la formule Pro, Artisan Facile s'en charge pour vous, automatiquement.
                         </p>
                         <Link
