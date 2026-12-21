@@ -21,7 +21,11 @@ export const EINVOICE_MESSAGES = {
     no_client: 'Aucun client rattaché à ce document.',
     individual: "Client particulier : la facture électronique ne s'échange qu'entre professionnels. Cette vente relèvera du e-reporting, pas de la transmission.",
     no_siren: 'Renseignez le SIREN (9 chiffres) de ce client professionnel dans sa fiche pour pouvoir transmettre.',
+    b2c_not_yet: "L'e-reporting des ventes aux particuliers démarre le 1er septembre 2027 : cette vente n'a pas à être déclarée.",
 };
+
+/** Début de l'e-reporting B2C (même valeur que B2C_REPORTING_START côté serveur). */
+export const B2C_REPORTING_START = '2027-09-01';
 
 export function getEInvoiceEligibility(doc, client) {
     const fail = (reason) => ({ eligible: false, reason, message: EINVOICE_MESSAGES[reason] });
@@ -55,6 +59,7 @@ export function getSuperPdpEligibility(doc, client) {
     if (!doc.invoice_number) return fail('not_issued');
     if (!client) return fail('no_client');
     if (client.type && client.type !== 'individual' && !isValidSiren(String(client.siren ?? '').replace(/\D/g, '').slice(0, 9))) return fail('no_siren');
+    if (transmissionRule(client) === 'B2C' && String(doc.date ?? new Date().toISOString()).slice(0, 10) < B2C_REPORTING_START) return fail('b2c_not_yet');
     return { eligible: true, reason: null, message: null };
 }
 

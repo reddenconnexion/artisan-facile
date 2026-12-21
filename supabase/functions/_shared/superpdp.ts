@@ -313,6 +313,14 @@ export function transmissionRule(client: Record<string, unknown> | null | undefi
 export interface Eligibility { eligible: boolean; reason: string | null; message: string | null }
 
 /**
+ * Début de l'e-reporting des ventes aux particuliers pour les PME et micro-
+ * entreprises. Avant cette date, une vente B2C n'est pas déclarée (chaque
+ * envoi est facturé par SUPER PDP et n'apporte rien à l'artisan).
+ */
+export const B2C_REPORTING_START = '2027-09-01';
+export const B2C_NOT_YET_MESSAGE = "L'e-reporting des ventes aux particuliers démarre le 1er septembre 2027 : cette vente n'a pas à être déclarée.";
+
+/**
  * Avec SUPER PDP, toute facture émise part : en facture électronique vers un
  * pro identifié par son SIREN, sinon en e-reporting B2C. Seuls un pro sans
  * SIREN et les documents non émis restent bloqués.
@@ -335,6 +343,9 @@ export function getSuperPdpEligibility(
   }
   if (client.type && client.type !== 'individual' && !/^\d{9}$/.test(siretToSiren(client.siren))) {
     return { eligible: false, reason: 'no_siren', message: 'Renseignez le SIREN (9 chiffres) de ce client professionnel dans sa fiche pour pouvoir transmettre.' };
+  }
+  if (transmissionRule(client) === 'B2C' && String(doc.date ?? new Date().toISOString()).slice(0, 10) < B2C_REPORTING_START) {
+    return { eligible: false, reason: 'b2c_not_yet', message: B2C_NOT_YET_MESSAGE };
   }
   return { eligible: true, reason: null, message: null };
 }
