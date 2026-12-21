@@ -375,10 +375,15 @@ export function computeLines(quote: Record<string, unknown>): { lines: Line[]; g
     price: Number(quote.total_ht) || 0,
   }]).map((it, i) => {
     const rate = includeTva ? (it.tva_rate != null && it.tva_rate !== '' ? Number(it.tva_rate) : 20) : 0;
+    let quantity = Number(it.quantity) || 0;
+    let price = sign * (Number(it.price) || 0);
+    // BR-27 : le prix unitaire ne peut pas être négatif. Une ligne de
+    // déduction (acompte, remise) passe en quantité négative.
+    if (price < 0) { price = -price; quantity = -quantity; }
     return {
       description: String(it.description || `Ligne ${i + 1}`).slice(0, 500),
-      quantity: Number(it.quantity) || 0,
-      price: sign * (Number(it.price) || 0),
+      quantity,
+      price,
       rate,
       category: vatCategoryFor(rate, includeTva),
     };
