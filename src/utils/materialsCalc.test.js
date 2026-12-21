@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { computeCable, computePaint, computeTiling } from './materialsCalc';
+import {
+    computeCable, computePaint, computeTiling, computeVoltageDrop, voltageDropFor, computeConduit, toolsForTrade,
+} from './materialsCalc';
 
 describe('computeCable', () => {
     it('multiplie la longueur par les tirages et ajoute les chutes', () => {
@@ -56,5 +58,96 @@ describe('computeTiling', () => {
 
     it('vaut 0 sans surface', () => {
         expect(computeTiling({ area: 0, margin: 10 }).quantity).toBe(0);
+    });
+});
+
+describe('toolsForTrade', () => {
+    it("ouvre l'électricien sur ses outils, câble en tête", () => {
+        expect(toolsForTrade('electricien')).toEqual(['cable', 'voltage', 'conduit']);
+        expect(toolsForTrade('electrician')).toEqual(['cable', 'voltage', 'conduit']);
+    });
+
+    it('ne montre que la peinture au peintre', () => {
+        expect(toolsForTrade('peintre')).toEqual(['paint']);
+    });
+
+    it('donne les quantités courantes aux métiers sans outil dédié', () => {
+        expect(toolsForTrade('plombier')).toEqual(['cable', 'paint', 'tiling']);
+        expect(toolsForTrade(undefined)).toEqual(['cable', 'paint', 'tiling']);
+    });
+});
+
+describe('unité de la ligne', () => {
+    it('suit le calcul', () => {
+        expect(computeCable({ length: 10, runs: 1 }).lineUnit).toBe('ml');
+        expect(computePaint({ area: 20 }).lineUnit).toBe('pot');
+        expect(computeTiling({ area: 20 }).lineUnit).toBe('m2');
+    });
+});
+
+describe('chute de tension', () => {
+    it('applique ΔU = 2 × ρ × L × I / S en monophasé résistif', () => {
+        // 32 A, 30 m, 6 mm² cuivre : 2 × 0,0225 × 30 × 32 / 6 = 7,2 V
+        const r = voltageDropFor({ section: 6, length: 30, current: 32, phases: 'mono', cosPhi: 1 });
+        expect(r.volts).toBeCloseTo(7.2, 5);
+        expect(r.percent).toBeCloseTo(3.13, 2);
+    });
+
+    it('divise par deux en triphasé', () => {
+        const mono = voltageDropFor({ section: 6, length: 30, current: 32, phases: 'mono', cosPhi: 1 });
+        const tri = voltageDropFor({ section: 6, length: 30, current: 32, phases: 'tri', cosPhi: 1 });
+        expect(tri.volts).toBeCloseTo(mono.volts / 2, 5);
+    });
+
+    it('retient la plus petite section sous la limite', () => {
+        // 6 mm² : 3,13 % — trop pour 3 %, bon pour 5 %.
+        expect(computeVoltageDrop({ length: 30, current: 32, cosPhi: 1, limit: 3 }).best.section).toBe(10);
+        expect(computeVoltageDrop({ length: 30, current: 32, cosPhi: 1, limit: 5 }).best.section).toBe(4);
+    });
+
+    it('montre les sections voisines', () => {
+        const r = computeVoltageDrop({ length: 30, current: 32, cosPhi: 1, limit: 3 });
+        expect(r.rows.map((row) => row.section)).toEqual([6, 10, 16]);
+    });
+
+    it("ne descend pas sous 16 mm² en aluminium", () => {
+        expect(computeVoltageDrop({ length: 5, current: 10, metal: 'alu' }).best.section).toBe(16);
+    });
+
+    it('signale une liaison hors gamme', () => {
+        const r = computeVoltageDrop({ length: 2000, current: 200, limit: 3 });
+        expect(r.ready).toBe(true);
+        expect(r.best).toBeNull();
+    });
+
+    it("attend une longueur et une intensité", () => {
+        expect(computeVoltageDrop({ length: 0, current: 32 }).ready).toBe(false);
+    });
+});
+
+describe('remplissage de conduit', () => {
+    it('retrouve les diamètres usuels', () => {
+        expect(computeConduit([{ count: 3, section: 1.5 }]).conduit.diameter).toBe(16);
+        expect(computeConduit([{ count: 3, section: 2.5 }]).conduit.diameter).toBe(20);
+        expect(computeConduit([{ count: 3, section: 6 }]).conduit.diameter).toBe(25);
+        expect(computeConduit([{ count: 5, section: 10 }]).conduit.diameter).toBe(40);
+    });
+
+    it('additionne des sections différentes', () => {
+        // 3 × 2,5 + 2 × 1,5 = 35,7 + 17,1 = 52,8 mm² : juste au-dessus du Ø 20
+        const r = computeConduit([{ count: 3, section: 2.5 }, { count: 2, section: 1.5 }]);
+        expect(r.total).toBeCloseTo(52.8, 5);
+        expect(r.conduit.diameter).toBe(25);
+        expect(r.fill).toBeCloseTo(60, 0);
+    });
+
+    it('signale un lot trop gros pour une gaine', () => {
+        const r = computeConduit([{ count: 12, section: 25 }]);
+        expect(r.ready).toBe(true);
+        expect(r.conduit).toBeNull();
+    });
+
+    it('attend au moins un conducteur', () => {
+        expect(computeConduit([{ count: 0, section: 2.5 }]).ready).toBe(false);
     });
 });

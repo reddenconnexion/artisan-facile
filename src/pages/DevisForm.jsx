@@ -336,9 +336,11 @@ const DevisForm = () => {
         }
     }, [existingQuoteCount, userProfile?.has_used_ai_trial, userProfile?.plan, isEditing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const handleCalculatorApply = (quantity) => {
+    const handleCalculatorApply = (quantity, unit) => {
         if (activeCalculatorItem !== null) {
             updateItem(activeCalculatorItem, 'quantity', quantity);
+            // L'unité suit le calcul : 55 « ml » et 1 « couronne » ne sont pas la même ligne.
+            if (unit) updateItem(activeCalculatorItem, 'unit', unit);
             setShowCalculator(false);
             setActiveCalculatorItem(null);
             toast.success('Quantité mise à jour');
@@ -2784,6 +2786,7 @@ const DevisForm = () => {
                 isOpen={showCalculator}
                 onClose={() => setShowCalculator(false)}
                 onApply={handleCalculatorApply}
+                trade={userProfile?.trade}
             />
 
             {/* Signature Modal */}
