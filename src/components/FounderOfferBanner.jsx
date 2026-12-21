@@ -54,7 +54,7 @@ const FounderOfferBanner = () => {
                         {trialEligible ? `${TRIAL_DAYS} jours gratuits, puis ` : ''}
                         {offer.priceLabel} à vie au lieu de {offer.standardLabel} : l'appli relance vos devis et vos
                         factures en retard toute seule, demande vos avis Google et vous fait le point chaque soir.
-                        Visio de démarrage avec Denis, satisfait ou remboursé.
+                        Denis joignable pour répondre à vos questions, satisfait ou remboursé.
                     </p>
                     <button
                         type="button"

@@ -63,3 +63,18 @@ verify_jwt = true
 # (vérifié dans la fonction).
 [functions.superpdp-sync]
 verify_jwt = false
+
+# Paiement par carte (Stripe Connect) : relier le compte Stripe de l'artisan
+# depuis les réglages (JWT requis).
+[functions.stripe-connect]
+verify_jwt = true
+
+# Paiement par carte d'une facture depuis le lien public /q/:token : appelée
+# par le navigateur du client, sans compte (le jeton public fait office d'accès).
+[functions.invoice-card-payment]
+verify_jwt = false
+
+# Webhook Stripe Connect (événements des comptes des artisans), sécurisé par
+# la signature Stripe (STRIPE_CONNECT_WEBHOOK_SECRET).
+[functions.stripe-connect-webhook]
+verify_jwt = false

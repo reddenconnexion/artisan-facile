@@ -3,8 +3,8 @@ import path from 'node:path';
 import { cwd } from 'node:process';
 import { describe, it, expect } from 'vitest';
 import {
-    FOUNDER_SPOTS, TRIAL_DAYS, PRO_PRICES, formatEuros, proOffer, spotsLabel, trialNotice, founderVisioMailto,
-    founderVisioTel, founderVisioSms,
+    FOUNDER_SPOTS, TRIAL_DAYS, PRO_PRICES, formatEuros, proOffer, spotsLabel, trialNotice, founderContactMailto,
+    founderContactTel, founderContactSms,
 } from './founderOffer';
 
 const NOW = new Date('2026-11-07T08:00:00Z');
@@ -75,21 +75,21 @@ describe('trialNotice', () => {
     });
 });
 
-describe('founderVisioMailto', () => {
+describe('founderContactMailto', () => {
     it('e-mail prérempli à Denis', () => {
-        const url = founderVisioMailto({ name: 'Jean Dupont', company: 'Dupont Élec' });
+        const url = founderContactMailto({ name: 'Jean Dupont', company: 'Dupont Élec' });
         expect(url.startsWith('mailto:rotvener97@gmail.com?subject=')).toBe(true);
-        expect(decodeURIComponent(url)).toContain('membre fondateur (Jean Dupont — Dupont Élec)');
+        expect(decodeURIComponent(url)).toContain('Membre fondateur d\'Artisan Facile Pro (Jean Dupont — Dupont Élec)');
     });
 });
 
-describe('founderVisioTel / founderVisioSms', () => {
+describe('founderContactTel / founderContactSms', () => {
     it('appel au format international', () => {
-        expect(founderVisioTel()).toBe('tel:+33695100823');
+        expect(founderContactTel()).toBe('tel:+33695100823');
     });
 
     it('SMS prérempli, compatible iOS et Android', () => {
-        const url = founderVisioSms({ name: 'Jean Dupont' });
+        const url = founderContactSms({ name: 'Jean Dupont' });
         expect(url.startsWith('sms:+33695100823?&body=')).toBe(true);
         expect(decodeURIComponent(url)).toContain('membre fondateur Artisan Facile (Jean Dupont)');
     });

@@ -14,12 +14,12 @@ import { PRO_BENEFITS, PRO_PRICES, formatEuros, proOffer, trialNotice } from '..
 import { useFounderSpots } from '../hooks/useFounderSpots';
 import { useUserProfile } from '../hooks/useDataCache';
 import FounderOfferCard from '../components/FounderOfferCard';
-import FounderVisioContact from '../components/FounderVisioContact';
+import FounderSupportContact from '../components/FounderSupportContact';
 import AutopilotSettings from '../components/AutopilotSettings';
 import { useAutopilot } from '../hooks/useAutopilot';
 import { formatCurrencyRounded } from '../utils/format';
 
-const BENEFIT_ICONS = { quotes: FileText, invoices: Receipt, reviews: Star, summary: BellRing, assistant: Bot, voice: Mic };
+const BENEFIT_ICONS = { quotes: FileText, invoices: Receipt, card: CreditCard, reviews: Star, summary: BellRing, assistant: Bot, voice: Mic };
 
 // Comparatif en mots simples : ce que l'artisan fait lui-même en gratuit,
 // ce que l'appli fait pour lui en Pro.
@@ -408,7 +408,7 @@ const Subscription = () => {
                                 : 'Toutes les fonctionnalités sont disponibles.'}
                     </p>
                     {isFounder && !cancelNotice && (
-                        <FounderVisioContact name={profile?.full_name} company={profile?.company_name} />
+                        <FounderSupportContact name={profile?.full_name} company={profile?.company_name} />
                     )}
                     <button
                         onClick={handleManageSubscription}

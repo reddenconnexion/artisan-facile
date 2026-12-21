@@ -31,6 +31,7 @@ import LoginEmailSection from './profile/LoginEmailSection';
 import TotpSection from './profile/TotpSection';
 import ConnectedAiSection from './profile/ConnectedAiSection';
 import AppUpdateSection from './profile/AppUpdateSection';
+import CardPaymentSection from './profile/CardPaymentSection';
 import ActivitySettings from './settings/ActivitySettings';
 
 const Profile = () => {
@@ -166,6 +167,9 @@ const Profile = () => {
                 b2bReceiverError={b2b.b2bReceiverError}
                 registerB2BReceiver={b2b.registerB2BReceiver}
             />
+
+            {/* Paiement par carte des factures (Stripe Connect, plan Pro) */}
+            <CardPaymentSection />
             </>)}
 
 

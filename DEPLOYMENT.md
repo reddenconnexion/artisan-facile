@@ -151,7 +151,38 @@ $$);
    puis lire la réponse dans `net._http_response` (liste des comptes qui
    recevraient le mail, identifiants tronqués).
 
-## 7. Plateforme Agréée SUPER PDP (facture électronique + e-reporting B2C)
+## 7. Paiement par carte des factures (Stripe Connect, plan Pro)
+
+Le client règle sa facture par carte depuis le lien public `/q/:token`.
+L'argent va sur le compte Stripe **de l'artisan** (compte « Standard » : Stripe
+lui facture ses frais, la plateforme ne paie rien et ne prélève rien).
+
+1. **Activer Connect** sur le compte Stripe de la plateforme :
+   Stripe › Connect › « Commencer ». Choisir les comptes **Standard**
+   (« Stripe gère la tarification pour vos utilisateurs »), remplir le profil
+   de la plateforme. À faire en mode test puis en mode réel.
+2. **Appliquer la migration** `20261220100000_stripe_connect_card_payment.sql`
+   (table `stripe_connect_accounts`, colonne `quotes.stripe_payment_ref`).
+3. **Fonctions** : `stripe-connect`, `invoice-card-payment` et
+   `stripe-connect-webhook` sont déployées automatiquement à la fusion sur
+   `main` (workflow `deploy-functions.yml`). Tant que la migration n'est pas
+   appliquée, le bouton reste simplement masqué.
+4. **Créer le webhook Connect** : Stripe › Développeurs › Webhooks › Ajouter
+   un endpoint, URL `https://<projet>.supabase.co/functions/v1/stripe-connect-webhook`,
+   cocher **« Événements sur les comptes connectés »**, événements :
+   `account.updated`, `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`.
+5. **Secret** : copier la clé de signature de ce webhook dans le secret
+   Supabase `STRIPE_CONNECT_WEBHOOK_SECRET` (distinct de `STRIPE_WEBHOOK_SECRET`).
+
+Côté artisan : Réglages › Mon entreprise › « Paiement par carte » ›
+« Activer le paiement par carte » (SIRET, pièce d'identité, IBAN chez Stripe).
+Le bouton « Payer par carte » apparaît ensuite sur ses factures non payées
+(hors factures avec échéancier). La facture passe en « Payée », mode
+« Carte bancaire », à la réception du webhook ; l'artisan reçoit une
+notification push.
+
+## 8. Plateforme Agréée SUPER PDP (facture électronique + e-reporting B2C)
 
 Chaque artisan connecte **son** entreprise à SUPER PDP (OAuth) depuis
 Réglages → « Facturation électronique et e-reporting ». Ses factures partent
@@ -161,7 +192,7 @@ facture est marquée payée. Les factures fournisseurs arrivent dans « Factures
 reçues ». Tant qu'un artisan n'est pas connecté, l'ancien circuit B2BRouter
 reste utilisé pour lui.
 
-1. **Base** : appliquer `supabase/migrations/20261220100000_superpdp_connections.sql`.
+1. **Base** : appliquer `supabase/migrations/20261221100000_superpdp_connections.sql`.
 2. **Application OAuth chez SUPER PDP** (une seule, pour Artisan Facile) :
    type « Confidentielle », URL de redirection
    `https://artisanfacile.fr/app/superpdp/callback` (doit correspondre à `APP_URL`).

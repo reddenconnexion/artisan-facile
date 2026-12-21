@@ -4,7 +4,7 @@ import { PRO_BENEFITS, TRIAL_DAYS, proOffer, spotsLabel } from '../utils/founder
 
 /**
  * Offre Pro (page Abonnement) : essai gratuit, tarif fondateur bloqué à vie
- * tant qu'il reste des places, visio d'accueil, garantie premier mois.
+ * tant qu'il reste des places, Denis joignable pour les questions, garantie premier mois.
  */
 const FounderOfferCard = ({ spotsLeft, interval, onIntervalChange, onCheckout, loading, trialEligible }) => {
     const offer = proOffer(spotsLeft, interval);
@@ -16,7 +16,7 @@ const FounderOfferCard = ({ spotsLeft, interval, onIntervalChange, onCheckout, l
     const perks = [
         ...PRO_BENEFITS.map((b) => b.title),
         ...(offer.founder ? [
-            'Visio de 30 min avec Denis, électricien depuis 25 ans : bibliothèque de prix et premier devis montés avec vous',
+            'Denis, électricien depuis 25 ans, joignable par téléphone, SMS ou e-mail pour répondre à vos questions',
             'Tarif bloqué à vie tant que vous restez abonné',
         ] : []),
         'Tout le gratuit, dont les factures prêtes pour la facture électronique obligatoire de 2027',

@@ -28,7 +28,7 @@ Règle d'or : **toujours le même nom, la même description courte, le même sit
 > Devis en 2 minutes, factures conformes 2026, agenda, impayés, clients. Logiciel simple et gratuit pour artisans du bâtiment, depuis le téléphone.
 
 **Description longue (≈ 700 caractères)**
-> Artisan Facile est un logiciel de gestion 100 % gratuit pour les artisans qui démarrent et les auto-entrepreneurs du bâtiment : électriciens, plombiers, maçons, peintres, menuisiers, carreleurs, chauffagistes, plaquistes, paysagistes, couvreurs. Créez un devis professionnel en 2 minutes depuis le chantier grâce à une bibliothèque de prix pré-remplie pour votre métier, faites-le signer en ligne, transformez-le en facture en un clic. Factures au format Factur-X 1.08, conformes à la réforme de la facturation électronique 2026, inscription automatique à l'annuaire DGFIP. Agenda de chantiers, suivi des impayés, fiches clients, photos avant/après, mode hors ligne. Conçu par un électricien en activité depuis 25 ans. Sans carte bancaire, sans engagement. Plan Pro optionnel (14,99 €/mois) : relances automatiques des devis et des factures, demandes d'avis Google, dictée vocale illimitée.
+> Artisan Facile est un logiciel de gestion 100 % gratuit pour les artisans qui démarrent et les auto-entrepreneurs du bâtiment : électriciens, plombiers, maçons, peintres, menuisiers, carreleurs, chauffagistes, plaquistes, paysagistes, couvreurs. Créez un devis professionnel en 2 minutes depuis le chantier grâce à une bibliothèque de prix pré-remplie pour votre métier, faites-le signer en ligne, transformez-le en facture en un clic. Factures au format Factur-X 1.08, conformes à la réforme de la facturation électronique 2026, inscription automatique à l'annuaire DGFIP. Agenda de chantiers, suivi des impayés, fiches clients, photos avant/après, mode hors ligne. Conçu par un électricien en activité depuis 25 ans. Sans carte bancaire, sans engagement. Plan Pro optionnel (14,99 €/mois) : relances automatiques des devis et des factures, paiement par carte des factures, demandes d'avis Google, dictée vocale illimitée.
 
 **Fonctionnalités clés (liste à puces)**
 - Devis professionnels en 2 minutes, depuis le téléphone, même sans réseau
@@ -42,7 +42,7 @@ Règle d'or : **toujours le même nom, la même description courte, le même sit
 - Rapports d'intervention avec photos avant/après
 - Mode hors ligne avec synchronisation
 - Application installable iPhone, Android, tablette, ordinateur (PWA)
-- Plan Pro : facture électronique et e-reporting automatiques (plateforme agréée SUPER PDP), relances automatiques, demandes d'avis Google, point du soir, dictée vocale
+- Plan Pro : facture électronique et e-reporting automatiques (plateforme agréée SUPER PDP), relances automatiques, paiement par carte des factures, demandes d'avis Google, point du soir, dictée vocale
 
 **Tarifs**
 - Essentiel : gratuit, pour toujours, sans carte bancaire

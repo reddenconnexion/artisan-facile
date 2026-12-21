@@ -64,14 +64,14 @@ Tout le plan Essentiel, plus :
 |------|------|---------|
 | Essentiel | 0 € / mois, pour toujours | Aucune carte bancaire, aucun engagement |
 | Pro | 14,99 € / mois ou 149,90 € / an | 30 jours d'essai gratuit, annulable en 2 clics, 1er mois remboursé s'il ne convient pas |
-| Pro — membre fondateur | 9,90 € / mois à vie (ou 99 € / an) | 50 places, tarif bloqué à vie, visio d'accueil de 30 min avec Denis |
+| Pro — membre fondateur | 9,90 € / mois à vie (ou 99 € / an) | 50 places, tarif bloqué à vie, Denis joignable (téléphone, SMS, e-mail) pour les questions |
 
 L'essai Pro s'active depuis l'application, après la création du compte gratuit.
 
 ## Questions fréquentes
 
 **Artisan Facile est-il vraiment gratuit ?**
-Oui — et pas seulement en période d'essai. Le plan Essentiel est gratuit pour toujours, sans carte bancaire, sans engagement. Il inclut les devis et factures illimités, l'agenda, le CRM clients, la bibliothèque de prix et le mode hors ligne. Le plan Pro ajoute le pilote automatique (relances de devis et de factures, demandes d'avis Google, point du soir) et s'essaie 30 jours gratuitement.
+Oui — et pas seulement en période d'essai. Le plan Essentiel est gratuit pour toujours, sans carte bancaire, sans engagement. Il inclut les devis et factures illimités, l'agenda, le CRM clients, la bibliothèque de prix et le mode hors ligne. Le plan Pro ajoute le pilote automatique (relances de devis et de factures, paiement par carte des factures, demandes d'avis Google, point du soir) et s'essaie 30 jours gratuitement.
 
 **Je démarre mon activité d'artisan, est-ce fait pour moi ?**
 Absolument. Artisan Facile a été conçu pour les artisans en début d'activité et les auto-entrepreneurs. L'interface est simple et en français, aucune formation n'est nécessaire. Vous êtes opérationnel en moins de 5 minutes et vous créez votre premier devis professionnel dès le premier jour.

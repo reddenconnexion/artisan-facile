@@ -110,7 +110,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'Combien ça coûte ?',
                 paragraphs: [
-                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, bibliothèque, agenda, clients, mode hors ligne, signature électronique, Factur-X. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute le pilote automatique : relances, demandes d'avis Google, point du soir, dictée vocale illimitée. Les 50 premiers abonnés bénéficient du tarif fondateur à 9,90 €/mois à vie.",
+                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, bibliothèque, agenda, clients, mode hors ligne, signature électronique, Factur-X. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute le pilote automatique : relances, paiement par carte des factures, demandes d'avis Google, point du soir, dictée vocale illimitée. Les 50 premiers abonnés bénéficient du tarif fondateur à 9,90 €/mois à vie.",
                 ],
             },
         ],
@@ -198,7 +198,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'Combien ça coûte ?',
                 paragraphs: [
-                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, bibliothèque, agenda, clients, acomptes, mode hors ligne, signature électronique, Factur-X. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, les demandes d'avis Google, le point du soir et la dictée vocale illimitée.",
+                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, bibliothèque, agenda, clients, acomptes, mode hors ligne, signature électronique, Factur-X. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, le paiement par carte des factures, les demandes d'avis Google, le point du soir et la dictée vocale illimitée.",
                 ],
             },
         ],
@@ -457,7 +457,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'Combien ça coûte ?',
                 paragraphs: [
-                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, acomptes, bibliothèque, commandes fournisseurs, agenda, clients, photos, mode hors ligne. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques et les demandes d'avis Google.",
+                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, acomptes, bibliothèque, commandes fournisseurs, agenda, clients, photos, mode hors ligne. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, le paiement par carte des factures et les demandes d'avis Google.",
                 ],
             },
         ],
@@ -624,7 +624,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'Combien ça coûte ?',
                 paragraphs: [
-                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, agenda, rapports d'intervention, bibliothèque, clients, mode hors ligne. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, les demandes d'avis Google, le point du soir et la dictée vocale illimitée.",
+                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, agenda, rapports d'intervention, bibliothèque, clients, mode hors ligne. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, le paiement par carte des factures, les demandes d'avis Google, le point du soir et la dictée vocale illimitée.",
                 ],
             },
         ],
@@ -707,7 +707,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'Combien ça coûte ?',
                 paragraphs: [
-                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, les demandes d'avis Google, le point du soir et la dictée vocale illimitée.",
+                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, le paiement par carte des factures, les demandes d'avis Google, le point du soir et la dictée vocale illimitée.",
                 ],
             },
         ],
@@ -790,7 +790,7 @@ export const PUBLIC_PAGES = [
             {
                 heading: 'Combien ça coûte ?',
                 paragraphs: [
-                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, agenda, bibliothèque, clients, photos, mode hors ligne. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, les demandes d'avis Google, le point du soir et la dictée vocale illimitée.",
+                    "Le plan Essentiel est **gratuit, pour toujours**, sans carte bancaire : devis et factures illimités, agenda, bibliothèque, clients, photos, mode hors ligne. Le plan Pro (14,99 €/mois, 30 jours d'essai) ajoute les relances automatiques, le paiement par carte des factures, les demandes d'avis Google, le point du soir et la dictée vocale illimitée.",
                 ],
             },
         ],
@@ -1144,7 +1144,7 @@ export const PUBLIC_PAGES = [
                     "**Le plan Essentiel restera gratuit.** Devis et factures illimités, bibliothèque, agenda, clients, mode hors ligne, signature, Factur-X : ce qu'il faut pour démarrer ne coûtera jamais rien. Pas de période d'essai qui se termine, pas de carte bancaire demandée.",
                     "**Des mots de chantier, pas de jargon.** Si quelque chose n'est pas clair en trente secondes, c'est un défaut du logiciel, pas le vôtre.",
                     "**Vos données vous appartiennent.** Elles sont hébergées en Europe, sauvegardées chaque jour, jamais vendues, et vous pouvez les exporter.",
-                    "**Un vrai interlocuteur.** Les retours arrivent chez moi, pas dans un centre d'appels. Les membres fondateurs du plan Pro ont une visio de 30 minutes avec moi pour mettre en place leur bibliothèque et leur premier devis.",
+                    "**Un vrai interlocuteur.** Les retours arrivent chez moi, pas dans un centre d'appels. Les membres fondateurs du plan Pro peuvent me joindre par téléphone, SMS ou e-mail pour toutes leurs questions, comme un service client.",
                 ],
             },
             {

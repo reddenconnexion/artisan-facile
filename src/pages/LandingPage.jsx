@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { CheckCircle, ArrowRight, Shield, Zap, Smartphone, Calendar, FileText, Users, Loader2, X, Radio, Building2, BadgeCheck, Bot, ShieldCheck } from 'lucide-react';
+import { CheckCircle, ArrowRight, Shield, Zap, Smartphone, Calendar, FileText, Users, Loader2, X, Radio, Building2, BadgeCheck, Bot, ShieldCheck, CreditCard, BellRing } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
 import { useFounderSpots } from '../hooks/useFounderSpots';
@@ -182,6 +182,77 @@ const LandingPage = () => {
 
                         {/* Colonne droite : aperçu devis */}
                         <HeroQuoteCarousel />
+                    </div>
+                </div>
+            </section>
+
+            {/* Nouveauté : paiement par carte des factures (plan Pro) */}
+            <section id="paiement-carte" className="py-20 bg-gradient-to-br from-emerald-50 via-white to-blue-50 border-b border-gray-100 scroll-mt-16">
+                <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                        <div>
+                            <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-emerald-100 text-emerald-700 rounded-full text-sm font-bold mb-5">
+                                <CreditCard className="w-4 h-4" /> Nouveau · Plan Pro
+                            </span>
+                            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 mb-4">
+                                Vos clients paient par carte,<br />
+                                <span className="text-emerald-600">vous êtes payé avant de repartir.</span>
+                            </h2>
+                            <p className="text-gray-600 text-lg leading-relaxed mb-6">
+                                Fini le « je vous fais un virement » qu&apos;on oublie. Votre facture arrive avec un bouton
+                                « Payer par carte » : votre client règle depuis son téléphone, même devant vous à la fin du dépannage.
+                            </p>
+                            <ul className="space-y-3 mb-8">
+                                {[
+                                    'Pas de terminal de paiement à acheter : le téléphone du client suffit',
+                                    'L’argent arrive sur votre propre compte Stripe, puis sur votre compte bancaire',
+                                    'La facture passe en « Payée » toute seule, et vous êtes prévenu',
+                                ].map((item) => (
+                                    <li key={item} className="flex items-start gap-3 text-gray-700">
+                                        <CheckCircle className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
+                                        {item}
+                                    </li>
+                                ))}
+                            </ul>
+                            <p className="flex items-start gap-2 text-sm text-gray-500 mb-8">
+                                <ShieldCheck className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                                Paiement sécurisé par Stripe. Seule la commission Stripe s’applique (environ 1,5 % + 0,25 € par carte européenne) :
+                                Artisan Facile ne prend rien sur vos paiements.
+                            </p>
+                            <Link
+                                to={user ? '/app/settings?tab=entreprise#paiement-carte' : '/register'}
+                                className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition-colors"
+                            >
+                                {user ? 'Activer le paiement par carte' : `Essayer le Pro ${TRIAL_DAYS} jours gratuits`}
+                                <ArrowRight className="w-4 h-4" />
+                            </Link>
+                        </div>
+
+                        {/* Aperçu : la facture vue par le client */}
+                        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 space-y-4 max-w-sm mx-auto w-full">
+                            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                                <div>
+                                    <p className="text-sm font-semibold text-gray-900">Facture N° FAC-2026-0142</p>
+                                    <p className="text-xs text-gray-500">Dépannage tableau électrique</p>
+                                </div>
+                                <p className="text-lg font-bold text-gray-900">{'180,00\u00a0€'}</p>
+                            </div>
+                            <div className="bg-blue-50 rounded-xl p-4 space-y-3">
+                                <p className="text-sm font-semibold text-blue-900">Réglez cette facture par carte</p>
+                                <div className="flex items-center justify-center gap-2 py-3 bg-blue-600 text-white text-sm font-bold rounded-xl">
+                                    <CreditCard className="w-4 h-4" /> {'Payer 180,00\u00a0€ par carte'}
+                                </div>
+                                <p className="text-[11px] text-blue-700 text-center">Paiement sécurisé par Stripe</p>
+                            </div>
+                            <div className="flex items-start gap-3 bg-green-50 border border-green-200 rounded-xl p-3">
+                                <BellRing className="w-5 h-5 text-green-600 flex-shrink-0" />
+                                <div>
+                                    <p className="text-sm font-semibold text-green-800">Facture payée par carte</p>
+                                    <p className="text-xs text-green-700">{'M. Durand a réglé la facture FAC-2026-0142 - 180,00\u00a0€'}</p>
+                                </div>
+                            </div>
+                            <p className="text-[11px] text-gray-400 text-center pt-1">Exemple</p>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -739,7 +810,7 @@ const LandingPage = () => {
                                     'Tout du plan Essentiel, plus le pilote automatique :',
                                     ...PRO_BENEFITS.map((b) => b.title),
                                     ...(proPlan.founder ? [
-                                        'Visio de 30 min avec Denis, électricien depuis 25 ans, pour démarrer',
+                                        'Denis, électricien depuis 25 ans, joignable pour répondre à vos questions',
                                         'Tarif fondateur bloqué à vie',
                                     ] : []),
                                     '1er mois remboursé s\'il ne vous convient pas',
