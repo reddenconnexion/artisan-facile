@@ -45,6 +45,13 @@ async function syncConnection(admin: Admin, cfg: SuperPdpConfig, conn: Connectio
     for (const quote of toSend ?? []) {
       const out = await transmitQuote(admin, cfg, conn, quote);
       if (out.skipped) continue;
+      // Vente à un particulier datée d'avant le début de l'e-reporting : rien
+      // à déclarer. On la marque pour ne plus la reprendre à chaque passage.
+      if (out.reason === 'b2c_not_yet') {
+        await admin.from('quotes').update({ transmission_status: 'not_required', transmission_service: 'superpdp', transmission_error: null })
+          .eq('id', quote.id).is('transmission_status', null);
+        continue;
+      }
       if (out.success) report.transmitted++;
       else {
         report.failed++;

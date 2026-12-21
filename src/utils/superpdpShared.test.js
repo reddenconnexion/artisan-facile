@@ -52,8 +52,12 @@ describe('transmissionRule', () => {
 });
 
 describe('getSuperPdpEligibility', () => {
-    it('accepte désormais les factures aux particuliers', () => {
-        expect(getSuperPdpEligibility(franchiseInvoice, individual).eligible).toBe(true);
+    it('accepte les factures aux particuliers à partir du 1er septembre 2027', () => {
+        expect(getSuperPdpEligibility({ ...franchiseInvoice, date: '2027-09-01' }, individual).eligible).toBe(true);
+    });
+    it('ne déclare pas les ventes aux particuliers datées d’avant le 1er septembre 2027', () => {
+        expect(getSuperPdpEligibility({ ...franchiseInvoice, date: '2027-08-31' }, individual).reason).toBe('b2c_not_yet');
+        expect(getSuperPdpEligibility({ ...franchiseInvoice, date: '2026-12-21' }, { type: 'professional', siren: '732829320' }).eligible).toBe(true);
     });
     it("bloque un pro sans SIREN et un document non émis", () => {
         expect(getSuperPdpEligibility(franchiseInvoice, { type: 'professional' }).reason).toBe('no_siren');
