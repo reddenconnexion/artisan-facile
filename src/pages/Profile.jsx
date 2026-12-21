@@ -25,6 +25,7 @@ import PreferencesSection from './profile/PreferencesSection';
 import AdminSection from './profile/AdminSection';
 import AdvancedSettingsSection from './profile/AdvancedSettingsSection';
 import PdpSection from './profile/PdpSection';
+import SuperPdpSection from './profile/SuperPdpSection';
 import InvoiceNumberingSection from './profile/InvoiceNumberingSection';
 import LoginEmailSection from './profile/LoginEmailSection';
 import TotpSection from './profile/TotpSection';
@@ -214,7 +215,10 @@ const Profile = () => {
                 handleSignatureImageUpload={signature.handleSignatureImageUpload}
             />
 
-            {/* Plateforme Agréée (e-facture) */}
+            {/* Plateforme Agréée SUPER PDP : facture électronique + e-reporting */}
+            <SuperPdpSection />
+
+            {/* Plateforme Agréée (e-facture) — configuration manuelle d'une autre PA */}
             <PdpSection
                 pdpKeyConfigured={pdp.pdpKeyConfigured}
                 pdpUrlInput={pdp.pdpUrlInput}

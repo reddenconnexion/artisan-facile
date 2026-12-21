@@ -34,7 +34,7 @@ Règle d'or : **toujours le même nom, la même description courte, le même sit
 - Devis professionnels en 2 minutes, depuis le téléphone, même sans réseau
 - Bibliothèque de prix pré-remplie par métier (10 métiers du bâtiment)
 - Signature électronique du devis par le client
-- Factures Factur-X 1.08, conformes à la réforme 2026, annuaire DGFIP automatique
+- Factures Factur-X 1.08, conformes à la réforme 2026
 - Acomptes, situations de travaux, avenants
 - Tableau de bord des impayés, relances
 - Agenda de chantiers avec rappel le matin
@@ -42,7 +42,7 @@ Règle d'or : **toujours le même nom, la même description courte, le même sit
 - Rapports d'intervention avec photos avant/après
 - Mode hors ligne avec synchronisation
 - Application installable iPhone, Android, tablette, ordinateur (PWA)
-- Plan Pro : relances automatiques, paiement par carte des factures, demandes d'avis Google, point du soir, dictée vocale
+- Plan Pro : facture électronique et e-reporting automatiques (plateforme agréée SUPER PDP), relances automatiques, paiement par carte des factures, demandes d'avis Google, point du soir, dictée vocale
 
 **Tarifs**
 - Essentiel : gratuit, pour toujours, sans carte bancaire

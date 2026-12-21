@@ -19,7 +19,9 @@
 import { useState } from 'react';
 import { Send, CheckCircle, XCircle, Clock, Loader2, Info, RefreshCw, Ban } from 'lucide-react';
 import { useInvoiceTransmission } from '../hooks/useInvoiceTransmission';
-import { getEInvoiceEligibility } from '../utils/einvoiceEligibility';
+import { getEInvoiceEligibility, getSuperPdpEligibility, transmissionRule } from '../utils/einvoiceEligibility';
+import { useSuperPdpConnection } from '../hooks/useSuperPdpConnection';
+import { usePlanLimits } from '../hooks/usePlanLimits';
 
 // Libellés et couleurs par statut DB
 const STATUS_CONFIG = {
@@ -52,6 +54,10 @@ const STATUS_CONFIG = {
 
 const InvoiceTransmissionStatus = ({ devis, client, userProfile, onSuccess, onStatusChange }) => {
   const { transmit, sync, loading, syncing, status: hookStatus, reference, error } = useInvoiceTransmission();
+  const { connected: superpdpConnected } = useSuperPdpConnection();
+  const { isPro } = usePlanLimits();
+  // SUPER PDP n'envoie que pour les abonnés Pro (cf. superpdp-flow.ts).
+  const superpdp = superpdpConnected && isPro;
   const [showDetail, setShowDetail] = useState(false);
 
   // Priorité : état local (après une action) → état DB (initial). Une remise à
@@ -59,22 +65,26 @@ const InvoiceTransmissionStatus = ({ devis, client, userProfile, onSuccess, onSt
   const currentStatus = hookStatus ?? devis?.transmission_status ?? null;
   const currentRef = reference ?? devis?.transmission_ref ?? null;
   const currentError = error ?? devis?.transmission_error ?? null;
-  const serviceLabel = devis?.transmission_service
-    ? devis.transmission_service.replace('_', ' ').toUpperCase()
-    : 'PDP/PPF';
+  const serviceLabel = devis?.transmission_service === 'superpdp'
+    ? 'SUPER PDP'
+    : devis?.transmission_service
+      ? devis.transmission_service.replace('_', ' ').toUpperCase()
+      : 'PDP/PPF';
 
   const isTransmissible = devis?.type === 'invoice' || devis?.type === 'credit_note';
   if (!isTransmissible) return null;
 
   const docLabel = devis.type === 'credit_note' ? "l'avoir" : 'la facture';
-  const eligibility = getEInvoiceEligibility(devis, client);
+  const eligibility = superpdp ? getSuperPdpEligibility(devis, client) : getEInvoiceEligibility(devis, client);
+  // Vente à un particulier : déclarée en e-reporting, pas « remise au client ».
+  const isB2C = (devis.transmission_rule || (superpdp ? transmissionRule(client) : null)) === 'B2C';
   const busy = loading || syncing;
   const alreadySent = currentStatus === 'sent' || currentStatus === 'acknowledged';
   const canTransmit = eligibility.eligible && !busy && currentStatus !== 'acknowledged';
   const canSync = !busy && ['sent', 'acknowledged', 'rejected'].includes(currentStatus);
 
   const handleTransmit = async () => {
-    const result = await transmit({ devis, client, userProfile });
+    const result = await transmit({ devis, client, userProfile, skipPdf: superpdp });
     onStatusChange?.(result);
     if (result.ok && onSuccess) onSuccess();
   };
@@ -84,7 +94,10 @@ const InvoiceTransmissionStatus = ({ devis, client, userProfile, onSuccess, onSt
     onStatusChange?.(result);
   };
 
-  const statusCfg = currentStatus ? STATUS_CONFIG[currentStatus] : null;
+  const baseCfg = currentStatus ? STATUS_CONFIG[currentStatus] : null;
+  const statusCfg = baseCfg && isB2C && (currentStatus === 'sent' || currentStatus === 'acknowledged')
+    ? { ...baseCfg, label: 'Déclarée (e-reporting)' }
+    : baseCfg;
 
   return (
     <div className="mt-3 space-y-2">
@@ -135,6 +148,26 @@ const InvoiceTransmissionStatus = ({ devis, client, userProfile, onSuccess, onSt
         </p>
       )}
 
+      {/* Envoi automatique par SUPER PDP */}
+      {superpdp && eligibility.eligible && !currentStatus && (
+        <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+          {isB2C
+            ? 'Client particulier : cette vente sera déclarée automatiquement en e-reporting dans les 15 minutes. Vous pouvez aussi la transmettre tout de suite.'
+            : 'Cette facture sera transmise automatiquement au client dans les 15 minutes. Vous pouvez aussi la transmettre tout de suite.'}
+        </p>
+      )}
+
+      {/* Formule gratuite : dépôt manuel du PDF (Factur-X conforme) sur un compte SUPER PDP */}
+      {!isPro && !currentStatus && (
+        <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+          {isB2C || transmissionRule(client) === 'B2C'
+            ? <>Client particulier : l'e-reporting de cette vente se fait avec la formule Pro.{' '}</>
+            : <>Formule gratuite : téléchargez le PDF de {docLabel} et déposez-le vous-même sur votre compte SUPER PDP gratuit.{' '}
+              <a href="/app/settings" className="font-medium underline hover:text-gray-800">Voir le guide</a>
+              {' '}ou passez à la formule Pro pour un envoi automatique.</>}
+        </p>
+      )}
+
       <div className="flex gap-2">
         {/* Bouton de transmission */}
         {(eligibility.eligible || alreadySent) && (
@@ -159,7 +192,7 @@ const InvoiceTransmissionStatus = ({ devis, client, userProfile, onSuccess, onSt
               ? 'Transmission en cours…'
               : alreadySent
               ? 'Retransmettre'
-              : `Transmettre ${docLabel}`}
+              : isB2C ? 'Déclarer maintenant' : `Transmettre ${docLabel}`}
           </button>
         )}
 
@@ -182,7 +215,7 @@ const InvoiceTransmissionStatus = ({ devis, client, userProfile, onSuccess, onSt
       {currentStatus === 'rejected' && currentError?.includes('non configurée') && (
         <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
           Aucune Plateforme Agréée n'est configurée.{' '}
-          <a href="/profile" className="font-medium underline hover:text-amber-700">
+          <a href="/app/settings" className="font-medium underline hover:text-amber-700">
             Configurez votre PA dans les paramètres du profil →
           </a>
         </p>

@@ -181,3 +181,36 @@ Le bouton « Payer par carte » apparaît ensuite sur ses factures non payées
 (hors factures avec échéancier). La facture passe en « Payée », mode
 « Carte bancaire », à la réception du webhook ; l'artisan reçoit une
 notification push.
+
+## 8. Plateforme Agréée SUPER PDP (facture électronique + e-reporting B2C)
+
+Chaque artisan connecte **son** entreprise à SUPER PDP (OAuth) depuis
+Réglages → « Facturation électronique et e-reporting ». Ses factures partent
+ensuite sous son SIREN : facture électronique vers un pro (SIREN connu),
+e-reporting B2C pour un particulier, encaissements (statut `fr:212`) quand la
+facture est marquée payée. Les factures fournisseurs arrivent dans « Factures
+reçues ». Tant qu'un artisan n'est pas connecté, l'ancien circuit B2BRouter
+reste utilisé pour lui.
+
+1. **Base** : appliquer `supabase/migrations/20261221100000_superpdp_connections.sql`.
+2. **Application OAuth chez SUPER PDP** (une seule, pour Artisan Facile) :
+   type « Confidentielle », URL de redirection
+   `https://artisanfacile.fr/app/superpdp/callback` (doit correspondre à `APP_URL`).
+3. **Secrets des Edge Functions** :
+   - `SUPERPDP_CLIENT_ID`, `SUPERPDP_CLIENT_SECRET` : l'application ci-dessus.
+   - `SUPERPDP_SANDBOX=true` uniquement pour tester avec une application de bac à sable.
+   Sans `SUPERPDP_CLIENT_ID`, tout reste inactif (les fonctions répondent
+   « non configuré ») : le déploiement du code ne change rien en production.
+4. **Fonctions** : `superpdp-connect` et `superpdp-sync` sont déployées par
+   l'action GitHub avec les autres.
+5. **Planification** (une fois, dans l'éditeur SQL) : créer le secret
+   `superpdp_cron_secret` et la tâche `superpdp-sync` toutes les 15 minutes
+   (requêtes en commentaire à la fin de la migration).
+6. **Annuaire** : à la connexion, l'artisan est inscrit à l'annuaire PPF sous
+   son SIREN. S'il y était déjà inscrit par B2BRouter, SUPER PDP le signale :
+   il faut d'abord retirer la ligne B2BRouter (`tax_report_settings`).
+
+Points vérifiés au bac à sable (20/12/2026) : facture B2C en franchise, facture
+avec TVA 10 % + 20 % et IBAN, avoir 381 ; mentions PMD/PMT/AAB obligatoires
+(BR-FR-05) ; `fr:212` ventilé par taux (montant TTC + `value_percent`), refusé
+tant que la facture est « en cours de traitement » (le cron réessaie).

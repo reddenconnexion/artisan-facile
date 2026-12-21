@@ -594,12 +594,12 @@ const LandingPage = () => {
                         </span>
                         <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-4">
                             Artisan Facile est déjà prêt.<br />
-                            <span className="text-blue-300">Vous n'avez rien à configurer.</span>
+                            <span className="text-blue-300">Gratuit : factures conformes. Pro : la réforme se fait toute seule.</span>
                         </h2>
                         <p className="text-blue-200 text-lg max-w-2xl mx-auto">
                             La loi impose à toutes les entreprises françaises de recevoir des factures
                             électroniques dès septembre 2026. Votre application est conforme au format
-                            officiel <strong className="text-white">Factur-X 1.08</strong> — sans abonnement supplémentaire, sans démarche.
+                            officiel <strong className="text-white">Factur-X 1.08</strong> dès le plan gratuit. Avec le plan Pro, l'envoi et l'e-reporting passent automatiquement par notre plateforme agréée partenaire.
                         </p>
                     </div>
 
@@ -612,18 +612,18 @@ const LandingPage = () => {
                             },
                             {
                                 icon: <Radio className="w-6 h-6 text-blue-300" />,
-                                title: 'Réception automatique',
+                                title: 'Réception automatique (Pro)',
                                 desc: 'Vos fournisseurs vous envoient leurs factures directement dans l\'appli, via notre plateforme agréée partenaire. Zéro email, zéro PDF à saisir.',
                             },
                             {
                                 icon: <Building2 className="w-6 h-6 text-blue-300" />,
-                                title: 'Annuaire DGFIP',
-                                desc: 'Votre SIREN est enregistré automatiquement dans l\'annuaire officiel de la DGFIP dès que vous renseignez votre SIRET dans votre profil.',
+                                title: 'Annuaire DGFIP (Pro)',
+                                desc: 'Votre SIREN est enregistré automatiquement dans l\'annuaire officiel de la DGFIP dès que vous reliez votre entreprise à la plateforme agréée.',
                             },
                             {
                                 icon: <Shield className="w-6 h-6 text-blue-300" />,
-                                title: 'Transmission tracée',
-                                desc: 'Vos factures aux clients professionnels se transmettent en un clic à la plateforme agréée. Chaque envoi est tracé — envoyé, accusé de réception ou rejeté — et le statut s\'affiche dans votre liste de factures.',
+                                title: 'Envoi et e-reporting (Pro)',
+                                desc: 'Vos factures partent toutes seules à la plateforme agréée : facture électronique pour les pros, e-reporting pour les particuliers. Chaque envoi est tracé — envoyé, accusé de réception ou rejeté — et le statut s\'affiche dans votre liste de factures.',
                             },
                         ].map(({ icon, title, desc }) => (
                             <div key={title} className="bg-white/5 border border-white/10 rounded-2xl p-6 flex flex-col gap-3 hover:bg-white/10 transition-colors">
@@ -870,7 +870,7 @@ const LandingPage = () => {
                             },
                             {
                                 question: "Artisan Facile est-il compatible avec la réforme de la facturation électronique 2026 ?",
-                                answer: "Oui. Artisan Facile génère des factures au format Factur-X 1.08, la norme officielle française basée sur la norme européenne EN 16931. Dès que vous renseignez votre SIRET dans votre profil, votre SIREN est automatiquement enregistré dans l'annuaire DGFIP via notre plateforme agréée — vos fournisseurs peuvent vous envoyer des factures électroniques sans que vous ayez rien à configurer. À partir de septembre 2026 (obligation de réception pour toutes les entreprises), vous serez déjà en conformité."
+                                answer: "Oui. Artisan Facile génère des factures au format Factur-X 1.08, la norme officielle française basée sur la norme européenne EN 16931. Avec le plan gratuit, vous déposez vous-même les factures de vos clients professionnels sur un compte gratuit de plateforme agréée, avec un guide pas à pas dans l'appli. Avec le plan Pro, votre entreprise est reliée à notre plateforme agréée partenaire : inscription à l'annuaire DGFIP, envoi des factures, e-reporting des ventes aux particuliers et réception des factures fournisseurs se font tout seuls."
                             }
                         ].map(({ question, answer }, i) => (
                             <div key={i} className="bg-gray-50 rounded-2xl p-6 border border-gray-100">

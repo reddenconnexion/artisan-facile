@@ -20,6 +20,11 @@
  *     PDP_API_KEY  : Bearer token
  *     PDP_SERVICE_NAME : nom de la PDP
  *
+ *   Mode SUPER PDP (prioritaire) : quand l'artisan a connecté son entreprise
+ *   (table superpdp_connections) et que SUPERPDP_CLIENT_ID/SECRET sont
+ *   définis. Le document part sous le SIREN de l'artisan : facture
+ *   électronique vers un pro, e-reporting B2C pour un particulier.
+ *
  * Règle d'éligibilité (identique à src/utils/einvoiceEligibility.js) : document
  * émis (numéro légal), client professionnel identifié par un SIREN. Une vente
  * à un particulier n'est pas transmise (e-reporting).
@@ -45,6 +50,9 @@ import {
   type B2BRouterConfig,
 } from '../_shared/b2brouter.ts';
 import { corsHeaders, corsPreflight, json, requireUser } from '../_shared/http.ts';
+import { APP_URL } from '../_shared/app-url.ts';
+import { getSuperPdpConfig } from '../_shared/superpdp.ts';
+import { hasProPlan, loadConnection, transmitQuote, syncEvents, PRO_REQUIRED_MESSAGE, QUOTE_FIELDS, SERVICE as SUPERPDP } from '../_shared/superpdp-flow.ts';
 
 const DOC_LABEL: Record<string, string> = { invoice: 'facture', credit_note: 'avoir' };
 
@@ -233,7 +241,7 @@ Deno.serve(async (req) => {
     // --- Document complet ---
     const { data: quote, error: quoteError } = await supabaseAdmin
       .from('quotes')
-      .select('id, quote_number, invoice_number, type, is_external, parent_id, user_id, client_id, transmission_status, transmission_ref, date, valid_until, items, include_tva, vat_on_debits, total_ht, total_tva, total_ttc, title')
+      .select('id, quote_number, invoice_number, type, is_external, parent_id, user_id, client_id, transmission_status, transmission_service, transmission_ref, date, valid_until, items, include_tva, vat_on_debits, total_ht, total_tva, total_ttc, title')
       .eq('id', quote_id)
       .eq('user_id', user.id)
       .maybeSingle();
@@ -248,6 +256,24 @@ Deno.serve(async (req) => {
     }
     if (!DOC_LABEL[quote.type]) {
       return json({ error: 'Seules les factures et les avoirs peuvent être transmis' }, 400);
+    }
+
+    // ── Mode SUPER PDP : entreprise de l'artisan connectée ────────────────
+    const spCfg = getSuperPdpConfig(APP_URL);
+    const spConn = spCfg ? await loadConnection(supabaseAdmin, user.id) : null;
+    if (spCfg && spConn && (!isSync || quote.transmission_service === SUPERPDP)) {
+      if (!(await hasProPlan(supabaseAdmin, user.id))) return json({ error: PRO_REQUIRED_MESSAGE, reason: 'pro_required' }, 403);
+      if (isSync) {
+        await syncEvents(supabaseAdmin, spCfg, spConn);
+        const { data: fresh } = await supabaseAdmin.from('quotes')
+          .select('transmission_status, transmission_ref, transmission_error').eq('id', quote_id).single();
+        return json({ success: true, reference: fresh?.transmission_ref ?? null, status: fresh?.transmission_status ?? null, error: fresh?.transmission_error ?? null });
+      }
+      const { data: full } = await supabaseAdmin.from('quotes').select(QUOTE_FIELDS).eq('id', quote_id).single();
+      const out = await transmitQuote(supabaseAdmin, spCfg, spConn, full as Record<string, unknown>);
+      console.log(`[transmit-invoice] quote=${quote_id} mode=superpdp rule=${out.rule ?? '-'} status=${out.status ?? 'rejected'} ref=${out.reference ?? '-'}`);
+      if (!out.success) return json({ error: out.error, reason: out.reason ?? null }, out.reason ? 400 : 422);
+      return json({ success: true, reference: out.reference ?? null, status: out.status ?? 'sent', rule: out.rule ?? null, warning: null });
     }
 
     const cfg = getB2BRouterConfig();

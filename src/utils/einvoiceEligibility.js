@@ -34,3 +34,32 @@ export function getEInvoiceEligibility(doc, client) {
     if (!isValidSiren(client.siren)) return fail('no_siren');
     return { eligible: true, reason: null, message: null };
 }
+
+// ── Mode SUPER PDP ──────────────────────────────────────────────────────────
+//
+// Une fois l'entreprise de l'artisan connectée à SUPER PDP, toute facture
+// émise part : en facture électronique vers un pro identifié par son SIREN,
+// sinon en e-reporting B2C (particulier). Miroir de getSuperPdpEligibility
+// dans supabase/functions/_shared/superpdp.ts.
+
+export const SUPERPDP_MESSAGES = {
+    ...EINVOICE_MESSAGES,
+    no_siren: 'Renseignez le SIREN (9 chiffres) de ce client professionnel dans sa fiche pour pouvoir transmettre.',
+};
+
+export function getSuperPdpEligibility(doc, client) {
+    const fail = (reason) => ({ eligible: false, reason, message: SUPERPDP_MESSAGES[reason] });
+
+    if (!doc || !['invoice', 'credit_note'].includes(doc.type)) return fail('not_document');
+    if (doc.is_external) return fail('external');
+    if (!doc.invoice_number) return fail('not_issued');
+    if (!client) return fail('no_client');
+    if (client.type && client.type !== 'individual' && !isValidSiren(String(client.siren ?? '').replace(/\D/g, '').slice(0, 9))) return fail('no_siren');
+    return { eligible: true, reason: null, message: null };
+}
+
+/** Facture électronique (B2B) ou e-reporting (B2C) : même règle que le serveur. */
+export function transmissionRule(client) {
+    if (!client || client.type === 'individual') return 'B2C';
+    return isValidSiren(String(client.siren ?? '').replace(/\D/g, '').slice(0, 9)) ? 'B2B' : 'B2C';
+}

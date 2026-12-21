@@ -53,6 +53,17 @@ verify_jwt = false
 [functions.mcp]
 verify_jwt = false
 
+# Connexion de l'entreprise de l'artisan à SUPER PDP (OAuth), appelée par
+# l'appli avec le JWT de l'artisan.
+[functions.superpdp-connect]
+verify_jwt = true
+
+# Synchronisation SUPER PDP (envois, encaissements, statuts, factures reçues) :
+# pg_cron toutes les 15 min avec x-cron-secret, ou l'appli avec le JWT
+# (vérifié dans la fonction).
+[functions.superpdp-sync]
+verify_jwt = false
+
 # Paiement par carte (Stripe Connect) : relier le compte Stripe de l'artisan
 # depuis les réglages (JWT requis).
 [functions.stripe-connect]

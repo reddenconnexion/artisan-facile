@@ -11,6 +11,9 @@
  * configurée, accept/refuse ne font qu'un marquage local, signalé par
  * `local: true` dans la réponse.
  *
+ * Une facture reçue par SUPER PDP (superpdp_id) passe par la connexion
+ * SUPER PDP de l'artisan : approuvée = fr:205, refusée = fr:210.
+ *
  * Body : { id: <uuid received_invoices>, action: 'accept' | 'refuse' | 'fetch_pdf', reason?: string }
  */
 
@@ -25,6 +28,9 @@ import {
   type LifecycleAction,
 } from '../_shared/b2brouter.ts';
 import { corsHeaders, corsPreflight, json, requireUser } from '../_shared/http.ts';
+import { APP_URL } from '../_shared/app-url.ts';
+import { getSuperPdpConfig, SuperPdpError } from '../_shared/superpdp.ts';
+import { loadConnection, sendLifecycle, storeReceivedPdf } from '../_shared/superpdp-flow.ts';
 
 const ACTIONS = ['accept', 'refuse', 'fetch_pdf'] as const;
 type Action = (typeof ACTIONS)[number];
@@ -56,12 +62,37 @@ Deno.serve(async (req) => {
 
     const { data: row, error: rowError } = await supabaseAdmin
       .from('received_invoices')
-      .select('id, user_id, b2brouter_id, status, pdf_path')
+      .select('id, user_id, b2brouter_id, superpdp_id, status, pdf_path')
       .eq('id', id)
       .eq('user_id', user.id)
       .maybeSingle();
     if (rowError) return json({ error: `Erreur base de données : ${rowError.message}` }, 500);
     if (!row) return json({ error: 'Facture reçue introuvable' }, 404);
+
+    // ── Facture reçue par SUPER PDP ───────────────────────────────────────
+    if (row.superpdp_id != null) {
+      const spCfg = getSuperPdpConfig(APP_URL);
+      const conn = spCfg ? await loadConnection(supabaseAdmin, user.id) : null;
+      if (!spCfg || !conn) return json({ error: 'Reconnectez votre compte SUPER PDP (Profil) pour répondre à cette facture.' }, 422);
+      if (action === 'fetch_pdf') {
+        const path = await storeReceivedPdf(supabaseAdmin, spCfg, conn, row.id, Number(row.superpdp_id));
+        if (!path) return json({ error: 'PDF indisponible chez SUPER PDP pour cette facture.' }, 422);
+        return json({ success: true, pdf_path: path });
+      }
+      try {
+        await sendLifecycle(supabaseAdmin, spCfg, conn, Number(row.superpdp_id), action === 'accept' ? 'fr:205' : 'fr:210', trimmedReason || undefined);
+      } catch (err) {
+        const message = err instanceof SuperPdpError || err instanceof Error ? err.message : String(err);
+        await supabaseAdmin.from('received_invoices').update({ lifecycle_error: message }).eq('id', row.id);
+        return json({ error: `Statut non transmis au fournisseur — ${message}` }, 422);
+      }
+      const status = action === 'accept' ? 'acknowledged' : 'rejected';
+      const sentAt = new Date().toISOString();
+      await supabaseAdmin.from('received_invoices').update({
+        status, refusal_reason: action === 'refuse' ? trimmedReason : null, lifecycle_error: null, lifecycle_sent_at: sentAt,
+      }).eq('id', row.id);
+      return json({ success: true, status, local: false, lifecycle_sent_at: sentAt });
+    }
 
     const cfg = getB2BRouterConfig();
     const hasPlatformRef = isUsableReference(row.b2brouter_id);

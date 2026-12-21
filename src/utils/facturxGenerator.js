@@ -1,18 +1,29 @@
 /**
- * Factur-X XML Generator — Profil EN 16931 (Confort)
+ * Factur-X XML Generator — Profil EN 16931 (Confort), règles françaises 2026
  *
- * Norme : CEN EN 16931 / Factur-X v1.08
- * Guideline : urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:en16931
+ * Norme : CEN EN 16931 / Factur-X 1.08, avec les règles BR-FR de la réforme
+ * (validateur des plateformes agréées). Le XML doit pouvoir être déposé tel
+ * quel sur une plateforme agréée : c'est ce que fait l'artisan en formule
+ * Essentiel, sur son compte gratuit SUPER PDP.
  *
- * Changements par rapport à l'ancienne version :
- *  - Utilisation de quote_number comme identifiant de facture (plus l'UUID)
- *  - Profil passé de "minimum" à "EN 16931 (Confort)"
- *  - Ajout de la ventilation TVA par taux (ram:ApplicableTradeTax)
- *  - Ajout des lignes de détail (ram:IncludedSupplyChainTradeLineItem)
- *  - Ajout de la date d'échéance de paiement
- *  - Gestion de la franchise de TVA (art. 293B du CGI)
- *  - Support des taux 0%, 5.5%, 10%, 20%
+ * Mêmes règles que la facture envoyée par l'API SUPER PDP (buildEnInvoice,
+ * supabase/functions/_shared/superpdp.ts), validées au bac à sable le
+ * 20/12/2026 :
+ *  - lignes de section et options non retenues écartées, avoir en positif ;
+ *  - catégorie S pour tout taux positif (AA n'existe pas en EN 16931) ;
+ *  - mentions de paiement PMD/PMT/AAB obligatoires (BR-FR-05) ;
+ *  - adresse électronique vendeur et acheteur (BR-FR-12) : SIREN (0225), ou
+ *    e-mail (EM) pour un particulier ;
+ *  - sans n° de TVA, SIREN en identifiant fiscal BT-32 (BR-E-02) ;
+ *  - vente à un particulier marquée B2C (note BAR) pour l'e-reporting.
  */
+import {
+  computeLines,
+  transmissionRule,
+  siretToSiren,
+  LEGAL_PAYMENT_NOTES,
+  VAT_EXEMPTION_REASON,
+} from '../../supabase/functions/_shared/superpdp.ts';
 
 const escapeXml = (unsafe) => {
   if (unsafe == null) return '';
@@ -37,170 +48,141 @@ const formatDate = (dateStr) => {
   }
 };
 
-const formatAmount = (amt) => (Number(amt) || 0).toFixed(2);
+const r2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
+const formatAmount = (amt) => r2(amt).toFixed(2);
+const formatQty = (q) => String(Math.round((Number(q) || 0) * 10000) / 10000);
 
-/**
- * Détermine le taux de TVA effectif d'une ligne.
- * Si l'app gagne un champ tva_rate par ligne dans le futur, il sera prioritaire.
- * Sinon on se base sur include_tva global.
- */
-const getItemVatRate = (item, includeTva) => {
-  if (item.tva_rate != null) return Number(item.tva_rate);
-  return includeTva ? 20 : 0;
-};
+const note = (content, subjectCode) => `
+    <ram:IncludedNote>
+      <ram:Content>${escapeXml(content)}</ram:Content>${subjectCode ? `
+      <ram:SubjectCode>${subjectCode}</ram:SubjectCode>` : ''}
+    </ram:IncludedNote>`;
 
-/**
- * Catégorie TVA EN 16931 selon le taux :
- *   S  = Standard rate
- *   AA = Lower rate (taux réduit)
- *   Z  = Zero rated
- *   E  = Exempt (franchise de base)
- */
-const vatCategoryCode = (rate, includeTva) => {
-  if (!includeTva) return 'E'; // franchise de TVA
-  if (rate === 0) return 'Z';
-  if (rate === 20) return 'S';
-  return 'AA'; // 5.5%, 10%
-};
+const postalAddress = (party) => `
+        <ram:PostalTradeAddress>${party.postal_code ? `
+          <ram:PostcodeCode>${escapeXml(party.postal_code)}</ram:PostcodeCode>` : ''}${party.address ? `
+          <ram:LineOne>${escapeXml(party.address)}</ram:LineOne>` : ''}${party.city ? `
+          <ram:CityName>${escapeXml(party.city)}</ram:CityName>` : ''}
+          <ram:CountryID>FR</ram:CountryID>
+        </ram:PostalTradeAddress>`;
 
-/**
- * Motif d'exonération pour la franchise de TVA (art. 293B du CGI).
- * Utilisé uniquement quand include_tva === false.
- */
-const vatExemptionReason = (includeTva) => {
-  if (!includeTva) {
-    return `<ram:ExemptionReason>TVA non applicable, art. 293 B du CGI</ram:ExemptionReason>`;
-  }
-  return '';
-};
-
-/**
- * Génère les blocs ram:ApplicableTradeTax (un par taux TVA distinct).
- */
-const buildTaxBreakdown = (items, includeTva, totalHT, totalTVA) => {
-  // Regrouper les lignes par taux TVA
-  const groups = {};
-  (items || []).forEach((item) => {
-    const qty = Number(item.quantity) || 0;
-    const price = Number(item.price) || 0;
-    const lineHT = qty * price;
-    const rate = getItemVatRate(item, includeTva);
-    if (!groups[rate]) groups[rate] = { baseHT: 0, tva: 0 };
-    groups[rate].baseHT += lineHT;
-    groups[rate].tva += includeTva ? lineHT * (rate / 100) : 0;
-  });
-
-  // Si aucune ligne (ex: mode manuel), créer un groupe synthétique
-  if (Object.keys(groups).length === 0) {
-    const rate = includeTva ? 20 : 0;
-    groups[rate] = { baseHT: totalHT, tva: totalTVA };
-  }
-
-  return Object.entries(groups)
-    .map(([rate, { baseHT, tva }]) => {
-      const r = Number(rate);
-      const catCode = vatCategoryCode(r, includeTva);
-      return `
-    <ram:ApplicableTradeTax>
-      <ram:CalculatedAmount>${formatAmount(tva)}</ram:CalculatedAmount>
-      <ram:TypeCode>VAT</ram:TypeCode>
-      ${vatExemptionReason(includeTva)}
-      <ram:BasisAmount>${formatAmount(baseHT)}</ram:BasisAmount>
-      <ram:CategoryCode>${catCode}</ram:CategoryCode>
-      <ram:RateApplicablePercent>${r.toFixed(2)}</ram:RateApplicablePercent>
-    </ram:ApplicableTradeTax>`;
-    })
-    .join('');
-};
-
-/**
- * Génère les lignes de facturation (ram:IncludedSupplyChainTradeLineItem).
- */
-const buildLineItems = (items, includeTva) => {
-  if (!items || items.length === 0) return '';
-
-  return items
-    .map((item, index) => {
-      const lineId = index + 1;
-      const qty = Number(item.quantity) || 0;
-      const unitPrice = Number(item.price) || 0;
-      const lineHT = qty * unitPrice;
-      const rate = getItemVatRate(item, includeTva);
-      const catCode = vatCategoryCode(rate, includeTva);
-
-      return `
+const buildLineItems = (lines) => lines.map((l, i) => `
     <ram:IncludedSupplyChainTradeLineItem>
       <ram:AssociatedDocumentLineDocument>
-        <ram:LineID>${lineId}</ram:LineID>
+        <ram:LineID>${i + 1}</ram:LineID>
       </ram:AssociatedDocumentLineDocument>
       <ram:SpecifiedTradeProduct>
-        <ram:Name>${escapeXml(item.description || `Ligne ${lineId}`)}</ram:Name>
+        <ram:Name>${escapeXml(l.description)}</ram:Name>
       </ram:SpecifiedTradeProduct>
       <ram:SpecifiedLineTradeAgreement>
         <ram:NetPriceProductTradePrice>
-          <ram:ChargeAmount>${formatAmount(unitPrice)}</ram:ChargeAmount>
+          <ram:ChargeAmount>${formatAmount(l.price)}</ram:ChargeAmount>
         </ram:NetPriceProductTradePrice>
       </ram:SpecifiedLineTradeAgreement>
       <ram:SpecifiedLineTradeDelivery>
-        <ram:BilledQuantity unitCode="C62">${qty.toFixed(2)}</ram:BilledQuantity>
+        <ram:BilledQuantity unitCode="C62">${formatQty(l.quantity)}</ram:BilledQuantity>
       </ram:SpecifiedLineTradeDelivery>
       <ram:SpecifiedLineTradeSettlement>
         <ram:ApplicableTradeTax>
           <ram:TypeCode>VAT</ram:TypeCode>
-          <ram:CategoryCode>${catCode}</ram:CategoryCode>
-          <ram:RateApplicablePercent>${rate.toFixed(2)}</ram:RateApplicablePercent>
+          <ram:CategoryCode>${l.category}</ram:CategoryCode>
+          <ram:RateApplicablePercent>${l.rate}</ram:RateApplicablePercent>
         </ram:ApplicableTradeTax>
         <ram:SpecifiedTradeSettlementLineMonetarySummation>
-          <ram:LineTotalAmount>${formatAmount(lineHT)}</ram:LineTotalAmount>
+          <ram:LineTotalAmount>${formatAmount(l.quantity * l.price)}</ram:LineTotalAmount>
         </ram:SpecifiedTradeSettlementLineMonetarySummation>
       </ram:SpecifiedLineTradeSettlement>
-    </ram:IncludedSupplyChainTradeLineItem>`;
-    })
-    .join('');
-};
+    </ram:IncludedSupplyChainTradeLineItem>`).join('');
+
+const buildTaxBreakdown = (groups) => groups.map((g) => `
+      <ram:ApplicableTradeTax>
+        <ram:CalculatedAmount>${formatAmount(g.tax)}</ram:CalculatedAmount>
+        <ram:TypeCode>VAT</ram:TypeCode>${g.category === 'E' ? `
+        <ram:ExemptionReason>${escapeXml(VAT_EXEMPTION_REASON)}</ram:ExemptionReason>` : ''}
+        <ram:BasisAmount>${formatAmount(g.base)}</ram:BasisAmount>
+        <ram:CategoryCode>${g.category}</ram:CategoryCode>${g.category === 'E' ? `
+        <ram:ExemptionReasonCode>VATEX-FR-FRANCHISE</ram:ExemptionReasonCode>` : ''}
+        <ram:RateApplicablePercent>${g.rate}</ram:RateApplicablePercent>
+      </ram:ApplicableTradeTax>`).join('');
 
 /**
  * Point d'entrée principal.
  * @param {object} devis       - Objet facture (quote) depuis Supabase
  * @param {object} client      - Objet client
  * @param {object} userProfile - Profil vendeur
+ * @param {object} [options]   - { parentInvoice: { invoice_number, date } } pour un avoir
  */
-export const generateFacturXXML = (devis, client, userProfile) => {
-  // --- Identifiant de facture : numéro légal (FAC-AAAA-NNNN), attribué à
-  // l'émission ; repli sur la référence interne pour les anciens documents. ---
+export const generateFacturXXML = (devis, client, userProfile, options = {}) => {
+  client = client || {};
+  userProfile = userProfile || {};
+  // Identifiant de facture : numéro légal (FAC-AAAA-NNNN), attribué à
+  // l'émission ; repli sur la référence interne pour les anciens documents.
   const invoiceId = escapeXml(devis.invoice_number || devis.quote_number || devis.id);
-
   const issueDate = formatDate(devis.date);
-  // Date d'échéance : valid_until ou paid_at ou 30j après émission
+  const isCreditNote = devis.type === 'credit_note';
+  const isDeposit = !isCreditNote && /acompte/i.test(String(devis.title ?? ''));
+  // 380 = facture ; 381 = avoir ; 386 = facture d'acompte
+  const typeCode = isCreditNote ? '381' : isDeposit ? '386' : '380';
   const dueDate = devis.valid_until
     ? formatDate(devis.valid_until)
     : devis.paid_at
-    ? formatDate(devis.paid_at)
-    : formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString());
-
-  // 380 = Commercial Invoice ; 381 = Credit Note (avoir)
-  const typeCode = devis.type === 'credit_note' ? '381' : '380';
+      ? formatDate(devis.paid_at)
+      : formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString());
   const currency = 'EUR';
-
   const includeTva = devis.include_tva !== false;
-  const totalHT = Number(devis.total_ht) || 0;
-  const totalTVA = Number(devis.total_tva) || 0;
-  const totalTTC = Number(devis.total_ttc) || 0;
 
-  const items = Array.isArray(devis.items) ? devis.items : [];
+  // Montants recalculés ligne par ligne : la ventilation de TVA et les totaux
+  // sont ainsi toujours cohérents entre eux (règles BR-CO du validateur).
+  const { lines, groups } = computeLines(devis);
+  const sumLines = r2(lines.reduce((acc, l) => acc + r2(l.quantity * l.price), 0));
+  const totalVat = r2(groups.reduce((acc, g) => acc + g.tax, 0));
+  const totalTtc = r2(sumLines + totalVat);
 
-  const taxBreakdown = buildTaxBreakdown(items, includeTva, totalHT, totalTVA);
-  const lineItems = buildLineItems(items, includeTva);
+  const rule = transmissionRule(client);
+  const sellerSiren = siretToSiren(userProfile.siret);
+  const buyerSiren = siretToSiren(client.siren);
+  const buyerEmail = String(client.email ?? '').trim();
+  const buyerIsPro = rule === 'B2B';
 
-  // Note de franchise TVA dans le document si applicable
-  const franchiseNote = !includeTva
-    ? `\n    <ram:IncludedNote>\n      <ram:Content>TVA non applicable, art. 293 B du CGI</ram:Content>\n    </ram:IncludedNote>`
-    : '';
+  const notes = [
+    rule === 'B2C' ? note('B2C', 'BAR') : '',
+    !includeTva ? note(VAT_EXEMPTION_REASON, 'AAI') : '',
+    includeTva && devis.vat_on_debits ? note("Option pour le paiement de la TVA d'après les débits", 'AAI') : '',
+    ...LEGAL_PAYMENT_NOTES.map((n) => note(n.note, n.subject_code)),
+  ].join('');
 
-  // Note option TVA sur les débits (ABL = regulatory information, UN/EDIFACT)
-  const vatOnDebitsNote = (includeTva && devis.vat_on_debits)
-    ? `\n    <ram:IncludedNote>\n      <ram:Content>Option pour le paiement de la TVA d'après les débits</ram:Content>\n      <ram:SubjectCode>ABL</ram:SubjectCode>\n    </ram:IncludedNote>`
-    : '';
+  const iban = String(userProfile.iban ?? '').replace(/\s+/g, '').toUpperCase();
+  const paymentMeans = iban
+    ? `
+      <ram:SpecifiedTradeSettlementPaymentMeans>
+        <ram:TypeCode>58</ram:TypeCode>
+        <ram:PayeePartyCreditorFinancialAccount>
+          <ram:IBANID>${escapeXml(iban)}</ram:IBANID>
+        </ram:PayeePartyCreditorFinancialAccount>
+      </ram:SpecifiedTradeSettlementPaymentMeans>`
+    : `
+      <ram:SpecifiedTradeSettlementPaymentMeans>
+        <ram:TypeCode>20</ram:TypeCode>
+      </ram:SpecifiedTradeSettlementPaymentMeans>`;
+
+  const cnRef = devis.amendment_details?.credit_note;
+  const parent = options.parentInvoice
+    ?? (cnRef?.parent_invoice_number
+      ? { invoice_number: cnRef.parent_invoice_number, date: cnRef.parent_invoice_date }
+      : null);
+  const precedingInvoice = isCreditNote && parent?.invoice_number ? `
+      <ram:InvoiceReferencedDocument>
+        <ram:IssuerAssignedID>${escapeXml(parent.invoice_number)}</ram:IssuerAssignedID>${parent.date ? `
+        <ram:FormattedIssueDateTime>
+          <qdt:DateTimeString format="102">${formatDate(parent.date)}</qdt:DateTimeString>
+        </ram:FormattedIssueDateTime>` : ''}
+      </ram:InvoiceReferencedDocument>` : '';
+
+  // Adresse électronique de l'acheteur : SIREN pour un pro, sinon e-mail, et à
+  // défaut un identifiant neutre propre au client (l'adresse est obligatoire).
+  const buyerUri = buyerIsPro
+    ? `<ram:URIID schemeID="0225">${buyerSiren}</ram:URIID>`
+    : `<ram:URIID schemeID="EM">${escapeXml(buyerEmail || `client-${devis.client_id ?? devis.id}@particulier.invalid`)}</ram:URIID>`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rsm:CrossIndustryInvoice
@@ -211,8 +193,11 @@ export const generateFacturXXML = (devis, client, userProfile) => {
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 
   <rsm:ExchangedDocumentContext>
+    <ram:BusinessProcessSpecifiedDocumentContextParameter>
+      <ram:ID>S1</ram:ID>
+    </ram:BusinessProcessSpecifiedDocumentContextParameter>
     <ram:GuidelineSpecifiedDocumentContextParameter>
-      <ram:ID>urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:en16931</ram:ID>
+      <ram:ID>urn:cen.eu:en16931:2017</ram:ID>
     </ram:GuidelineSpecifiedDocumentContextParameter>
   </rsm:ExchangedDocumentContext>
 
@@ -221,75 +206,68 @@ export const generateFacturXXML = (devis, client, userProfile) => {
     <ram:TypeCode>${typeCode}</ram:TypeCode>
     <ram:IssueDateTime>
       <udt:DateTimeString format="102">${issueDate}</udt:DateTimeString>
-    </ram:IssueDateTime>${franchiseNote}${vatOnDebitsNote}
+    </ram:IssueDateTime>${notes}
   </rsm:ExchangedDocument>
 
   <rsm:SupplyChainTradeTransaction>
-
-    ${lineItems}
+${buildLineItems(lines)}
 
     <ram:ApplicableHeaderTradeAgreement>
       <ram:SellerTradeParty>
-        <ram:Name>${escapeXml(userProfile.company_name || userProfile.full_name || 'Vendeur')}</ram:Name>
-        ${userProfile.siret ? `<ram:SpecifiedLegalOrganization>
-          <ram:ID schemeID="0009">${escapeXml(userProfile.siret)}</ram:ID>
-        </ram:SpecifiedLegalOrganization>` : ''}
-        <ram:PostalTradeAddress>
-          <ram:PostcodeCode>${escapeXml(userProfile.postal_code || '')}</ram:PostcodeCode>
-          <ram:LineOne>${escapeXml(userProfile.address || '')}</ram:LineOne>
-          <ram:CityName>${escapeXml(userProfile.city || '')}</ram:CityName>
-          <ram:CountryID>FR</ram:CountryID>
-        </ram:PostalTradeAddress>
-        ${userProfile.tva_intracom ? `<ram:SpecifiedTaxRegistration>
-          <ram:ID schemeID="VA">${escapeXml(userProfile.tva_intracom)}</ram:ID>
+        <ram:Name>${escapeXml(userProfile.company_name || userProfile.full_name || 'Vendeur')}</ram:Name>${sellerSiren ? `
+        <ram:SpecifiedLegalOrganization>
+          <ram:ID schemeID="0002">${sellerSiren}</ram:ID>
+        </ram:SpecifiedLegalOrganization>` : ''}${postalAddress(userProfile)}${sellerSiren ? `
+        <ram:URIUniversalCommunication>
+          <ram:URIID schemeID="0225">${sellerSiren}</ram:URIID>
+        </ram:URIUniversalCommunication>
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="FC">${sellerSiren}</ram:ID>
         </ram:SpecifiedTaxRegistration>` : ''}
       </ram:SellerTradeParty>
 
       <ram:BuyerTradeParty>
-        <ram:Name>${escapeXml(client.name || 'Client')}</ram:Name>
-        ${client.siren ? `<ram:SpecifiedLegalOrganization>
-          <ram:ID schemeID="0002">${escapeXml(client.siren)}</ram:ID>
-        </ram:SpecifiedLegalOrganization>` : ''}
-        <ram:PostalTradeAddress>
-          <ram:PostcodeCode>${escapeXml(client.postal_code || '')}</ram:PostcodeCode>
-          <ram:LineOne>${escapeXml(client.address || '')}</ram:LineOne>
-          <ram:CityName>${escapeXml(client.city || '')}</ram:CityName>
-          <ram:CountryID>FR</ram:CountryID>
-        </ram:PostalTradeAddress>
-        ${client.tva_intracom ? `<ram:SpecifiedTaxRegistration>
-          <ram:ID schemeID="VA">${escapeXml(client.tva_intracom)}</ram:ID>
+        <ram:Name>${escapeXml(client.name || 'Client')}</ram:Name>${buyerIsPro ? `
+        <ram:SpecifiedLegalOrganization>
+          <ram:ID schemeID="0002">${buyerSiren}</ram:ID>
+        </ram:SpecifiedLegalOrganization>` : ''}${postalAddress(client)}
+        <ram:URIUniversalCommunication>
+          ${buyerUri}
+        </ram:URIUniversalCommunication>${buyerIsPro && client.tva_intracom ? `
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="VA">${escapeXml(String(client.tva_intracom).replace(/\s+/g, '').toUpperCase())}</ram:ID>
         </ram:SpecifiedTaxRegistration>` : ''}
       </ram:BuyerTradeParty>
     </ram:ApplicableHeaderTradeAgreement>
 
-    ${devis.intervention_address
-      ? `<ram:ApplicableHeaderTradeDelivery>
-      <ram:ShipToTradeParty>
-        <ram:PostalTradeAddress>
-          <ram:PostcodeCode>${escapeXml(devis.intervention_postal_code || '')}</ram:PostcodeCode>
-          <ram:LineOne>${escapeXml(devis.intervention_address)}</ram:LineOne>
-          <ram:CityName>${escapeXml(devis.intervention_city || '')}</ram:CityName>
-          <ram:CountryID>FR</ram:CountryID>
-        </ram:PostalTradeAddress>
-      </ram:ShipToTradeParty>
-    </ram:ApplicableHeaderTradeDelivery>`
-      : `<ram:ApplicableHeaderTradeDelivery />`}
+    <ram:ApplicableHeaderTradeDelivery>${devis.intervention_address ? `
+      <ram:ShipToTradeParty>${postalAddress({
+        address: devis.intervention_address,
+        postal_code: devis.intervention_postal_code,
+        city: devis.intervention_city,
+      })}
+      </ram:ShipToTradeParty>` : ''}
+      <ram:ActualDeliverySupplyChainEvent>
+        <ram:OccurrenceDateTime>
+          <udt:DateTimeString format="102">${issueDate}</udt:DateTimeString>
+        </ram:OccurrenceDateTime>
+      </ram:ActualDeliverySupplyChainEvent>
+    </ram:ApplicableHeaderTradeDelivery>
 
     <ram:ApplicableHeaderTradeSettlement>
-      <ram:InvoiceCurrencyCode>${currency}</ram:InvoiceCurrencyCode>
-      ${taxBreakdown}
+      <ram:InvoiceCurrencyCode>${currency}</ram:InvoiceCurrencyCode>${paymentMeans}${buildTaxBreakdown(groups)}${isCreditNote ? '' : `
       <ram:SpecifiedTradePaymentTerms>
         <ram:DueDateDateTime>
           <udt:DateTimeString format="102">${dueDate}</udt:DateTimeString>
         </ram:DueDateDateTime>
-      </ram:SpecifiedTradePaymentTerms>
+      </ram:SpecifiedTradePaymentTerms>`}
       <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
-        <ram:LineTotalAmount>${formatAmount(totalHT)}</ram:LineTotalAmount>
-        <ram:TaxBasisTotalAmount>${formatAmount(totalHT)}</ram:TaxBasisTotalAmount>
-        <ram:TaxTotalAmount currencyID="${currency}">${formatAmount(totalTVA)}</ram:TaxTotalAmount>
-        <ram:GrandTotalAmount>${formatAmount(totalTTC)}</ram:GrandTotalAmount>
-        <ram:DuePayableAmount>${formatAmount(totalTTC)}</ram:DuePayableAmount>
-      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:LineTotalAmount>${formatAmount(sumLines)}</ram:LineTotalAmount>
+        <ram:TaxBasisTotalAmount>${formatAmount(sumLines)}</ram:TaxBasisTotalAmount>
+        <ram:TaxTotalAmount currencyID="${currency}">${formatAmount(totalVat)}</ram:TaxTotalAmount>
+        <ram:GrandTotalAmount>${formatAmount(totalTtc)}</ram:GrandTotalAmount>
+        <ram:DuePayableAmount>${formatAmount(totalTtc)}</ram:DuePayableAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>${precedingInvoice}
     </ram:ApplicableHeaderTradeSettlement>
 
   </rsm:SupplyChainTradeTransaction>
