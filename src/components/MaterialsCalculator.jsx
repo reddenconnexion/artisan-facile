@@ -104,8 +104,9 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
     const [cable, setCable] = useState({ length: '', runs: '1', margin: 10, coilSize: 100 });
     const [surface, setSurface] = useState({ length: '', width: '' });
     const [paint, setPaint] = useState({ coats: 2, coverage: '10', containerSize: 10 });
-    const [drywall, setDrywall] = useState({ length: '', height: '2,5', openings: '', kind: 'cloison', layers: 1, spacing: 60, doubleStuds: 0, plateLength: 2.5, margin: 10 });
-    const [concrete, setConcrete] = useState({ length: '', width: '', thickness: '12', count: '1', margin: 10, cement: 350, bagSize: 25 });
+    const [drywall, setDrywall] = useState({ kind: 'cloison', layers: 1, spacing: 60, doubleStuds: 0, plateLength: 2.5, margin: 10 });
+    const [walls, setWalls] = useState([{ id: 1, length: '', height: '2,5', openings: '' }]);
+    const [concrete, setConcrete] = useState({ shape: 'dalle', diameter: '30', height: '', length: '', width: '', thickness: '12', count: '1', margin: 10, cement: 350, bagSize: 25 });
     const [tilingMargin, setTilingMargin] = useState(10);
 
     if (!isOpen) return null;
@@ -135,12 +136,10 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
     const fill = mode === 'conduit'
         ? computeConduit(conductors.map((c) => ({ count: toNumber(c.count), section: c.section })))
         : null;
-    const walls = mode === 'drywall'
+    const partition = mode === 'drywall'
         ? computeDrywall({
             ...drywall,
-            length: toNumber(drywall.length),
-            height: toNumber(drywall.height),
-            openings: toNumber(drywall.openings),
+            walls: walls.map((w) => ({ length: toNumber(w.length), height: toNumber(w.height), openings: toNumber(w.openings) })),
             doubleStuds: drywall.doubleStuds === 1,
         })
         : null;
@@ -150,10 +149,13 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
             length: toNumber(concrete.length),
             width: toNumber(concrete.width),
             thickness: toNumber(concrete.thickness),
+            diameter: toNumber(concrete.diameter),
+            height: toNumber(concrete.height),
             count: toNumber(concrete.count),
         })
         : null;
-    const canApply = ready || walls?.ready || pour?.ready;
+    const canApply = ready || partition?.ready || pour?.ready;
+    const setWall = (id, patch) => setWalls((list) => list.map((w) => (w.id === id ? { ...w, ...patch } : w)));
     const setConductor = (id, patch) => setConductors((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
 
     return (
@@ -356,9 +358,6 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                                         <option value="doublage">Doublage</option>
                                     </select>
                                 </label>
-                                <NumberField label="Longueur (m)" autoFocus value={drywall.length} onChange={(length) => setDrywall({ ...drywall, length })} />
-                                <NumberField label="Hauteur (m)" value={drywall.height} onChange={(height) => setDrywall({ ...drywall, height })} />
-                                <NumberField label="Ouvertures (m²)" value={drywall.openings} onChange={(openings) => setDrywall({ ...drywall, openings })} />
                                 <SelectField
                                     label="Plaques par face"
                                     value={drywall.layers}
@@ -390,13 +389,42 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                                     options={[[5, '5 %'], [10, '10 %'], [15, '15 %']]}
                                 />
                             </div>
+                            <div className="space-y-2">
+                                {walls.map((wall, index) => (
+                                    <div key={wall.id} role="group" aria-label={`Mur ${index + 1}`} className="flex items-end gap-2">
+                                        <div className="grid grid-cols-3 gap-2 flex-1">
+                                            <NumberField label="Longueur (m)" autoFocus={index === walls.length - 1} value={wall.length} onChange={(length) => setWall(wall.id, { length })} />
+                                            <NumberField label="Hauteur (m)" value={wall.height} onChange={(height) => setWall(wall.id, { height })} />
+                                            <NumberField label="Ouvert. (m²)" value={wall.openings} onChange={(openings) => setWall(wall.id, { openings })} />
+                                        </div>
+                                        {walls.length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setWalls((list) => list.filter((w) => w.id !== wall.id))}
+                                                className="p-2 mb-1 text-gray-400 hover:text-red-600"
+                                                aria-label={`Retirer le mur ${index + 1}`}
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={() => setWalls((list) => [...list, { id: Date.now(), length: '', height: list[list.length - 1].height, openings: '' }])}
+                                    className="flex items-center text-sm font-medium text-blue-600 hover:text-blue-700"
+                                >
+                                    <Plus className="w-4 h-4 mr-1" />
+                                    Autre mur
+                                </button>
+                            </div>
                             <SupplyList
-                                result={walls}
+                                result={partition}
                                 onApply={apply}
-                                emptyText={toNumber(drywall.length) && toNumber(drywall.height)
-                                    ? 'Les ouvertures dépassent la surface de la paroi.'
+                                emptyText={partition.openingsTooLarge
+                                    ? "Les ouvertures dépassent la surface d'un mur."
                                     : 'Saisissez la longueur et la hauteur.'}
-                                warning={walls.spacingWarning && 'En doublage à simple peau de BA13, Placo limite l\'entraxe à 40 cm.'}
+                                warning={partition.spacingWarning && 'En doublage à simple peau de BA13, Placo limite l\'entraxe à 40 cm.'}
                                 note="Ouvertures non déduites des rails et montants. Hauteur limite de l'ossature et appuis : voir la fiche du fabricant."
                             />
                         </>
@@ -405,10 +433,26 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                     {mode === 'concrete' && (
                         <>
                             <div className="grid grid-cols-2 gap-3">
-                                <NumberField label="Longueur (m)" autoFocus value={concrete.length} onChange={(length) => setConcrete({ ...concrete, length })} />
-                                <NumberField label="Largeur (m)" value={concrete.width} onChange={(width) => setConcrete({ ...concrete, width })} />
-                                <NumberField label="Épaisseur (cm)" value={concrete.thickness} onChange={(thickness) => setConcrete({ ...concrete, thickness })} />
-                                <NumberField label="Nombre d'ouvrages" value={concrete.count} onChange={(count) => setConcrete({ ...concrete, count })} />
+                                <label className="block">
+                                    <span className={labelClass}>Ouvrage</span>
+                                    <select className={inputClass} value={concrete.shape} onChange={(e) => setConcrete({ ...concrete, shape: e.target.value })}>
+                                        <option value="dalle">Dalle / semelle</option>
+                                        <option value="poteau">Poteau rond</option>
+                                    </select>
+                                </label>
+                                {concrete.shape === 'poteau' ? (
+                                    <>
+                                        <NumberField label="Diamètre (cm)" value={concrete.diameter} onChange={(diameter) => setConcrete({ ...concrete, diameter })} />
+                                        <NumberField label="Hauteur (m)" autoFocus value={concrete.height} onChange={(height) => setConcrete({ ...concrete, height })} />
+                                    </>
+                                ) : (
+                                    <>
+                                        <NumberField label="Longueur (m)" autoFocus value={concrete.length} onChange={(length) => setConcrete({ ...concrete, length })} />
+                                        <NumberField label="Largeur (m)" value={concrete.width} onChange={(width) => setConcrete({ ...concrete, width })} />
+                                        <NumberField label="Épaisseur (cm)" value={concrete.thickness} onChange={(thickness) => setConcrete({ ...concrete, thickness })} />
+                                    </>
+                                )}
+                                <NumberField label={concrete.shape === 'poteau' ? 'Nombre de poteaux' : "Nombre d'ouvrages"} value={concrete.count} onChange={(count) => setConcrete({ ...concrete, count })} />
                                 <div className="col-span-2">
                                     <SelectField
                                         label="Dosage en ciment"
@@ -433,7 +477,9 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                             <SupplyList
                                 result={pour}
                                 onApply={apply}
-                                emptyText="Saisissez la longueur, la largeur et l'épaisseur."
+                                emptyText={concrete.shape === 'poteau'
+                                    ? 'Saisissez le diamètre, la hauteur et le nombre de poteaux.'
+                                    : "Saisissez la longueur, la largeur et l'épaisseur."}
                                 note="Dosages indicatifs, hors ferraillage. Pour un ouvrage porteur, suivre l'étude ou la norme applicable."
                             />
                         </>

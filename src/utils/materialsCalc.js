@@ -105,32 +105,49 @@ const COMPOUND_PER_M2 = 0.33; // kg d'enduit en poudre
  * 1,20 m × hauteur. Les ouvertures se déduisent des plaques, vis, bande et
  * enduit, pas de l'ossature (les montants retirés servent aux chevêtres).
  *
- * @returns {{ready: boolean, rows: {key: string, label: string, quantity: number, unit: string, lineUnit: string, hint?: string}[], details: string, spacingWarning: boolean}}
+ * `walls` réunit plusieurs parois du même type ; un mur sans longueur ou sans
+ * hauteur est ignoré, un mur dont les ouvertures dépassent la surface bloque
+ * le calcul. Les montants se comptent mur par mur, le reste sur le total.
+ *
+ * @returns {{ready: boolean, rows: {key: string, label: string, quantity: number, unit: string, lineUnit: string, hint?: string}[], details: string, spacingWarning: boolean, openingsTooLarge: boolean}}
  */
 export const computeDrywall = ({
-    length, height, openings = 0, kind = 'cloison', layers = 1, spacing = 60,
+    length, height, openings = 0, walls = [{ length, height, openings }], kind = 'cloison', layers = 1, spacing = 60,
     doubleStuds = false, plateLength = 2.5, margin = 10,
 }) => {
-    const l = num(length);
-    const h = num(height);
-    const area = l * h - num(openings);
+    const measured = walls
+        .map((w) => ({ l: num(w.length), h: num(w.height), area: num(w.length) * num(w.height) - num(w.openings) }))
+        .filter((w) => w.l && w.h);
     // Placo limite le doublage à simple peau de BA13 à 40 cm d'entraxe.
     const spacingWarning = kind === 'doublage' && layers === 1 && spacing > 40;
-    if (!l || !h || area <= 0) return { ready: false, rows: [], details: '', spacingWarning };
+    const openingsTooLarge = measured.some((w) => w.area <= 0);
+    if (!measured.length || openingsTooLarge) return { ready: false, rows: [], details: '', spacingWarning, openingsTooLarge };
 
     const faces = kind === 'doublage' ? 1 : 2;
     const loss = 1 + Math.max(0, Number(margin) || 0) / 100;
-    const faceArea = area * faces;
     const plate = num(plateLength) || 2.5;
-    const plates = ceil((faceArea * layers * loss) / (PLATE_WIDTH * Math.min(plate, h)));
-    const studs = (ceil(l / (spacing / 100)) + 1) * (doubleStuds ? 2 : 1);
+    const l = measured.reduce((sum, w) => sum + w.l, 0);
+    const area = measured.reduce((sum, w) => sum + w.area, 0);
+    const faceArea = area * faces;
+    const plates = ceil(measured.reduce(
+        (sum, w) => sum + (w.area * faces * layers * loss) / (PLATE_WIDTH * Math.min(plate, w.h)), 0,
+    ));
     const rails = ceil((2 * l * loss) / RAIL_LENGTH);
+    const studsByHeight = new Map();
+    measured.forEach((w) => {
+        const count = (ceil(w.l / (spacing / 100)) + 1) * (doubleStuds ? 2 : 1);
+        studsByHeight.set(w.h, (studsByHeight.get(w.h) || 0) + count);
+    });
+    const studs = [...studsByHeight.values()].reduce((sum, count) => sum + count, 0);
+    const studHint = studsByHeight.size === 1
+        ? `à recouper à ${fr(measured[0].h, 2)} m`
+        : [...studsByHeight].map(([h, count]) => `${count} à ${fr(h, 2)} m`).join(', ');
     const screws = SCREWS_PER_M2[spacing] || SCREWS_PER_M2[60];
 
     const rows = [
         { key: 'plates', label: `Plaques BA13 1,20 × ${fr(plate, 2)} m`, quantity: plates, unit: 'plaques', lineUnit: 'unité' },
         { key: 'rails', label: `Rails de ${RAIL_LENGTH} m`, quantity: rails, unit: 'barres', lineUnit: 'barre', hint: `${fr(2 * l)} m haut et bas` },
-        { key: 'studs', label: 'Montants', quantity: studs, unit: 'montants', lineUnit: 'unité', hint: `à recouper à ${fr(h, 2)} m` },
+        { key: 'studs', label: 'Montants', quantity: studs, unit: 'montants', lineUnit: 'unité', hint: studHint },
         ...(layers === 2
             ? [
                 { key: 'screws25', label: 'Vis TTPC 25 (1re peau)', quantity: ceil(faceArea * screws.inner), unit: 'vis', lineUnit: 'unité' },
@@ -144,7 +161,8 @@ export const computeDrywall = ({
         ready: true,
         rows,
         spacingWarning,
-        details: `${fr(area, 2)} m² de paroi, ${faces} face${faces > 1 ? 's' : ''}, ${layers} plaque${layers > 1 ? 's' : ''} par face. Plaques et rails : + ${Math.round((loss - 1) * 100)} % de chutes.`,
+        openingsTooLarge,
+        details: `${fr(area, 2)} m² de paroi${measured.length > 1 ? ` sur ${measured.length} murs` : ''}, ${faces} face${faces > 1 ? 's' : ''}, ${layers} plaque${layers > 1 ? 's' : ''} par face. Plaques et rails : + ${Math.round((loss - 1) * 100)} % de chutes.`,
     };
 };
 
@@ -173,10 +191,14 @@ export const CEMENT_BAGS = [25, 35];
 
 /**
  * Béton d'une dalle, d'une semelle ou de plots : volume à commander, et de
- * quoi le gâcher sur place. `thickness` est en cm.
+ * quoi le gâcher sur place. `thickness` est en cm. Pour un poteau rond
+ * (`shape: 'poteau'`), `diameter` est en cm et `height` en m.
  */
-export const computeConcrete = ({ length, width, thickness, count = 1, margin = 10, cement = 350, bagSize = 25 }) => {
-    const net = num(length) * num(width) * (num(thickness) / 100) * num(count);
+export const computeConcrete = ({ shape = 'dalle', length, width, thickness, diameter, height, count = 1, margin = 10, cement = 350, bagSize = 25 }) => {
+    const unitVolume = shape === 'poteau'
+        ? Math.PI * (num(diameter) / 200) ** 2 * num(height)
+        : num(length) * num(width) * (num(thickness) / 100);
+    const net = unitVolume * num(count);
     if (!net) return { ready: false, rows: [], details: '' };
     const pct = Math.max(0, Number(margin) || 0);
     const volume = net * (1 + pct / 100);

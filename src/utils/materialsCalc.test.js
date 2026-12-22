@@ -218,6 +218,24 @@ describe('placo', () => {
         expect(byKey(computeDrywall({ length: 6, height: 2.5, doubleStuds: true })).studs).toBe(22);
     });
 
+    it('réunit plusieurs murs, montants comptés mur par mur', () => {
+        const r = computeDrywall({ walls: [{ length: 4, height: 2.5 }, { length: 3, height: 2.5 }, { length: 2, height: 3 }], margin: 0 });
+        const q = byKey(r);
+        expect(q.plates).toBe(16); // 6,67 + 5 + 4 = 15,67
+        expect(q.rails).toBe(6); // 18 m
+        expect(q.studs).toBe(8 + 6 + 5);
+        expect(r.rows.find((row) => row.key === 'studs').hint).toBe('14 à 2,50 m, 5 à 3,00 m');
+        expect(r.details).toContain('23,50 m² de paroi sur 3 murs');
+    });
+
+    it('ignore un mur vide, bloque sur des ouvertures trop grandes', () => {
+        const one = computeDrywall({ length: 4, height: 2.5 });
+        expect(computeDrywall({ walls: [{ length: 4, height: 2.5 }, { length: 0, height: 2.5 }] })).toEqual(one);
+        const bad = computeDrywall({ walls: [{ length: 4, height: 2.5 }, { length: 1, height: 2.5, openings: 3 }] });
+        expect(bad.ready).toBe(false);
+        expect(bad.openingsTooLarge).toBe(true);
+    });
+
     it('attend une paroi', () => {
         expect(computeDrywall({ length: 0, height: 2.5 }).ready).toBe(false);
         expect(computeDrywall({ length: 1, height: 2.5, openings: 3 }).ready).toBe(false);
@@ -250,6 +268,14 @@ describe('béton', () => {
 
     it('multiplie par le nombre de plots', () => {
         expect(byKey(computeConcrete({ length: 0.5, width: 0.5, thickness: 50, count: 8, margin: 0 })).volume).toBe(1);
+    });
+
+    it('cube des poteaux ronds', () => {
+        // 4 × π × 0,15² × 2,5 = 0,707 m³
+        const q = byKey(computeConcrete({ shape: 'poteau', diameter: 30, height: 2.5, count: 4, margin: 0 }));
+        expect(q.volume).toBe(0.71);
+        expect(q.cement).toBe(10); // 247 kg
+        expect(computeConcrete({ shape: 'poteau', diameter: 30, height: 0 }).ready).toBe(false);
     });
 
     it('attend les trois dimensions', () => {
