@@ -7,6 +7,9 @@
  * le calcul. `quantity` vaut 0 tant que la saisie ne permet pas de calculer :
  * l'appelant ne doit alors rien appliquer.
  *
+ * Placo et béton donnent plusieurs fournitures à la fois : ils renvoient `rows`,
+ * chaque ligne ayant sa propre quantité à reporter.
+ *
  * Chute de tension et remplissage de conduit sont des aides au
  * dimensionnement : rien à reporter dans le devis.
  */
@@ -19,6 +22,9 @@ const num = (value) => {
 };
 
 const fr = (value, digits = 1) => value.toFixed(digits).replace('.', ',');
+
+// Plafond à 6 décimales près : 50 × 1,1 vaut 55,00000000000001.
+const ceil = (value) => Math.ceil(Number(value.toFixed(6)));
 
 export const COIL_SIZES = [25, 50, 100];
 export const POT_SIZES = [1, 2.5, 5, 10, 15];
@@ -78,17 +84,118 @@ export const computeTiling = ({ area, margin = 10 }) => {
     };
 };
 
+// ── Placo : cloison et doublage sur ossature ───────────────────────────────
+
+export const PLATE_WIDTH = 1.2;
+export const PLATE_LENGTHS = [2.5, 2.6, 2.7, 2.8, 3];
+export const RAIL_LENGTH = 3;
+
+// Consommations par m² et par face, tirées des quantitatifs Placo
+// (L'Intégrale 2021-2022, cloisons distributives et doublages sur montants).
+// Vis selon l'entraxe des montants, en cm ; en double peau la première plaque
+// n'est que pointée.
+const SCREWS_PER_M2 = { 40: { outer: 15, inner: 4 }, 60: { outer: 11, inner: 3 } };
+const TAPE_PER_M2 = 1.4; // m
+const COMPOUND_PER_M2 = 0.33; // kg d'enduit en poudre
+
+/**
+ * Fournitures d'une cloison (2 faces) ou d'un doublage (1 face) en BA13.
+ *
+ * Une plaque plus longue que la hauteur est recoupée : elle ne couvre que
+ * 1,20 m × hauteur. Les ouvertures se déduisent des plaques, vis, bande et
+ * enduit, pas de l'ossature (les montants retirés servent aux chevêtres).
+ *
+ * @returns {{ready: boolean, rows: {key: string, label: string, quantity: number, unit: string, lineUnit: string, hint?: string}[], details: string, spacingWarning: boolean}}
+ */
+export const computeDrywall = ({
+    length, height, openings = 0, kind = 'cloison', layers = 1, spacing = 60,
+    doubleStuds = false, plateLength = 2.5, margin = 10,
+}) => {
+    const l = num(length);
+    const h = num(height);
+    const area = l * h - num(openings);
+    // Placo limite le doublage à simple peau de BA13 à 40 cm d'entraxe.
+    const spacingWarning = kind === 'doublage' && layers === 1 && spacing > 40;
+    if (!l || !h || area <= 0) return { ready: false, rows: [], details: '', spacingWarning };
+
+    const faces = kind === 'doublage' ? 1 : 2;
+    const loss = 1 + Math.max(0, Number(margin) || 0) / 100;
+    const faceArea = area * faces;
+    const plate = num(plateLength) || 2.5;
+    const plates = ceil((faceArea * layers * loss) / (PLATE_WIDTH * Math.min(plate, h)));
+    const studs = (ceil(l / (spacing / 100)) + 1) * (doubleStuds ? 2 : 1);
+    const rails = ceil((2 * l * loss) / RAIL_LENGTH);
+    const screws = SCREWS_PER_M2[spacing] || SCREWS_PER_M2[60];
+
+    const rows = [
+        { key: 'plates', label: `Plaques BA13 1,20 × ${fr(plate, 2)} m`, quantity: plates, unit: 'plaques', lineUnit: 'unité' },
+        { key: 'rails', label: `Rails de ${RAIL_LENGTH} m`, quantity: rails, unit: 'barres', lineUnit: 'barre', hint: `${fr(2 * l)} m haut et bas` },
+        { key: 'studs', label: 'Montants', quantity: studs, unit: 'montants', lineUnit: 'unité', hint: `à recouper à ${fr(h, 2)} m` },
+        ...(layers === 2
+            ? [
+                { key: 'screws25', label: 'Vis TTPC 25 (1re peau)', quantity: ceil(faceArea * screws.inner), unit: 'vis', lineUnit: 'unité' },
+                { key: 'screws35', label: 'Vis TTPC 35 (2e peau)', quantity: ceil(faceArea * screws.outer), unit: 'vis', lineUnit: 'unité' },
+            ]
+            : [{ key: 'screws25', label: 'Vis TTPC 25', quantity: ceil(faceArea * screws.outer), unit: 'vis', lineUnit: 'unité' }]),
+        { key: 'tape', label: 'Bande à joint', quantity: ceil(faceArea * TAPE_PER_M2), unit: 'm', lineUnit: 'ml' },
+        { key: 'compound', label: 'Enduit à joint en poudre', quantity: ceil(faceArea * COMPOUND_PER_M2), unit: 'kg', lineUnit: 'kg' },
+    ];
+    return {
+        ready: true,
+        rows,
+        spacingWarning,
+        details: `${fr(area, 2)} m² de paroi, ${faces} face${faces > 1 ? 's' : ''}, ${layers} plaque${layers > 1 ? 's' : ''} par face. Plaques et rails : + ${Math.round((loss - 1) * 100)} % de chutes.`,
+    };
+};
+
+// ── Béton ──────────────────────────────────────────────────────────────────
+
+/** Dosages courants, pour 1 m³ en place : kg de ciment, sable, gravier ; litres d'eau. */
+export const CONCRETE_MIXES = [
+    { cement: 150, label: '150 kg/m³ (propreté)', sand: 850, gravel: 1250, water: 75 },
+    { cement: 250, label: '250 kg/m³ (non armé)', sand: 800, gravel: 1200, water: 125 },
+    { cement: 300, label: '300 kg/m³ (fondations)', sand: 780, gravel: 1180, water: 150 },
+    { cement: 350, label: '350 kg/m³ (dalle, armé)', sand: 750, gravel: 1150, water: 175 },
+    { cement: 400, label: '400 kg/m³ (poteaux)', sand: 750, gravel: 1120, water: 200 },
+];
+export const CEMENT_BAGS = [25, 35];
+
+/**
+ * Béton d'une dalle, d'une semelle ou de plots : volume à commander, et de
+ * quoi le gâcher sur place. `thickness` est en cm.
+ */
+export const computeConcrete = ({ length, width, thickness, count = 1, margin = 10, cement = 350, bagSize = 25 }) => {
+    const net = num(length) * num(width) * (num(thickness) / 100) * num(count);
+    if (!net) return { ready: false, rows: [], details: '' };
+    const pct = Math.max(0, Number(margin) || 0);
+    const volume = net * (1 + pct / 100);
+    const mix = CONCRETE_MIXES.find((m) => m.cement === cement) || CONCRETE_MIXES[3];
+    const bag = num(bagSize) || 25;
+    const tonnes = (kg) => ceil((volume * kg) / 10) / 100;
+    return {
+        ready: true,
+        rows: [
+            { key: 'volume', label: 'Volume de béton', quantity: ceil(volume * 100) / 100, unit: 'm³', lineUnit: 'm3' },
+            { key: 'cement', label: `Ciment, sacs de ${bag} kg`, quantity: ceil((volume * mix.cement) / bag), unit: 'sacs', lineUnit: 'sac', hint: `${ceil(volume * mix.cement)} kg` },
+            { key: 'sand', label: 'Sable', quantity: tonnes(mix.sand), unit: 't', lineUnit: 'tonne' },
+            { key: 'gravel', label: 'Gravier', quantity: tonnes(mix.gravel), unit: 't', lineUnit: 'tonne' },
+        ],
+        details: `${fr(net, 2)} m³ + ${pct} % de pertes. Eau de gâchage : environ ${ceil(volume * mix.water)} L, à réduire si le sable est humide.`,
+    };
+};
+
 // ── Outils proposés selon le métier ────────────────────────────────────────
 
 /** Tous les outils, dans l'ordre d'affichage. */
-export const CALCULATOR_TOOLS = ['cable', 'voltage', 'conduit', 'paint', 'tiling'];
+export const CALCULATOR_TOOLS = ['cable', 'voltage', 'conduit', 'paint', 'tiling', 'drywall', 'concrete'];
 
 const TRADE_TOOLS = {
     electricien: ['cable', 'voltage', 'conduit'],
     peintre: ['paint'],
     carreleur: ['tiling'],
-    plaquiste: ['paint'],
-    multiservice: ['cable', 'paint', 'tiling'],
+    plaquiste: ['drywall', 'paint'],
+    macon: ['concrete'],
+    multiservice: ['cable', 'paint', 'tiling', 'drywall', 'concrete'],
 };
 
 /**

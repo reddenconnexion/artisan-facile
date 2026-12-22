@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Calculator, X, Save, Plus, Trash2 } from 'lucide-react';
 import {
     computeCable, computePaint, computeTiling, computeVoltageDrop, computeConduit,
+    computeDrywall, computeConcrete, PLATE_LENGTHS, CONCRETE_MIXES, CEMENT_BAGS,
     toolsForTrade, CALCULATOR_TOOLS, COIL_SIZES, POT_SIZES, CONDUCTOR_AREAS,
 } from '../utils/materialsCalc';
 
@@ -11,6 +12,8 @@ const TOOL_LABELS = {
     conduit: 'Conduit',
     paint: 'Peinture',
     tiling: 'Carrelage / sol',
+    drywall: 'Placo',
+    concrete: 'Béton',
 };
 
 const CONDUCTOR_SECTIONS = Object.keys(CONDUCTOR_AREAS).map(Number).sort((a, b) => a - b);
@@ -49,6 +52,43 @@ const SelectField = ({ label, value, onChange, options }) => (
     </label>
 );
 
+/** Liste de fournitures : chaque ligne se reporte séparément dans le devis. */
+const SupplyList = ({ result, emptyText, note, warning, onApply }) => (
+    <div className="p-4 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800">
+        {!result.ready && <p className="text-sm text-gray-500 dark:text-gray-400">{emptyText}</p>}
+        {result.ready && (
+            <>
+                <p className="text-sm font-medium text-gray-700 dark:text-gray-300">À prévoir :</p>
+                <ul className="divide-y divide-gray-200 dark:divide-gray-700 my-1">
+                    {result.rows.map((row) => {
+                        const amount = `${String(row.quantity).replace('.', ',')} ${row.unit}`;
+                        return (
+                            <li key={row.key} className="flex items-center gap-2 py-1.5">
+                                <span className="flex-1 min-w-0 text-sm text-gray-700 dark:text-gray-300">
+                                    {row.label}
+                                    {row.hint && <span className="block text-xs text-gray-500 dark:text-gray-400">{row.hint}</span>}
+                                </span>
+                                <span className="font-bold whitespace-nowrap text-gray-900 dark:text-white">{amount}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => onApply(row.quantity, row.lineUnit)}
+                                    aria-label={`Appliquer ${amount} : ${row.label}`}
+                                    className="px-2 py-1 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
+                                >
+                                    Appliquer
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{result.details}</p>
+            </>
+        )}
+        {warning && <p className="text-xs font-semibold text-red-600 mt-1">{warning}</p>}
+        <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mt-1">{note}</p>
+    </div>
+);
+
 /**
  * Calculatrice du devis. Les onglets suivent le métier du profil (`trade`) ;
  * « Tous les outils » ouvre le reste. Les calculs de quantité se reportent
@@ -64,6 +104,8 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
     const [cable, setCable] = useState({ length: '', runs: '1', margin: 10, coilSize: 100 });
     const [surface, setSurface] = useState({ length: '', width: '' });
     const [paint, setPaint] = useState({ coats: 2, coverage: '10', containerSize: 10 });
+    const [drywall, setDrywall] = useState({ length: '', height: '2,5', openings: '', kind: 'cloison', layers: 1, spacing: 60, doubleStuds: 0, plateLength: 2.5, margin: 10 });
+    const [concrete, setConcrete] = useState({ length: '', width: '', thickness: '12', count: '1', margin: 10, cement: 350, bagSize: 25 });
     const [tilingMargin, setTilingMargin] = useState(10);
 
     if (!isOpen) return null;
@@ -93,6 +135,25 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
     const fill = mode === 'conduit'
         ? computeConduit(conductors.map((c) => ({ count: toNumber(c.count), section: c.section })))
         : null;
+    const walls = mode === 'drywall'
+        ? computeDrywall({
+            ...drywall,
+            length: toNumber(drywall.length),
+            height: toNumber(drywall.height),
+            openings: toNumber(drywall.openings),
+            doubleStuds: drywall.doubleStuds === 1,
+        })
+        : null;
+    const pour = mode === 'concrete'
+        ? computeConcrete({
+            ...concrete,
+            length: toNumber(concrete.length),
+            width: toNumber(concrete.width),
+            thickness: toNumber(concrete.thickness),
+            count: toNumber(concrete.count),
+        })
+        : null;
+    const canApply = ready || walls?.ready || pour?.ready;
     const setConductor = (id, patch) => setConductors((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
 
     return (
@@ -281,6 +342,103 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                         </>
                     )}
 
+                    {mode === 'drywall' && (
+                        <>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                <label className="block">
+                                    <span className={labelClass}>Ouvrage</span>
+                                    <select
+                                        className={inputClass}
+                                        value={drywall.kind}
+                                        onChange={(e) => setDrywall({ ...drywall, kind: e.target.value, spacing: e.target.value === 'doublage' ? 40 : 60 })}
+                                    >
+                                        <option value="cloison">Cloison</option>
+                                        <option value="doublage">Doublage</option>
+                                    </select>
+                                </label>
+                                <NumberField label="Longueur (m)" autoFocus value={drywall.length} onChange={(length) => setDrywall({ ...drywall, length })} />
+                                <NumberField label="Hauteur (m)" value={drywall.height} onChange={(height) => setDrywall({ ...drywall, height })} />
+                                <NumberField label="Ouvertures (m²)" value={drywall.openings} onChange={(openings) => setDrywall({ ...drywall, openings })} />
+                                <SelectField
+                                    label="Plaques par face"
+                                    value={drywall.layers}
+                                    onChange={(layers) => setDrywall({ ...drywall, layers })}
+                                    options={[[1, '1 (simple)'], [2, '2 (double)']]}
+                                />
+                                <SelectField
+                                    label="Hauteur de plaque"
+                                    value={drywall.plateLength}
+                                    onChange={(plateLength) => setDrywall({ ...drywall, plateLength })}
+                                    options={PLATE_LENGTHS.map((size) => [size, `${frNum(size, 2)} m`])}
+                                />
+                                <SelectField
+                                    label="Entraxe"
+                                    value={drywall.spacing}
+                                    onChange={(spacing) => setDrywall({ ...drywall, spacing })}
+                                    options={[[60, '60 cm'], [40, '40 cm']]}
+                                />
+                                <SelectField
+                                    label="Montants"
+                                    value={drywall.doubleStuds}
+                                    onChange={(doubleStuds) => setDrywall({ ...drywall, doubleStuds })}
+                                    options={[[0, 'Simples'], [1, 'Doublés']]}
+                                />
+                                <SelectField
+                                    label="Chutes"
+                                    value={drywall.margin}
+                                    onChange={(margin) => setDrywall({ ...drywall, margin })}
+                                    options={[[5, '5 %'], [10, '10 %'], [15, '15 %']]}
+                                />
+                            </div>
+                            <SupplyList
+                                result={walls}
+                                onApply={apply}
+                                emptyText={toNumber(drywall.length) && toNumber(drywall.height)
+                                    ? 'Les ouvertures dépassent la surface de la paroi.'
+                                    : 'Saisissez la longueur et la hauteur.'}
+                                warning={walls.spacingWarning && 'En doublage à simple peau de BA13, Placo limite l\'entraxe à 40 cm.'}
+                                note="Ouvertures non déduites des rails et montants. Hauteur limite de l'ossature et appuis : voir la fiche du fabricant."
+                            />
+                        </>
+                    )}
+
+                    {mode === 'concrete' && (
+                        <>
+                            <div className="grid grid-cols-2 gap-3">
+                                <NumberField label="Longueur (m)" autoFocus value={concrete.length} onChange={(length) => setConcrete({ ...concrete, length })} />
+                                <NumberField label="Largeur (m)" value={concrete.width} onChange={(width) => setConcrete({ ...concrete, width })} />
+                                <NumberField label="Épaisseur (cm)" value={concrete.thickness} onChange={(thickness) => setConcrete({ ...concrete, thickness })} />
+                                <NumberField label="Nombre d'ouvrages" value={concrete.count} onChange={(count) => setConcrete({ ...concrete, count })} />
+                                <div className="col-span-2">
+                                    <SelectField
+                                        label="Dosage en ciment"
+                                        value={concrete.cement}
+                                        onChange={(cement) => setConcrete({ ...concrete, cement })}
+                                        options={CONCRETE_MIXES.map((mix) => [mix.cement, mix.label])}
+                                    />
+                                </div>
+                                <SelectField
+                                    label="Sac de ciment"
+                                    value={concrete.bagSize}
+                                    onChange={(bagSize) => setConcrete({ ...concrete, bagSize })}
+                                    options={CEMENT_BAGS.map((size) => [size, `${size} kg`])}
+                                />
+                                <SelectField
+                                    label="Pertes"
+                                    value={concrete.margin}
+                                    onChange={(margin) => setConcrete({ ...concrete, margin })}
+                                    options={[[0, '0 %'], [5, '5 %'], [10, '10 %'], [15, '15 %']]}
+                                />
+                            </div>
+                            <SupplyList
+                                result={pour}
+                                onApply={apply}
+                                emptyText="Saisissez la longueur, la largeur et l'épaisseur."
+                                note="Dosages indicatifs, hors ferraillage. Pour un ouvrage porteur, suivre l'étude ou la norme applicable."
+                            />
+                        </>
+                    )}
+
                     {isQuantity && (mode === 'cable' ? (
                         <div className="grid grid-cols-2 gap-4">
                             <NumberField
@@ -398,7 +556,7 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                             Ou appliquer {result.coils} couronne{result.coils > 1 ? 's' : ''} de {result.coilSize} m
                         </button>
                     )}
-                    {ready && (
+                    {canApply && (
                         <p className="text-xs text-center text-gray-500 dark:text-gray-400">La quantité et l'unité de la ligne seront remplacées.</p>
                     )}
 

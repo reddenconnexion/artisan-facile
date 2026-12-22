@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     computeCable, computePaint, computeTiling, computeVoltageDrop, voltageDropFor, computeConduit, toolsForTrade, minSectionForCurrent,
+    computeDrywall, computeConcrete, CALCULATOR_TOOLS,
 } from './materialsCalc';
 
 describe('computeCable', () => {
@@ -170,5 +171,90 @@ describe('remplissage de conduit', () => {
 
     it('attend au moins un conducteur', () => {
         expect(computeConduit([{ count: 0, section: 2.5 }]).ready).toBe(false);
+    });
+});
+
+const byKey = (result) => Object.fromEntries(result.rows.map((row) => [row.key, row.quantity]));
+
+describe('placo', () => {
+    it('chiffre une cloison simple peau de 4 × 2,50 m', () => {
+        // 10 m², 2 faces : 20 m² de plaques ; 7 intervalles de 60 cm.
+        const r = computeDrywall({ length: 4, height: 2.5, margin: 0 });
+        expect(byKey(r)).toEqual({ plates: 7, rails: 3, studs: 8, screws25: 220, tape: 28, compound: 7 });
+    });
+
+    it('suit les quantitatifs Placo à 40 cm et en double peau', () => {
+        const q = byKey(computeDrywall({ length: 4, height: 2.5, margin: 0, layers: 2, spacing: 40 }));
+        expect(q.plates).toBe(14); // 40 m² / 3 m²
+        expect(q.studs).toBe(11);
+        expect(q.screws25).toBe(80);
+        expect(q.screws35).toBe(300);
+        expect(q.tape).toBe(28); // seule la peau visible est jointoyée
+    });
+
+    it("ne compte qu'une face en doublage et signale l'entraxe de 60", () => {
+        const r = computeDrywall({ length: 4, height: 2.5, margin: 0, kind: 'doublage', spacing: 40 });
+        expect(byKey(r).plates).toBe(4);
+        expect(r.spacingWarning).toBe(false);
+        expect(computeDrywall({ length: 4, height: 2.5, kind: 'doublage', spacing: 60 }).spacingWarning).toBe(true);
+        expect(computeDrywall({ length: 4, height: 2.5, kind: 'doublage', spacing: 60, layers: 2 }).spacingWarning).toBe(false);
+    });
+
+    it('ne réutilise pas la recoupe d\'une plaque trop longue', () => {
+        const q = (plateLength) => byKey(computeDrywall({ length: 12, height: 2.5, margin: 0, plateLength })).plates;
+        expect(q(2.5)).toBe(20);
+        expect(q(3)).toBe(20);
+    });
+
+    it('déduit les ouvertures des plaques, pas de l\'ossature', () => {
+        const full = byKey(computeDrywall({ length: 6, height: 2.5, margin: 0 }));
+        const open = byKey(computeDrywall({ length: 6, height: 2.5, margin: 0, openings: 3 }));
+        expect(open.plates).toBe(full.plates - 2);
+        expect(open.studs).toBe(full.studs);
+        expect(open.rails).toBe(full.rails);
+    });
+
+    it('double les montants à la demande', () => {
+        expect(byKey(computeDrywall({ length: 6, height: 2.5, doubleStuds: true })).studs).toBe(22);
+    });
+
+    it('attend une paroi', () => {
+        expect(computeDrywall({ length: 0, height: 2.5 }).ready).toBe(false);
+        expect(computeDrywall({ length: 1, height: 2.5, openings: 3 }).ready).toBe(false);
+    });
+});
+
+describe('béton', () => {
+    it('chiffre une dalle de 5 × 4 m en 12 cm à 350 kg', () => {
+        const r = computeConcrete({ length: 5, width: 4, thickness: 12, margin: 0 });
+        // 2,4 m³ × 350 = 840 kg
+        expect(byKey(r)).toEqual({ volume: 2.4, cement: 34, sand: 1.8, gravel: 2.76 });
+        expect(r.details).toContain('420 L');
+    });
+
+    it('ajoute les pertes et suit la taille du sac', () => {
+        const q = byKey(computeConcrete({ length: 5, width: 4, thickness: 12, margin: 10, bagSize: 35 }));
+        expect(q.volume).toBe(2.64);
+        expect(q.cement).toBe(27); // 924 kg
+    });
+
+    it('multiplie par le nombre de plots', () => {
+        expect(byKey(computeConcrete({ length: 0.5, width: 0.5, thickness: 50, count: 8, margin: 0 })).volume).toBe(1);
+    });
+
+    it('attend les trois dimensions', () => {
+        expect(computeConcrete({ length: 5, width: 4, thickness: 0 }).ready).toBe(false);
+    });
+});
+
+describe('placo et béton par métier', () => {
+    it('ouvre le plaquiste sur le placo et le maçon sur le béton', () => {
+        expect(toolsForTrade('plaquiste')[0]).toBe('drywall');
+        expect(toolsForTrade('macon')).toEqual(['concrete']);
+        expect(toolsForTrade('mason')).toEqual(['concrete']);
+    });
+
+    it('les propose à tous par « Tous les outils »', () => {
+        expect(CALCULATOR_TOOLS).toEqual(expect.arrayContaining(['drywall', 'concrete']));
     });
 });
