@@ -156,7 +156,7 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                                     label="Chute admise"
                                     value={voltage.limit}
                                     onChange={(limit) => setVoltage({ ...voltage, limit })}
-                                    options={[[3, '3 % éclairage'], [5, '5 % autres'], [1, '1 %'], [2, '2 %'], [8, '8 %']]}
+                                    options={[[3, '3 % éclairage'], [5, '5 % autres'], [6, '6 % (poste privé)'], [8, '8 % (poste privé)'], [1, '1 %'], [2, '2 %']]}
                                 />
                                 <SelectField
                                     label="cos φ"
@@ -171,10 +171,15 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                                 )}
                                 {drop.ready && (
                                     <>
-                                        <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Section mini pour la chute de tension :</p>
+                                        <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Section mini :</p>
                                         <p className="text-2xl font-bold text-gray-900 dark:text-white my-1">
                                             {drop.best ? sectionLabel(drop.best.section) : 'Au-delà de 240 mm²'}
                                         </p>
+                                        {drop.best && drop.ratingSection > drop.dropSection && (
+                                            <p className="text-sm text-gray-700 dark:text-gray-300">
+                                                Imposée par le calibre : la chute de tension tiendrait dès {sectionLabel(drop.dropSection)}.
+                                            </p>
+                                        )}
                                         {!drop.best && (
                                             <p className="text-sm text-red-600">Aucune section normalisée ne tient {voltage.limit} % sur cette liaison.</p>
                                         )}
@@ -199,7 +204,9 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                                     ΔU = {voltage.phases === 'tri' ? '' : '2 × '}I × L × (ρ/S × cos φ + λ × sin φ), ρ = {voltage.metal === 'alu' ? '0,036' : '0,0225'} Ω·mm²/m, λ = 0,08 mΩ/m, rapportée à 230 V.
                                 </p>
                                 <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mt-1">
-                                    Chute de tension seule : l'intensité admissible et le calibre de la protection restent à vérifier.
+                                    {drop.ratingSection
+                                        ? 'Tient compte de la section mini selon le calibre en logement (NF C 15-100, tableau 10-1F). Mode de pose et conditions particulières restent à vérifier.'
+                                        : 'Chute de tension seule : au-delà de 32 A ou en aluminium, l\'intensité admissible et la protection restent à vérifier.'}
                                 </p>
                             </div>
                         </>
@@ -258,7 +265,7 @@ const MaterialsCalculator = ({ isOpen, onClose, onApply, trade }) => {
                                     <>
                                         <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Gaine ICTA mini :</p>
                                         <p className="text-2xl font-bold text-gray-900 dark:text-white my-1">
-                                            {fill.conduit ? `Ø ${fill.conduit.diameter} mm` : 'Au-delà du Ø 63'}
+                                            {fill.conduit ? `Ø ${fill.conduit.diameter} mm` : 'Au-delà du Ø 50'}
                                         </p>
                                         <p className="text-xs text-gray-500 dark:text-gray-400">
                                             {fill.conduit

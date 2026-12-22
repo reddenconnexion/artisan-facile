@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    computeCable, computePaint, computeTiling, computeVoltageDrop, voltageDropFor, computeConduit, toolsForTrade,
+    computeCable, computePaint, computeTiling, computeVoltageDrop, voltageDropFor, computeConduit, toolsForTrade, minSectionForCurrent,
 } from './materialsCalc';
 
 describe('computeCable', () => {
@@ -102,7 +102,28 @@ describe('chute de tension', () => {
     it('retient la plus petite section sous la limite', () => {
         // 6 mm² : 3,13 % — trop pour 3 %, bon pour 5 %.
         expect(computeVoltageDrop({ length: 30, current: 32, cosPhi: 1, limit: 3 }).best.section).toBe(10);
-        expect(computeVoltageDrop({ length: 30, current: 32, cosPhi: 1, limit: 5 }).best.section).toBe(4);
+        expect(computeVoltageDrop({ length: 30, current: 20, cosPhi: 1, limit: 5 }).best.section).toBe(2.5);
+    });
+
+    it('ne descend pas sous la section du calibre (cuivre, jusqu\'à 32 A)', () => {
+        expect(minSectionForCurrent(16)).toBe(1.5);
+        expect(minSectionForCurrent(20)).toBe(2.5);
+        expect(minSectionForCurrent(25)).toBe(4);
+        expect(minSectionForCurrent(32)).toBe(6);
+        // 5 m en 32 A : la chute tiendrait en 1,5 mm², le calibre impose 6 mm².
+        const r = computeVoltageDrop({ length: 5, current: 32, cosPhi: 1, limit: 5 });
+        expect(r.dropSection).toBe(1.5);
+        expect(r.ratingSection).toBe(6);
+        expect(r.best.section).toBe(6);
+        // La chute commande quand elle demande plus gros.
+        expect(computeVoltageDrop({ length: 30, current: 32, cosPhi: 1, limit: 5 }).best.section).toBe(6);
+        expect(computeVoltageDrop({ length: 60, current: 32, cosPhi: 1, limit: 3 }).best.section).toBe(16);
+    });
+
+    it('ne pose pas de plancher au-delà de 32 A ni en aluminium', () => {
+        expect(minSectionForCurrent(40)).toBeNull();
+        expect(minSectionForCurrent(20, 'alu')).toBeNull();
+        expect(computeVoltageDrop({ length: 2, current: 63, cosPhi: 1 }).ratingSection).toBeNull();
     });
 
     it('montre les sections voisines', () => {
@@ -142,7 +163,7 @@ describe('remplissage de conduit', () => {
     });
 
     it('signale un lot trop gros pour une gaine', () => {
-        const r = computeConduit([{ count: 12, section: 25 }]);
+        const r = computeConduit([{ count: 20, section: 16 }]);
         expect(r.ready).toBe(true);
         expect(r.conduit).toBeNull();
     });
