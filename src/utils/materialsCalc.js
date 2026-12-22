@@ -150,13 +150,24 @@ export const computeDrywall = ({
 
 // ── Béton ──────────────────────────────────────────────────────────────────
 
-/** Dosages courants, pour 1 m³ en place : kg de ciment, sable, gravier ; litres d'eau. */
+/**
+ * Dosages courants, pour 1 m³ en place : kg de ciment, sable, gravier secs ;
+ * litres d'eau, humidité du sable comprise.
+ *
+ * Ciment : mémo chantier AQC « Fondations maisons individuelles » (propreté
+ * 150 ; semelle à sec 250, armée 300 ; armée dans l'eau 400) et calepin CAPEB
+ * (semelle armée 350). Le 350 kg recoupe les fiches Lafarge L'Original
+ * (500 L de sable, 700 L de gravillons, 170 L d'eau) et Cemex Mélange à béton
+ * (2 t de granulats, 170 L). Eau des autres dosages : 140 à 200 L/m³ selon Cimbéton (G11). Leurs
+ * sable et gravier sont des ordres de grandeur, calés pour que les volumes absolus des
+ * constituants fassent bien 1 m³.
+ */
 export const CONCRETE_MIXES = [
-    { cement: 150, label: '150 kg/m³ (propreté)', sand: 850, gravel: 1250, water: 75 },
-    { cement: 250, label: '250 kg/m³ (non armé)', sand: 800, gravel: 1200, water: 125 },
-    { cement: 300, label: '300 kg/m³ (fondations)', sand: 780, gravel: 1180, water: 150 },
-    { cement: 350, label: '350 kg/m³ (dalle, armé)', sand: 750, gravel: 1150, water: 175 },
-    { cement: 400, label: '400 kg/m³ (poteaux)', sand: 750, gravel: 1120, water: 200 },
+    { cement: 150, label: '150 kg/m³ (béton de propreté)', sand: 850, gravel: 1250, water: 140 },
+    { cement: 250, label: '250 kg/m³ (semelle non armée, mini)', sand: 800, gravel: 1200, water: 150 },
+    { cement: 300, label: '300 kg/m³ (semelle armée, mini)', sand: 780, gravel: 1180, water: 160 },
+    { cement: 350, label: '350 kg/m³ (béton armé courant)', sand: 750, gravel: 1150, water: 175 },
+    { cement: 400, label: "400 kg/m³ (semelle armée dans l'eau)", sand: 700, gravel: 1080, water: 190 },
 ];
 export const CEMENT_BAGS = [25, 35];
 
@@ -180,7 +191,7 @@ export const computeConcrete = ({ length, width, thickness, count = 1, margin = 
             { key: 'sand', label: 'Sable', quantity: tonnes(mix.sand), unit: 't', lineUnit: 'tonne' },
             { key: 'gravel', label: 'Gravier', quantity: tonnes(mix.gravel), unit: 't', lineUnit: 'tonne' },
         ],
-        details: `${fr(net, 2)} m³ + ${pct} % de pertes. Eau de gâchage : environ ${ceil(volume * mix.water)} L, à réduire si le sable est humide.`,
+        details: `${fr(net, 2)} m³ + ${pct} % de pertes. Eau : environ ${ceil(volume * mix.water)} L au total, moins celle du sable humide.`,
     };
 };
 

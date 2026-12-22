@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     computeCable, computePaint, computeTiling, computeVoltageDrop, voltageDropFor, computeConduit, toolsForTrade, minSectionForCurrent,
-    computeDrywall, computeConcrete, CALCULATOR_TOOLS,
+    computeDrywall, computeConcrete, CONCRETE_MIXES, CALCULATOR_TOOLS,
 } from './materialsCalc';
 
 describe('computeCable', () => {
@@ -230,6 +230,16 @@ describe('béton', () => {
         // 2,4 m³ × 350 = 840 kg
         expect(byKey(r)).toEqual({ volume: 2.4, cement: 34, sand: 1.8, gravel: 2.76 });
         expect(r.details).toContain('420 L');
+    });
+
+    it('donne des dosages qui remplissent 1 m³, avec 140 à 200 L d\'eau', () => {
+        CONCRETE_MIXES.forEach(({ cement, sand, gravel, water }) => {
+            // Volumes absolus : ciment 3,05 t/m³, granulats 2,65 t/m³, 1,5 % d'air.
+            const liters = cement / 3.05 + (sand + gravel) / 2.65 + water + 15;
+            expect(Math.abs(liters - 1000)).toBeLessThan(25);
+            expect(water).toBeGreaterThanOrEqual(140);
+            expect(water).toBeLessThanOrEqual(200);
+        });
     });
 
     it('ajoute les pertes et suit la taille du sac', () => {
