@@ -20,8 +20,17 @@ describe('buildClientReminder', () => {
     it('facture non échue : ne parle pas de retard et ne compte pas comme rappel', () => {
         const r = buildClientReminder(invoice({ valid_until: '2027-01-15' }), { profile, now });
         expect(r.count).toBe(0);
-        expect(r.body).toContain('au plus tard le 15/01/2027');
-        expect(r.body).not.toMatch(/retard|impayée/);
+        expect(r.subject).toBe('Rappel : facture FAC-2026-0004 en attente de règlement');
+        expect(r.body).toContain('à régler au plus tard le 15/01/2027, n\'a pas encore été réglée');
+        expect(r.body).not.toMatch(/retard|impayée|arrivée à échéance|oubli/);
+        expect(r.body).toContain('FR76 0000');
+    });
+
+    it('facture non échue : reprend le rappel aimable personnalisé par l\'artisan', () => {
+        const custom = { ...profile, autopilot_settings: { invoice_templates: { amiable: { subject: 'Petit rappel {facture}', body: 'Bonjour {client}, pensez à {facture}.' } } } };
+        const r = buildClientReminder(invoice({ valid_until: '2027-01-15' }), { profile: custom, now });
+        expect(r.subject).toBe('Petit rappel FAC-2026-0004');
+        expect(r.body).toContain('pensez à FAC-2026-0004');
     });
 
     it('troisième relance : mise en demeure et conseil du recommandé', () => {

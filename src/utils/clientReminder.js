@@ -3,24 +3,27 @@
 // Fonction pure ; l'envoi et l'enregistrement vivent dans ClientReminderModal.
 
 import { buildManualQuoteFollowUp } from './autopilot';
-import { clientGreetingName } from './clientGreeting';
-import { formatDate, formatPrice } from './format';
+import { formatDate } from './format';
 import { reopenedAfterExpiryAt } from './quoteReopen';
 import { buildInvoiceReminderEmail, invoiceDueDate, invoiceReference, invoiceReminderStatus } from './unpaidInvoices';
 
-/** Facture pas encore échue : un simple point, sans parler de retard. */
-const buildBeforeDueEmail = (invoice, { client, profile }) => {
-    const name = clientGreetingName(client?.name, 'fr', client?.civility);
-    const ref = invoiceReference(invoice);
+// Tournures du rappel aimable qui supposent un retard, et leur équivalent
+// tant que l'échéance n'est pas passée.
+const BEFORE_DUE_WORDING = [
+    ['arrivée à échéance le', 'à régler au plus tard le'],
+    [
+        "Il s'agit sans doute d'un simple oubli : pourriez-vous procéder au règlement dans les meilleurs délais ?",
+        "Pourriez-vous procéder au règlement d'ici cette date ?",
+    ],
+];
+
+/** Facture pas encore échue : le rappel aimable de l'artisan, sans parler de retard. */
+const buildBeforeDueEmail = (invoice, { client, profile, settings }) => {
+    const status = { level: 0, daysOverdue: 0, dueDate: invoiceDueDate(invoice) };
+    const email = buildInvoiceReminderEmail(invoice, status, { client, profile, settings });
     return {
-        subject: `Facture ${ref} : règlement à venir`,
-        body: [
-            `Bonjour${name ? ` ${name}` : ''},`,
-            `Je me permets de vous rappeler la facture ${ref} du ${formatDate(invoice.date)}, d'un montant de ${formatPrice(invoice.total_ttc, '—')} TTC, à régler au plus tard le ${formatDate(invoiceDueDate(invoice))}.`,
-            profile?.iban ? `Le règlement peut se faire par virement sur le compte suivant : ${profile.iban}` : null,
-            'Si le paiement a été effectué entre-temps, merci de ne pas tenir compte de ce message.',
-            ['Cordialement,', profile?.full_name, profile?.company_name].filter(Boolean).join('\n'),
-        ].filter(Boolean).join('\n\n'),
+        subject: email.subject,
+        body: BEFORE_DUE_WORDING.reduce((text, [late, early]) => text.replace(late, early), email.body),
     };
 };
 
@@ -47,7 +50,7 @@ export const buildClientReminder = (doc, { profile, steps = [], hasSchedule = fa
         const status = invoiceReminderStatus(doc, now);
         if (!status) {
             return {
-                ...buildBeforeDueEmail(doc, { client, profile }),
+                ...buildBeforeDueEmail(doc, { client, profile, settings }),
                 label: 'Rappel avant échéance',
                 notice: [`Cette facture n'est pas encore en retard : échéance le ${formatDate(invoiceDueDate(doc))}.`, scheduleNotice].filter(Boolean).join(' '),
                 // Ne compte pas dans la séquence des impayés : le premier
