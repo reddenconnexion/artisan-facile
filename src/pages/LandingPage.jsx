@@ -104,10 +104,20 @@ const LandingPage = () => {
 
                         {/* Colonne gauche : texte */}
                         <div>
-                            <div className="flex flex-wrap items-center gap-2 mb-6">
-                                <div className="inline-flex items-center gap-2 bg-blue-100 text-blue-700 px-4 py-1.5 rounded-full text-sm font-semibold">
-                                    Pour les artisans qui se lancent
+                            <div className="flex items-center gap-4 mb-7">
+                                <img src="/logo-bleu.svg" alt="" className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl shadow-md flex-shrink-0" />
+                                <div>
+                                    <p className="text-xl sm:text-2xl font-bold leading-tight text-gray-900">
+                                        Fait par un artisan,{' '}
+                                        <span className="block text-blue-600">pour les artisans.</span>
+                                    </p>
+                                    <Link to="/a-propos" className="inline-block mt-1.5 text-sm font-medium text-gray-600 underline underline-offset-4 decoration-gray-300 hover:text-blue-600 transition-colors">
+                                        Denis, électricien depuis 25 ans
+                                    </Link>
                                 </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 mb-6">
                                 <div className="inline-flex items-center gap-1.5 bg-amber-100 text-amber-700 px-3 py-1.5 rounded-full text-xs font-bold border border-amber-200">
                                     <BadgeCheck className="w-3.5 h-3.5" />
                                     Conforme réforme 2026
