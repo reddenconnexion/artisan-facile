@@ -16,6 +16,7 @@ describe('affaireJourney', () => {
         const j = affaireJourney(quote({ status: 'sent' }));
         expect(j.current.id).toBe('signature');
         expect(j.steps[0].state).toBe('done');
+        expect(j.current.action).toMatchObject({ kind: 'send_reminder', docId: 1 });
     });
 
     it('un devis refusé bloque l\'affaire à la signature', () => {
@@ -54,6 +55,7 @@ describe('affaireJourney', () => {
         const j = affaireJourney(quote({ status: 'accepted', has_material_deposit: true }), children);
         expect(j.current.id).toBe('acompte');
         expect(j.current.action).toEqual({ kind: 'mark_paid', label: 'Acompte encaissé', docId: 5 });
+        expect(j.current.reminder).toMatchObject({ kind: 'send_reminder', docId: 5 });
         expect(j.current.detail).toContain('F-12');
     });
 
@@ -81,8 +83,34 @@ describe('affaireJourney', () => {
 
     it('devis converti directement en facture : c\'est lui la facture finale', () => {
         const j = affaireJourney(quote({ type: 'invoice', status: 'billed', invoice_number: 'F-3', work_stage: 'completed' }));
-        expect(j.current.id).toBe('facture');
+        expect(j.current.id).toBe('reglement');
         expect(j.current.action).toMatchObject({ kind: 'mark_paid', docId: 1 });
+    });
+
+    it.each(['sent', 'accepted', 'billed'])('facture %s impayée : ni signature, ni acompte, ni chantier, et une relance', (status) => {
+        const j = affaireJourney(quote({ type: 'invoice', status, invoice_number: 'F-3' }));
+        expect(j.steps.map(s => s.id)).toEqual(['emission', 'reglement']);
+        expect(j.current.id).toBe('reglement');
+        expect(j.current.reminder).toMatchObject({ kind: 'send_reminder', docId: 1 });
+    });
+
+    it('facture payée : suivi terminé', () => {
+        expect(affaireJourney(quote({ type: 'invoice', status: 'paid' })).completed).toBe(true);
+    });
+
+    it('facture avec acompte facturé : l\'acompte reste visible et c\'est lui qu\'on relance', () => {
+        const children = [{ id: 5, type: 'invoice', status: 'sent', title: "Facture d'Acompte - Cuisine" }];
+        const j = affaireJourney(quote({ type: 'invoice', status: 'accepted' }), children);
+        expect(j.steps.map(s => s.id)).toEqual(['emission', 'acompte', 'reglement']);
+        expect(j.current.reminder.docId).toBe(5);
+        expect(j.steps[2].reminder).toBeUndefined();
+    });
+
+    it('facture de clôture envoyée par mail : en attente de règlement, pas en brouillon', () => {
+        const children = [{ id: 9, type: 'invoice', status: 'sent', title: 'Facture de Clôture - Cuisine' }];
+        const j = affaireJourney(quote({ status: 'accepted', work_stage: 'completed' }), children);
+        expect(j.current.action).toMatchObject({ kind: 'mark_paid', docId: 9 });
+        expect(j.current.reminder.docId).toBe(9);
     });
 
     it('ignore les documents annulés', () => {
