@@ -6,7 +6,7 @@ import { checkSiret, normalizeSiret } from '../../utils/siret';
 
 // État du formulaire entreprise (formData) partagé par les sections de
 // l'onglet « entreprise » et par les paramètres avancés (IA, zones).
-export const useProfileForm = ({ user, invalidateProfile, b2bReceiverStatus, registerB2BReceiver }) => {
+export const useProfileForm = ({ user, invalidateProfile }) => {
     const [loading, setLoading] = useState(false);
     const [formData, setFormData] = useState({
         company_name: '',
@@ -212,10 +212,9 @@ export const useProfileForm = ({ user, invalidateProfile, b2bReceiverStatus, reg
             invalidateProfile();
             toast.success('Profil mis à jour avec succès');
 
-            // SIRET complet et valide : enregistrer le SIREN dans l'annuaire DGFIP via B2BRouter
-            if (siretCheck.level === 'ok' && b2bReceiverStatus !== 'registered') {
-                registerB2BReceiver();
-            }
+            // Plus d'inscription automatique à l'annuaire via B2BRouter (décembre
+            // 2026) : la réception passe par SUPER PDP (formule Pro) ou par le
+            // compte de Plateforme Agréée de l'artisan.
         } catch (error) {
             console.error('Error updating profile:', error);
             toast.error('Erreur lors de la mise à jour du profil');

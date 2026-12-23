@@ -1,8 +1,8 @@
-import { CheckCircle, Radio, XCircle, Loader2 } from 'lucide-react';
+import { CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import { explainReceiverError } from '../../utils/receiverErrors';
 
 // Statut d'enregistrement du SIREN dans l'annuaire DGFIP via B2BRouter
-const B2BReceiverStatus = ({ b2bReceiverStatus, b2bReceiverError, registerB2BReceiver, siretCheck }) => {
+const B2BReceiverStatus = ({ b2bReceiverStatus, b2bReceiverError }) => {
     return (
         <>
             {b2bReceiverStatus === 'loading' && (
@@ -27,7 +27,7 @@ const B2BReceiverStatus = ({ b2bReceiverStatus, b2bReceiverError, registerB2BRec
                         on explique d'abord en français ce que l'artisan peut faire. */}
                     <p>{explainReceiverError(b2bReceiverError)}</p>
                     <p className="opacity-80">
-                        Rien d'urgent : vos devis et factures continuent de fonctionner. Nous suivons ces échecs et finalisons l'inscription si besoin.
+                        Rien d'urgent : vos devis et factures continuent de fonctionner. Vous pouvez recevoir vos factures avec la formule Pro ou un compte de Plateforme Agréée gratuit.
                     </p>
                     {b2bReceiverError && (
                         <details>
@@ -35,13 +35,6 @@ const B2BReceiverStatus = ({ b2bReceiverStatus, b2bReceiverError, registerB2BRec
                             <p className="font-mono text-[10px] opacity-70 break-all mt-1">{b2bReceiverError}</p>
                         </details>
                     )}
-                    <button type="button" onClick={registerB2BReceiver} className="text-red-600 underline hover:text-red-800">Réessayer</button>
-                </div>
-            )}
-            {!b2bReceiverStatus && siretCheck.level === 'ok' && (
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 rounded-lg px-2.5 py-1.5">
-                    <Radio className="w-3.5 h-3.5 shrink-0" />
-                    <span>Sauvegardez le profil pour vous enregistrer dans l'annuaire DGFIP</span>
                 </div>
             )}
         </>
