@@ -76,7 +76,7 @@ import QuoteTotalsPanel from './devis-form/QuoteTotalsPanel';
 import QuoteVersionsPanel from './devis-form/QuoteVersionsPanel';
 import { DISMISSED_HELPS_KEY, readDismissedHelps } from './devis-form/dismissedHelps';
 import { applyNavigationState } from './devis-form/navigationState';
-import { createInitialFormData, isBlankItem, quoteRowToFormData, updateClientCRMStatus } from './devis-form/quoteHelpers';
+import { createInitialFormData, FOLLOW_UP_RESET, followUpResetOnInvoicing, isBlankItem, quoteRowToFormData, updateClientCRMStatus } from './devis-form/quoteHelpers';
 import { formatReservesBlock, proItemsToFormItems } from '../utils/quoteMethod';
 import { useCreditNote } from './devis-form/useCreditNote';
 import { useDepositActions } from './devis-form/useDepositActions';
@@ -1383,7 +1383,8 @@ const DevisForm = () => {
             quoteData = {
                 ...buildQuoteData(autoTitle || formData.title),
                 ...(creationTimeSec !== undefined && { creation_time_seconds: creationTimeSec }),
-                ...(!isEditing && { used_ai_generation: usedAiInSession })
+                ...(!isEditing && { used_ai_generation: usedAiInSession }),
+                ...(isEditing && followUpResetOnInvoicing(formData))
             };
 
             // If status is reverted from accepted/signed to draft/sent/refused, clear signature data
@@ -1429,7 +1430,12 @@ const DevisForm = () => {
             // Numéro légal attribué par la base à l'émission (facture sortie du
             // statut brouillon) : on le remonte dans le formulaire et on prévient.
             if (savedRow?.invoice_number && savedRow.invoice_number !== formData.invoice_number) {
-                setFormData(prev => ({ ...prev, invoice_number: savedRow.invoice_number }));
+                setFormData(prev => ({
+                    ...prev,
+                    invoice_number: savedRow.invoice_number,
+                    follow_up_count: savedRow.follow_up_count || 0,
+                    last_followup_at: savedRow.last_followup_at || null,
+                }));
                 toast.success(`${formData.type === 'credit_note' ? 'Avoir émis' : 'Facture émise'} sous le numéro ${savedRow.invoice_number}`);
             }
 
@@ -2163,7 +2169,7 @@ const DevisForm = () => {
             const dueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
             const { data: converted, error } = await supabase
                 .from('quotes')
-                .update({ status: 'accepted', type: 'invoice', date: today, valid_until: dueDate })
+                .update({ status: 'accepted', type: 'invoice', date: today, valid_until: dueDate, ...FOLLOW_UP_RESET })
                 .eq('id', id)
                 .select('invoice_number')
                 .single();
@@ -2171,7 +2177,7 @@ const DevisForm = () => {
             if (error) throw error;
 
             const invoiceNumber = converted?.invoice_number || null;
-            setFormData(prev => ({ ...prev, status: 'accepted', type: 'invoice', invoice_number: invoiceNumber, date: today, valid_until: dueDate }));
+            setFormData(prev => ({ ...prev, status: 'accepted', type: 'invoice', invoice_number: invoiceNumber, date: today, valid_until: dueDate, ...FOLLOW_UP_RESET }));
             setInitialStatus('accepted');
             toast.success(`Facture${invoiceNumber ? ` ${invoiceNumber}` : ''} créée`);
             invalidateQuotes();
