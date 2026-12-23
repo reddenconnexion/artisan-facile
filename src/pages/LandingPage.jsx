@@ -68,7 +68,13 @@ const LandingPage = () => {
                     <div className="flex justify-between items-center h-16">
                         <div className="flex items-center">
                             <img src="/logo-bleu.svg" alt="Logo Artisan Facile" className="w-8 h-8 rounded-md mr-2" />
-                            <span className="text-lg sm:text-2xl font-bold text-blue-600 whitespace-nowrap">Artisan Facile</span>
+                            <div>
+                                <span className="block text-lg sm:text-2xl leading-none sm:leading-none font-bold text-blue-600 whitespace-nowrap">Artisan Facile</span>
+                                <span className="block mt-1 text-[11px] sm:text-xs leading-tight text-gray-600">
+                                    <span className="block sm:inline whitespace-nowrap">Fait par un artisan,</span>{' '}
+                                    <span className="block sm:inline whitespace-nowrap">pour les artisans</span>
+                                </span>
+                            </div>
                         </div>
                         <div className="flex items-center gap-2 sm:gap-4">
                             {user ? (
