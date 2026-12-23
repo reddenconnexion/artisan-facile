@@ -84,6 +84,7 @@ import { useQuoteEmail } from './devis-form/useQuoteEmail';
 import { useQuoteImport } from './devis-form/useQuoteImport';
 import { canAutoSaveDraft, proposedTitle } from './devis-form/draftAutosave';
 import { useServerDraftAutosave } from './devis-form/useServerDraftAutosave';
+import { ensurePhotoFolder, renamePhotoFolder } from '../utils/photoFolders';
 
 const DevisForm = () => {
     const navigate = useNavigate();
@@ -97,6 +98,9 @@ const DevisForm = () => {
     // Passe à true dès que l'artisan coche/décoche lui-même l'OTP sur ce
     // devis : au-delà, la suggestion automatique par montant ne l'écrase plus.
     const otpTouchedRef = useRef(false);
+    // Titre et client au dernier chargement ou enregistrement : le dossier
+    // photos du chantier porte ce titre et doit suivre s'il change.
+    const photoFolderRef = useRef(null); // { title, clientId }
 
     // Bandeau d'aide premier devis
     const tipDismissKey = user ? `devis_tip_dismissed_${user.id}` : null;
@@ -898,6 +902,7 @@ const DevisForm = () => {
             if (error) throw error;
             if (data) {
                 setFormData(quoteRowToFormData(data));
+                photoFolderRef.current = { title: data.title, clientId: data.client_id };
 
                 if (data.intervention_address || data.intervention_city) {
                     setDiffAddress(true);
@@ -1318,6 +1323,20 @@ const DevisForm = () => {
     };
 
     // ── Enregistrement automatique du brouillon dans la base ──
+    // Titre changé (à la main ou par l'enregistrement automatique) : le dossier
+    // photos prend le nouveau nom. Un échec ne bloque jamais l'enregistrement.
+    const syncPhotoFolder = async ({ title, client_id: clientId }, quoteId) => {
+        const before = photoFolderRef.current;
+        photoFolderRef.current = { title, clientId };
+        if (!quoteId || !before || String(before.clientId) !== String(clientId)) return;
+        try {
+            await renamePhotoFolder({ clientId, quoteId, from: before.title, to: title });
+        } catch (err) {
+            photoFolderRef.current = before; // nouvel essai au prochain enregistrement
+            console.error('Dossier photos du chantier non renommé :', err);
+        }
+    };
+
     const draftAutosave = useServerDraftAutosave({
         eligible: !!user && dataLoaded && !loading && isOnline && canAutoSaveDraft({
             formData,
@@ -1344,6 +1363,7 @@ const DevisForm = () => {
             setFormData(prev => ({ ...prev, quote_number: row.quote_number ?? prev.quote_number }));
             navigate(`/app/devis/${row.id}`, { replace: true });
         },
+        onUpdated: (payload, quoteId) => syncPhotoFolder(payload, quoteId),
         onError: (error) => {
             // Le brouillon reste sur le téléphone (stockage local) : on ne
             // dérange pas l'artisan, l'enregistrement manuel dira l'erreur.
@@ -1439,32 +1459,15 @@ const DevisForm = () => {
                 toast.success(`${formData.type === 'credit_note' ? 'Avoir émis' : 'Facture émise'} sous le numéro ${savedRow.invoice_number}`);
             }
 
-            // Auto-create Project (Dossier Chantier) if Signed/Accepted
-            if (['accepted', 'signed'].includes(quoteData.status) && quoteData.title && error === null) {
-                try {
-                    // Check if project exists
-                    const { data: existingProject } = await supabase
-                        .from('projects')
-                        .select('id')
-                        .eq('name', quoteData.title)
-                        .eq('client_id', formData.client_id)
-                        .maybeSingle();
-
-                    if (!existingProject) {
-                        // La table « projects » n'a que user_id, client_id et name :
-                        // envoyer d'autres colonnes faisait échouer l'insertion (400)
-                        // et aucun dossier chantier n'était créé.
-                        const { error: projInsertError } = await supabase.from('projects').insert([{
-                            user_id: user.id,
-                            client_id: formData.client_id,
-                            name: quoteData.title,
-                        }]);
-                        if (projInsertError) throw projInsertError;
-                        // Silent success, no toast needed for background automation
-                    }
-                } catch (projErr) {
-                    console.error("Error creating project folder:", projErr);
+            // Dossier photos du chantier : il suit le titre du devis, et il est
+            // créé dès que le devis est signé.
+            await syncPhotoFolder(quoteData, existingId);
+            try {
+                if (['accepted', 'signed'].includes(quoteData.status)) {
+                    await ensurePhotoFolder({ userId: user.id, clientId: quoteData.client_id, name: quoteData.title });
                 }
+            } catch (folderErr) {
+                console.error('Dossier photos du chantier non créé :', folderErr);
             }
 
             // Auto-update/add to library

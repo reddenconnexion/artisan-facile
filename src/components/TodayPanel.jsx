@@ -238,6 +238,7 @@ const TodayPanel = () => {
                     clientId={photoEvent.client_id}
                     clientName={photoEvent.client_name}
                     contextLabel={photoEvent.title}
+                    quoteId={photoEvent.quote_id ?? null}
                     onClose={() => setPhotoEvent(null)}
                 />
             )}

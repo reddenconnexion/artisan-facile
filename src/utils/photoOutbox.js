@@ -7,6 +7,8 @@ import { supabase } from './supabase';
 import { assertWithinQuota } from './storageQuota';
 import { createPhotoOutbox } from './photoOutboxCore';
 import { createIndexedDbStore, PHOTO_STORE } from './outboxDb';
+import { photoFolderForQuote } from './photoFolders';
+import { isNetworkError } from './offlineSave';
 
 export const OUTBOX_EVENT = 'photo-outbox-change';
 // Émis quand des photos en attente viennent d'arriver dans la galerie.
@@ -38,9 +40,23 @@ const sendToSupabase = async (item) => {
     if (lookupError) throw lookupError;
     if (existing) return;
 
+    // Photo prise depuis un RDV rattaché à un devis : le dossier du chantier
+    // n'a pas pu être cherché sans réseau, on le fait maintenant.
+    let projectId = item.row.project_id ?? null;
+    if (projectId == null && item.quoteId != null) {
+        try {
+            projectId = await photoFolderForQuote({
+                userId: item.row.user_id, clientId: item.row.client_id, quoteId: item.quoteId,
+            });
+        } catch (err) {
+            if (isNetworkError(err)) throw err;
+            console.error('Dossier photos du chantier introuvable :', err);
+        }
+    }
+
     const { error: insertError } = await supabase
         .from('project_photos')
-        .insert([{ ...item.row, photo_url: publicUrl }]);
+        .insert([{ ...item.row, ...(projectId != null ? { project_id: projectId } : {}), photo_url: publicUrl }]);
     if (insertError) throw insertError;
 };
 
@@ -50,8 +66,11 @@ const outbox = createPhotoOutbox({
     onChange: () => window.dispatchEvent(new Event(OUTBOX_EVENT)),
 });
 
-/** Garde une photo sur le téléphone en attendant le réseau. */
-export const queuePhoto = ({ path, blob, row }) => outbox.enqueue({ path, blob, row });
+/**
+ * Garde une photo sur le téléphone en attendant le réseau. `quoteId` : devis
+ * du RDV, pour ranger la photo dans le dossier du chantier à l'envoi.
+ */
+export const queuePhoto = ({ path, blob, row, quoteId }) => outbox.enqueue({ path, blob, row, quoteId });
 
 export const pendingPhotos = () => outbox.pending();
 

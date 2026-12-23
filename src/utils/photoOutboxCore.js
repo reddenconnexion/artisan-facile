@@ -20,8 +20,8 @@ export const createPhotoOutbox = ({ store, send, onChange = () => {} }) => {
     const pending = async () =>
         (await store.all()).sort((a, b) => a.createdAt - b.createdAt);
 
-    const enqueue = async ({ path, blob, row }) => {
-        await store.put({ id: path, path, blob, row, createdAt: Date.now() });
+    const enqueue = async ({ path, blob, row, quoteId = null }) => {
+        await store.put({ id: path, path, blob, row, quoteId, createdAt: Date.now() });
         onChange();
     };
 

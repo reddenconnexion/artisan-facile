@@ -25,6 +25,45 @@ export const photoFolderNames = (root, children = []) => {
     return [...names];
 };
 
+/** Nom de dossier comparable : espaces et majuscules ne comptent pas. */
+export const folderKey = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Noms des dossiers que montre une affaire du client : titres des devis
+ * racines et des avenants, hors documents annulés.
+ */
+export const shownFolderKeys = (docs = []) => new Set((docs || [])
+    .filter((d) => d && d.status !== 'cancelled' && (d.parent_id == null || d.type === 'amendment'))
+    .map((d) => folderKey(d.title))
+    .filter(Boolean));
+
+/**
+ * Répartit les photos du client pour une affaire :
+ * - `photos` : rangées dans un dossier de l'affaire ;
+ * - `unsorted` : visibles dans aucune affaire (sans dossier, ou dossier qui
+ *   ne porte plus le nom d'un devis), à proposer au classement.
+ * Une photo sans dossier dont la description cite le titre d'une autre
+ * affaire (photo prise depuis un RDV) n'est proposée que dans celle-là.
+ */
+export const splitClientPhotos = ({ photos = [], folders = [], folderNames = [], clientDocs = [] } = {}) => {
+    const own = new Set((folderNames || []).map(folderKey).filter(Boolean));
+    const shown = shownFolderKeys(clientDocs);
+    const keyById = new Map((folders || []).map((f) => [String(f.id), folderKey(f.name)]));
+    // Le titre le plus long d'abord : « Borne 7 kW triphasée » avant « Borne 7 kW ».
+    const titles = [...new Set([...own, ...shown])].sort((a, b) => b.length - a.length);
+    const out = { photos: [], unsorted: [] };
+    (photos || []).forEach((photo) => {
+        const key = photo?.project_id != null ? keyById.get(String(photo.project_id)) : null;
+        if (key && own.has(key)) { out.photos.push(photo); return; }
+        if (key && shown.has(key)) return;
+        const description = folderKey(photo?.description);
+        const cited = !key && description ? titles.find((t) => description.includes(t)) : null;
+        if (cited && !own.has(cited)) return;
+        out.unsorted.push(photo);
+    });
+    return out;
+};
+
 const MATERIAL_STATUSES = ['pending', 'ordered', 'received'];
 
 /** Matériel de l'affaire compté par état (à commander / commandé / reçu). */

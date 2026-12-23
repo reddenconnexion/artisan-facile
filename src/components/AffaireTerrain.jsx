@@ -13,13 +13,16 @@ import { checklistSections, progressStats } from '../utils/chantierProgress';
 import { nextAmendmentIndex, amendmentLabel, isAmendmentRow } from '../utils/amendmentIndex';
 import { formatAmount, formatDate } from '../utils/format';
 import {
-    affaireQuoteIds, photoFolderNames, summarizeMaterial, summarizeHours,
+    affaireQuoteIds, photoFolderNames, folderKey, splitClientPhotos, summarizeMaterial, summarizeHours,
     affaireEvents, affaireAgendaPrefill, openExtras, extrasToAmendmentItems, markExtrasConverted,
 } from '../utils/affaireSite';
 import { Card } from './ui';
 import PhotoLightbox from './PhotoLightbox';
 import { rotateSavedPhoto, rotationErrorMessage } from '../utils/rotateSavedPhoto';
 import QuickPhotoCapture from './QuickPhotoCapture';
+import UnsortedPhotos from './UnsortedPhotos';
+import { ensurePhotoFolder, movePhotosToFolder } from '../utils/photoFolders';
+import { PHOTOS_SYNCED_EVENT } from '../utils/photoOutbox';
 
 const PHOTO_PREVIEW = 8;
 
@@ -64,9 +67,18 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
 
     const load = useCallback(async () => {
         if (!user || !quote) return;
-        const [folders, material, hours, reports, agenda, progress] = await Promise.all([
-            clientId != null && folderNames.length > 0
-                ? supabase.from('projects').select('id, name').eq('client_id', clientId).in('name', folderNames)
+        const [folders, clientPhotos, clientDocs, material, hours, reports, agenda, progress] = await Promise.all([
+            clientId != null
+                ? supabase.from('projects').select('id, name').eq('client_id', clientId).order('created_at', { ascending: true })
+                : Promise.resolve({ data: [] }),
+            clientId != null
+                ? supabase.from('project_photos')
+                    .select('id, client_id, project_id, photo_url, category, description, created_at')
+                    .eq('client_id', clientId)
+                    .order('created_at', { ascending: false })
+                : Promise.resolve({ data: [] }),
+            clientId != null
+                ? supabase.from('quotes').select('id, title, type, status, parent_id').eq('client_id', clientId)
                 : Promise.resolve({ data: [] }),
             supabase.from('procurement_items').select('id, status, quantity, buying_price').in('quote_id', quoteIds),
             supabase.from('task_tracking').select('id, hours_spent, date').in('quote_id', quoteIds),
@@ -78,22 +90,22 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
             loadProgress(quote.id, user.id).catch(() => null),
         ]);
 
-        const folderIds = (folders.data || []).map(f => f.id);
-        let photos = [];
-        if (folderIds.length > 0) {
-            const { data: rows } = await supabase
-                .from('project_photos')
-                .select('id, photo_url, category, description, created_at')
-                .in('project_id', folderIds)
-                .order('created_at', { ascending: false });
-            photos = rows || [];
-        }
+        const { photos, unsorted } = splitClientPhotos({
+            photos: clientPhotos.data || [],
+            folders: folders.data || [],
+            folderNames,
+            clientDocs: clientDocs.data || [],
+        });
+        // Sans la liste des dossiers ou des devis, on ne sait pas ce qui est
+        // vraiment « à classer » : on ne propose rien.
+        const canSort = !folders.error && !clientDocs.error && !clientPhotos.error;
         // Dossier du devis lui-même : celui où ranger les nouvelles photos.
-        const ownFolder = (folders.data || []).find(f => f.name === (quote.title || '').trim());
+        const ownFolder = (folders.data || []).find(f => folderKey(f.name) === folderKey(quote.title));
 
         setPhotoFolderId(ownFolder?.id ?? null);
         setData({
             photos,
+            unsorted: canSort ? unsorted : [],
             material: summarizeMaterial(material.data || []),
             hours: summarizeHours(hours.data || []),
             reports: reports.data || [],
@@ -108,6 +120,12 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
 
     useEffect(() => { load(); }, [load]);
 
+    // Des photos prises hors connexion viennent d'arriver : on recharge.
+    useEffect(() => {
+        window.addEventListener(PHOTOS_SYNCED_EVENT, load);
+        return () => window.removeEventListener(PHOTOS_SYNCED_EVENT, load);
+    }, [load]);
+
     const stats = useMemo(() => {
         if (!data?.progress || !Array.isArray(quote?.items) || quote.items.length === 0) return null;
         const s = progressStats(checklistSections(quote.items), data.progress.done || {});
@@ -120,14 +138,45 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
         if (clientId == null) { toast.error('Aucun client sur ce devis'); return; }
         const name = (quote.title || '').trim();
         if (!photoFolderId && name) {
-            const { data: created, error } = await supabase
-                .from('projects')
-                .insert([{ name, client_id: clientId, user_id: user.id }])
-                .select('id')
-                .single();
-            if (!error && created) setPhotoFolderId(created.id);
+            try {
+                setPhotoFolderId(await ensurePhotoFolder({ userId: user.id, clientId, name }));
+            } catch (err) {
+                console.error('Dossier photos non créé :', err);
+            }
         }
         setCapturing(true);
+    };
+
+    // Photos « à classer » → dossier de cette affaire, avec retour arrière.
+    const sortPhotos = async (selected) => {
+        try {
+            const folderId = photoFolderId
+                ?? await ensurePhotoFolder({ userId: user.id, clientId, name: quote.title });
+            if (!folderId) { toast.error('Donnez d\'abord un titre au devis'); return false; }
+            const moved = await movePhotosToFolder({ userId: user.id, photos: selected, targetOf: () => folderId });
+            await load();
+            const n = moved.length;
+            toast.success(`${n} photo${n > 1 ? 's' : ''} rangée${n > 1 ? 's' : ''} dans l'affaire`, {
+                duration: 8000,
+                action: {
+                    label: 'Annuler',
+                    onClick: async () => {
+                        try {
+                            await movePhotosToFolder({ userId: user.id, photos: moved, targetOf: p => p.previousProjectId });
+                            await load();
+                        } catch (err) {
+                            console.error('Annulation du classement impossible :', err);
+                            toast.error("Impossible d'annuler le classement");
+                        }
+                    },
+                },
+            });
+            return true;
+        } catch (err) {
+            console.error('Classement des photos impossible :', err);
+            toast.error('Impossible de ranger les photos');
+            return false;
+        }
     };
 
     // Travaux hors devis → avenant brouillon prérempli, prix à renseigner.
@@ -191,7 +240,7 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
         );
     }
 
-    const { photos, material, hours, reports, events } = data;
+    const { photos, unsorted, material, hours, reports, events } = data;
     const nextEvent = events.upcoming[0] || null;
 
     // Redresse une photo du chantier (voir rotateSavedPhoto), puis recharge.
@@ -251,7 +300,7 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
                 {photos.length === 0 ? (
                     <p className="text-sm text-gray-500 dark:text-gray-400">
                         Aucune photo dans le dossier de ce chantier.
-                        {clientId != null && <> Les autres photos du client sont dans <Link to={`/app/clients/${clientId}`} className="text-ios hover:underline">sa fiche</Link>.</>}
+                        {clientId != null && unsorted.length === 0 && <> Les autres photos du client sont dans <Link to={`/app/clients/${clientId}`} className="text-ios hover:underline">sa fiche</Link>.</>}
                     </p>
                 ) : (
                     <div className="grid grid-cols-4 gap-2">
@@ -273,6 +322,7 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
                         Voir les {photos.length} photos
                     </button>
                 )}
+                {unsorted.length > 0 && <UnsortedPhotos photos={unsorted} onSort={sortPhotos} />}
             </Card>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
