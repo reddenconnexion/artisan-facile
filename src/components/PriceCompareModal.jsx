@@ -36,6 +36,7 @@ export default function PriceCompareModal({ item, coefficient, onClose, onUpdate
 
     const { loading, error, result, cached } = state;
     const best = result?.best;
+    // Écart du web par rapport au prix habituel : négatif = le web est moins cher.
     const saving_pct = best ? savingPercent(item.buying_price, best.price) : null;
     const newSelling = best && recalc ? suggestedSellingPrice(best.price, coefficient) : null;
     const tooLow = (result?.rejected ?? [])
@@ -101,11 +102,11 @@ export default function PriceCompareModal({ item, coefficient, onClose, onUpdate
                             </div>
 
                             {best && saving_pct != null && saving_pct !== 0 && (
-                                <p className={`flex items-center gap-2 text-sm font-medium ${saving_pct > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
-                                    {saving_pct > 0 ? <TrendingDown className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
-                                    {saving_pct > 0
-                                        ? `${saving_pct} % moins cher que votre prix actuel`
-                                        : `Votre prix actuel est déjà ${-saving_pct} % sous le web`}
+                                <p className={`flex items-center gap-2 text-sm font-medium ${saving_pct < 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                                    {saving_pct < 0 ? <TrendingDown className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
+                                    {saving_pct < 0
+                                        ? `${-saving_pct} % moins cher que votre prix actuel`
+                                        : `Votre prix actuel est déjà ${saving_pct} % sous le web`}
                                 </p>
                             )}
 
