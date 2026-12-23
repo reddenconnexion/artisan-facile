@@ -100,6 +100,23 @@ export async function fetchWorksites() {
     return { worksites, amendments: amendments || [], spentByQuote, estimatedByQuote };
 }
 
+/**
+ * Un seul chantier, par l'identifiant de son devis. Contrairement à
+ * fetchWorksites, il est trouvé quel que soit son statut (devis pas encore
+ * signé, chantier terminé et payé).
+ *
+ * @returns {Promise<object|null>}
+ */
+export async function fetchWorksite(quoteId) {
+    const { data, error } = await supabase
+        .from('quotes')
+        .select('*, clients(*)')
+        .eq('id', quoteId)
+        .maybeSingle();
+    if (error) throw error;
+    return data;
+}
+
 /** Met à jour l'urgence client d'un chantier (devis). */
 export async function updateWorksiteUrgency(quoteId, urgency) {
     const { error } = await supabase.from('quotes').update({ urgency }).eq('id', quoteId);

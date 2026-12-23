@@ -388,7 +388,18 @@ const TerrainMode = () => {
     if (!mode) return <Navigate to="/app" replace />;
 
     if (mode === 'chantier') {
-        return <ChantierSuiviMode onBack={() => navigate('/app')} />;
+        // Ouvert depuis une affaire (&devis=…) : directement le suivi de ce
+        // devis, et retour à l'affaire.
+        const quoteId = Number(searchParams.get('devis')) || null;
+        return (
+            <ChantierSuiviMode
+                key={quoteId ?? 'liste'}
+                quoteId={quoteId}
+                onBack={() => (quoteId
+                    ? navigate(`/app/affaires/${quoteId}`, { replace: true })
+                    : navigate('/app'))}
+            />
+        );
     }
 
     if (mode === 'commande') {
