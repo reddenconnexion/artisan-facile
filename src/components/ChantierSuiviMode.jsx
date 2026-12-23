@@ -9,7 +9,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { finishChantierAndAskReview } from '../utils/reviewAtWorkEnd';
-import { fetchWorksites, WORKSITE_STAGE_MAP } from '../utils/worksites';
+import { fetchWorksite, fetchWorksites, WORKSITE_STAGE_MAP } from '../utils/worksites';
 import { formatQuantity } from '../utils/quoteInternalDetail';
 import {
     checklistSections, progressStats, isLineDone, toggleLine, toggleComponent,
@@ -61,8 +61,11 @@ const ProgressBar = ({ ratio, className = '' }) => (
 // Le devis en poche : ce qui est prévu, ce qui ne l'est pas (options, hors
 // devis), et ce qui est déjà fait. Tout est cochable au doigt et enregistré
 // hors ligne, pour ne plus imprimer le devis avant de partir sur le chantier.
+//
+// Avec `quoteId` (depuis une affaire), le suivi de ce devis s'ouvre directement,
+// sans passer par la liste des chantiers.
 
-const ChantierSuiviMode = ({ onBack }) => {
+const ChantierSuiviMode = ({ onBack, quoteId = null }) => {
     const navigate = useNavigate();
     const { user } = useAuth();
     const confirm = useConfirm();
@@ -78,6 +81,18 @@ const ChantierSuiviMode = ({ onBack }) => {
         let active = true;
         (async () => {
             try {
+                if (quoteId) {
+                    const target = await fetchWorksite(quoteId).catch((err) => {
+                        console.error('Chargement du chantier :', err);
+                        return null;
+                    });
+                    if (!active) return;
+                    if (target) {
+                        openQuote(target);
+                        return;
+                    }
+                    toast.error('Suivi de ce devis introuvable, voici tous les chantiers');
+                }
                 const { worksites: list } = await fetchWorksites();
                 if (!active) return;
                 setWorksites(list);
@@ -91,7 +106,7 @@ const ChantierSuiviMode = ({ onBack }) => {
             }
         })();
         return () => { active = false; };
-    }, []);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ── Chantier ouvert ───────────────────────────────────────────────────────
     const [quote, setQuote] = useState(null);
@@ -158,8 +173,15 @@ const ChantierSuiviMode = ({ onBack }) => {
         }
     };
 
+    // Venu d'une affaire : la flèche retour y ramène, pas à la liste.
+    const openedDirectly = quoteId != null && quote?.id === quoteId;
+
     const closeQuote = async () => {
         await flush();
+        if (openedDirectly) {
+            onBack();
+            return;
+        }
         setQuote(null);
         setExtraDraft('');
     };
@@ -321,6 +343,15 @@ const ChantierSuiviMode = ({ onBack }) => {
     };
 
     // ═══ Écran 1 : choix du chantier ══════════════════════════════════════════
+
+    // Ouverture directe : pas de liste affichée un instant avant le bon devis.
+    if (!quote && quoteId && loading && worksites.length === 0) {
+        return (
+            <div className="fixed inset-0 z-50 bg-gray-50 dark:bg-gray-800 flex items-center justify-center text-gray-400">
+                <Loader2 className="w-7 h-7 animate-spin" aria-label="Chargement du suivi" />
+            </div>
+        );
+    }
 
     if (!quote) {
         const q = siteQuery.trim().toLowerCase();
@@ -532,7 +563,7 @@ const ChantierSuiviMode = ({ onBack }) => {
                     <button
                         onClick={closeQuote}
                         className="p-2 -ml-1 text-gray-500 dark:text-gray-400 hover:text-gray-800 rounded-xl active:bg-gray-100"
-                        aria-label="Retour aux chantiers"
+                        aria-label={openedDirectly ? "Retour à l'affaire" : 'Retour aux chantiers'}
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </button>

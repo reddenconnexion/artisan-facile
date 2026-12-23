@@ -388,7 +388,22 @@ const TerrainMode = () => {
     if (!mode) return <Navigate to="/app" replace />;
 
     if (mode === 'chantier') {
-        return <ChantierSuiviMode onBack={() => navigate('/app')} />;
+        // Ouvert depuis une affaire (&devis=…) : directement le suivi de ce
+        // devis, et retour à l'affaire.
+        const quoteId = Number(searchParams.get('devis')) || null;
+        return (
+            <>
+                {/* Hors du Layout : sans ce Toaster, les messages et leurs « Annuler » ne s'affichent pas. */}
+                <Toaster position="top-center" richColors toastOptions={{ style: { maxWidth: 'calc(100vw - 24px)', wordBreak: 'break-word', overflowWrap: 'anywhere' } }} />
+                <ChantierSuiviMode
+                    key={quoteId ?? 'liste'}
+                    quoteId={quoteId}
+                    onBack={() => (quoteId
+                        ? navigate(`/app/affaires/${quoteId}`, { replace: true })
+                        : navigate('/app'))}
+                />
+            </>
+        );
     }
 
     if (mode === 'commande') {

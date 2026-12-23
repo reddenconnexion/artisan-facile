@@ -317,7 +317,7 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
 
                 {/* Avancement terrain */}
                 <Card className="p-4">
-                    <SectionTitle icon={ClipboardCheck} title="Avancement" to="/terrain?mode=chantier" linkLabel="Suivi terrain" />
+                    <SectionTitle icon={ClipboardCheck} title="Avancement" to={`/terrain?mode=chantier&devis=${quote.id}`} linkLabel="Suivi terrain" />
                     {stats ? (
                         <>
                             <div className="h-2 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
