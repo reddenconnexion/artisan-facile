@@ -44,7 +44,7 @@ const claim = async (sub, limit, month = '2026-12') =>
 beforeAll(async () => {
     db = await PGlite.create();
     await db.exec(SCHEMA);
-    await db.exec(mig('20261223100000_price_compare.sql'));
+    await db.exec(mig('20261223112332_price_compare.sql'));
     await db.exec('GRANT SELECT ON public.price_compare_usage, public.price_compare_cache TO authenticated');
 });
 
@@ -91,7 +91,7 @@ describe('tables', () => {
     });
 
     it('ajoute web_check à la bibliothèque, migration rejouable', async () => {
-        await db.exec(mig('20261223100000_price_compare.sql'));
+        await db.exec(mig('20261223112332_price_compare.sql'));
         const { rows } = await db.query(
             "SELECT data_type FROM information_schema.columns WHERE table_name = 'price_library' AND column_name = 'web_check'",
         );
