@@ -7,17 +7,12 @@ import { formatDate } from './format';
 import { reopenedAfterExpiryAt } from './quoteReopen';
 import { buildInvoiceReminderEmail, invoiceDueDate, invoiceReference, invoiceReminderStatus } from './unpaidInvoices';
 
-// Tournures du rappel aimable qui supposent un retard, et leur équivalent
-// tant que l'échéance n'est pas passée.
-const BEFORE_DUE_WORDING = [
-    ['arrivée à échéance le', 'à régler au plus tard le'],
-    [
-        "Il s'agit sans doute d'un simple oubli : pourriez-vous procéder au règlement dans les meilleurs délais ?",
-        "Pourriez-vous procéder au règlement d'ici cette date ?",
-    ],
-];
+// Seule tournure du rappel aimable qui serait fausse avant l'échéance. Tout le
+// reste du message est identique à l'aperçu, à la demande de Denis.
+const DUE_WORDING = 'arrivée à échéance le';
+const BEFORE_DUE_WORDING = 'à régler au plus tard le';
 
-/** Facture pas encore échue : le rappel aimable de l'artisan, sans parler de retard. */
+/** Facture pas encore échue : le rappel aimable de l'artisan, sans dire l'échéance passée. */
 const buildBeforeDueEmail = (invoice, { client, profile, settings }) => {
     const status = { level: 0, daysOverdue: 0, dueDate: invoiceDueDate(invoice) };
     const email = buildInvoiceReminderEmail(invoice, status, { client, profile, settings });
@@ -25,7 +20,7 @@ const buildBeforeDueEmail = (invoice, { client, profile, settings }) => {
     if (!invoice.valid_until) return email;
     return {
         subject: email.subject,
-        body: BEFORE_DUE_WORDING.reduce((text, [late, early]) => text.replace(late, early), email.body),
+        body: email.body.replace(DUE_WORDING, BEFORE_DUE_WORDING),
     };
 };
 
