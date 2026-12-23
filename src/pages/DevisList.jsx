@@ -809,7 +809,7 @@ const DevisList = () => {
                                                 {!mergeMode && affaireRootId(devis) && (
                                                     <button
                                                         onClick={(e) => { e.stopPropagation(); navigate(`/app/affaires/${affaireRootId(devis)}`); }}
-                                                        title="Suivi de l'affaire : devis, signature, acompte, chantier, facture"
+                                                        title={devis.type === 'invoice' && !devis.parent_id ? 'Suivi de la facture : envoi, règlement, relance' : "Suivi de l'affaire : devis, signature, acompte, chantier, facture"}
                                                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold text-ios bg-ios/10 hover:bg-ios/20 transition-colors"
                                                     >
                                                         <Route className="w-4 h-4" />

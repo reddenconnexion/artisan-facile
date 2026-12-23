@@ -135,3 +135,15 @@ export const updateClientCRMStatus = async (clientId, quoteStatus) => {
         }
     }
 };
+
+/** Compteur de relances remis à zéro. */
+export const FOLLOW_UP_RESET = { follow_up_count: 0, last_followup_at: null };
+
+/**
+ * Devis enregistré pour la première fois comme facture : ses relances de
+ * signature ne doivent pas compter comme rappels de paiement, sinon le premier
+ * rappel serait une relance ferme ou une mise en demeure. L'historique
+ * (`quote_follow_ups`) est conservé. Une facture déjà numérotée garde son compteur.
+ */
+export const followUpResetOnInvoicing = (doc) =>
+    (doc?.type === 'invoice' && !doc.invoice_number ? FOLLOW_UP_RESET : {});

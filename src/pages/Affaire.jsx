@@ -12,6 +12,7 @@ import { affaireJourney, affaireAmounts } from '../utils/affaireJourney';
 import { markInvoicePaid, acceptQuoteOnPayment } from '../utils/followUpService';
 import { useInvalidateCache } from '../hooks/useDataCache';
 import { Card, Button, LoadingState, EmptyState } from '../components/ui';
+import ClientReminderModal from '../components/ClientReminderModal';
 import DevisProgress from '../components/DevisProgress';
 import DepositNextStepCard from '../components/DepositNextStepCard';
 import { ChantierMarginCard } from '../components/ChantierMargin';
@@ -46,6 +47,11 @@ const docLabel = (doc) => {
     return ref ? `${doc.title || 'Document'} · n°${ref}` : (doc.title || 'Document');
 };
 
+// Une facture issue d'un devis converti garde le statut « accepted » : elle est émise.
+const statusLabel = (doc) => (doc.type === 'invoice' && doc.status === 'accepted'
+    ? STATUS_LABELS.billed
+    : STATUS_LABELS[doc.status] || doc.status);
+
 const noop = () => {};
 
 /**
@@ -68,6 +74,7 @@ const Affaire = () => {
     const [loading, setLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [reminderDocId, setReminderDocId] = useState(null);
     const [askPaymentMethod, paymentPrompt] = usePaymentMethodPrompt();
     const [offerPaymentEmail, paymentEmailModal] = usePaymentReceivedEmail();
     const { invalidateQuotes } = useInvalidateCache();
@@ -154,6 +161,9 @@ const Affaire = () => {
             case 'open_doc':
                 navigate(`/app/devis/${action.docId}`);
                 return;
+            case 'send_reminder':
+                setReminderDocId(action.docId);
+                return;
             case 'create_deposit':
                 await handleCreateDeposit();
                 return;
@@ -235,6 +245,8 @@ const Affaire = () => {
     }
 
     const { steps, current, completed } = journey;
+    const isInvoiceRoot = quote.type === 'invoice';
+    const amendmentsStepId = isInvoiceRoot ? 'emission' : 'chantier';
     const amendments = children.filter(d => d.type === 'amendment');
     const clientName = quote.clients?.name || quote.client_name || 'Client';
     const toTTC = (ht) => (depositNextStep?.root?.include_tva ? ht * 1.2 : ht);
@@ -250,7 +262,7 @@ const Affaire = () => {
                         <FileText className="w-4 h-4 text-gray-400 flex-shrink-0" aria-hidden="true" />
                         <span className="flex-1 min-w-0 truncate text-gray-700 dark:text-gray-200">{docLabel(doc)}</span>
                         <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                            {formatAmount(doc.total_ttc)} · {STATUS_LABELS[doc.status] || doc.status}
+                            {formatAmount(doc.total_ttc)} · {statusLabel(doc)}
                         </span>
                         <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" aria-hidden="true" />
                     </Link>
@@ -263,6 +275,14 @@ const Affaire = () => {
         <div className="max-w-3xl mx-auto pb-28 sm:pb-12">
             {paymentPrompt}
             {paymentEmailModal}
+            {reminderDocId && (
+                <ClientReminderModal
+                    key={reminderDocId}
+                    docId={reminderDocId}
+                    onClose={() => setReminderDocId(null)}
+                    onSent={() => { invalidateQuotes(); load(); }}
+                />
+            )}
             <button
                 type="button"
                 onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/app/chantiers'))}
@@ -278,7 +298,9 @@ const Affaire = () => {
                     {quote.client_id
                         ? <Link to={`/app/clients/${quote.client_id}`} className="hover:underline">{clientName}</Link>
                         : clientName}
-                    {quote.quote_number ? ` · Devis n°${quote.quote_number}` : ''}
+                    {isInvoiceRoot
+                        ? (quote.invoice_number ? ` · Facture ${quote.invoice_number}` : ' · Facture')
+                        : (quote.quote_number ? ` · Devis n°${quote.quote_number}` : '')}
                     {quote.date ? ` · ${formatDate(quote.date)}` : ''}
                 </p>
             </div>
@@ -322,7 +344,7 @@ const Affaire = () => {
             {completed ? (
                 <Card className="p-4 mb-4 border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20">
                     <p className="font-semibold text-emerald-900 dark:text-emerald-200">Affaire soldée</p>
-                    <p className="text-sm text-emerald-800 dark:text-emerald-300/90 mt-1">Devis signé, travaux terminés et facture réglée. Rien d'autre à faire.</p>
+                    <p className="text-sm text-emerald-800 dark:text-emerald-300/90 mt-1">{isInvoiceRoot ? 'Facture réglée.' : 'Devis signé, travaux terminés et facture réglée.'} Rien d'autre à faire.</p>
                 </Card>
             ) : current && (
                 <Card className={`p-4 mb-4 ${current.state === 'blocked' ? 'border-red-200 dark:border-red-800' : 'border-ios/40'}`}>
@@ -335,6 +357,11 @@ const Affaire = () => {
                         <Button className="mt-3 w-full sm:w-auto" onClick={() => runAction(current.action)} disabled={busy}>
                             {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                             {current.action.label}
+                        </Button>
+                    )}
+                    {current.reminder && (
+                        <Button variant="secondary" className="mt-3 sm:ml-2 w-full sm:w-auto" onClick={() => runAction(current.reminder)} disabled={busy}>
+                            {current.reminder.label}
                         </Button>
                     )}
                 </Card>
@@ -364,9 +391,10 @@ const Affaire = () => {
                 {steps.map((step, i) => {
                     const { Icon, className } = STEP_ICON[step.state] || STEP_ICON.todo;
                     const isCurrent = step === current;
-                    const docs = step.id === 'devis'
+                    const showsAmendments = step.id === amendmentsStepId && amendments.length > 0;
+                    const docs = ['devis', 'emission'].includes(step.id)
                         ? [quote]
-                        : step.id === 'chantier' ? amendments : step.docs;
+                        : step.docs;
                     return (
                         <li key={step.id} id={`affaire-step-${step.id}`} className="p-4 flex gap-3">
                             <span className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 ${className}`}>
@@ -380,10 +408,11 @@ const Affaire = () => {
                                     {step.detail}
                                     {step.date ? ` (${formatDate(step.date)})` : ''}
                                 </p>
-                                {step.id === 'chantier' && amendments.length > 0 && (
+                                {renderDocs(docs)}
+                                {showsAmendments && (
                                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">Avenants</p>
                                 )}
-                                {renderDocs(docs)}
+                                {showsAmendments && renderDocs(amendments)}
                                 {step.action && !isCurrent && (
                                     <Button
                                         variant={step.action.secondary ? 'plain' : 'secondary'}
@@ -393,6 +422,17 @@ const Affaire = () => {
                                         disabled={busy}
                                     >
                                         {step.action.label}
+                                    </Button>
+                                )}
+                                {step.reminder && !isCurrent && (
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        className="mt-2 ml-2"
+                                        onClick={() => runAction(step.reminder)}
+                                        disabled={busy}
+                                    >
+                                        {step.reminder.label}
                                     </Button>
                                 )}
                             </div>

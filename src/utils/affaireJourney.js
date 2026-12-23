@@ -15,9 +15,11 @@ const CLOSING_RE = /cl[oô]ture/i;
 const DEPOSIT_RE = /acompte/i;
 
 const isInvoice = (doc) => doc?.type === 'invoice' && doc.status !== 'cancelled';
-// Une facture liée n'est « émise » qu'une fois numérotée ou passée en billed/paid :
-// un brouillon de facture n'engage encore rien auprès du client.
-const isIssued = (doc) => ['billed', 'paid'].includes(doc?.status);
+// Une facture est « émise » dès qu'elle n'est plus un brouillon : envoyée par
+// mail (sent), issue d'un devis converti (accepted), émise ou payée.
+const isIssued = (doc) => !!doc?.status && !['draft', 'cancelled'].includes(doc.status);
+
+const reminderFor = (doc) => ({ kind: 'send_reminder', label: 'Relancer le client', docId: doc.id });
 
 /** Factures de clôture (non annulées) parmi les documents liés. */
 export const closingInvoicesOf = (children) =>
@@ -56,13 +58,54 @@ export function affaireAmounts(quote, children = []) {
 }
 
 /**
- * Les cinq étapes de l'affaire.
+ * Suivi d'une facture (faite directement, ou devis converti en facture) : le
+ * devis, la signature et le chantier n'ont plus d'intérêt, il reste à
+ * l'envoyer et à être payé. L'acompte n'apparaît que s'il a été facturé.
+ */
+function invoiceSteps(invoice, docs, acompte) {
+    const issued = isIssued(invoice);
+    const paid = invoice.status === 'paid';
+    const linkedInvoices = docs.filter(isInvoice);
+    const closings = closingInvoicesOf(docs);
+    // Facturée par une facture de clôture : c'est elle qui est due.
+    const due = closings.find(c => c.status !== 'paid' && isIssued(c)) || invoice;
+
+    const emission = issued
+        ? { state: 'done', detail: `Facture ${docRef(invoice)} émise.`, date: invoice.date || null }
+        : { state: 'todo', detail: 'Brouillon : à finaliser puis envoyer au client.', action: { kind: 'open_quote', label: 'Finaliser et envoyer' } };
+
+    let reglement;
+    if (paid) {
+        reglement = { state: 'done', detail: `Facture ${docRef(invoice)} payée.`, date: invoice.paid_at || null };
+    } else if (!issued) {
+        reglement = { state: 'todo', detail: 'En attente de l\'envoi de la facture.' };
+    } else {
+        reglement = {
+            state: 'todo',
+            detail: `Facture ${docRef(due)} en attente de règlement.`,
+            action: { kind: 'mark_paid', label: 'Facture encaissée', docId: due.id },
+            // Même règle que les relances d'impayés : une facture déjà
+            // facturée par des factures liées ne se relance pas elle-même.
+            reminder: due !== invoice || linkedInvoices.length === 0 ? reminderFor(due) : undefined,
+        };
+    }
+
+    return [
+        { id: 'emission', label: 'Facture', ...emission },
+        ...(acompte.docs.length > 0 ? [{ id: 'acompte', label: 'Acompte', ...acompte }] : []),
+        { id: 'reglement', label: 'Règlement', ...reglement, docs: closings },
+    ];
+}
+
+/**
+ * Les cinq étapes de l'affaire (ou celles d'une facture, cf. invoiceSteps).
  *
- * Chaque étape : { id, label, state, detail, action?, docs? }
+ * Chaque étape : { id, label, state, detail, action?, reminder?, docs? }
  *   state  : 'done' | 'current' | 'todo' | 'skipped' | 'blocked'
  *   action : { kind, label, docId? } — ce qui fait avancer l'étape.
  *     kinds : open_quote, create_deposit, create_material_deposit,
- *             mark_paid, set_stage, create_closing, open_doc
+ *             mark_paid, set_stage, create_closing, open_doc, send_reminder
+ *   reminder : action send_reminder proposée à côté d'un encaissement attendu.
  *
  * @param {object} quote    Le devis racine (ligne `quotes`).
  * @param {Array}  children Ses documents liés (parent_id = quote.id), annulés compris ou non.
@@ -92,7 +135,7 @@ export function affaireJourney(quote, children = []) {
             state: 'todo',
             detail: quote?.last_viewed_at ? 'Consulté par le client, signature en attente.' : 'En attente de signature du client.',
             date: quote?.last_viewed_at || null,
-            action: { kind: 'open_quote', label: 'Relancer le client' },
+            action: reminderFor(quote),
         };
     }
 
@@ -123,17 +166,17 @@ export function affaireJourney(quote, children = []) {
             action: isIssued(unpaidDeposit)
                 ? { kind: 'mark_paid', label: 'Acompte encaissé', docId: unpaidDeposit.id }
                 : { kind: 'open_doc', label: 'Ouvrir l\'acompte', docId: unpaidDeposit.id },
+            reminder: isIssued(unpaidDeposit) ? reminderFor(unpaidDeposit) : undefined,
         };
     } else {
         acompte = { state: 'done', detail: deposits.length > 1 ? `${deposits.length} acomptes encaissés.` : `Acompte ${docRef(deposits[0])} encaissé.` };
     }
     acompte.docs = deposits;
 
-    // Facture finale : la clôture liée, ou le devis lui-même s'il a été
-    // converti en facture. Repérée dès maintenant car, payée, elle clôt aussi
+    // Facture finale : la clôture liée. Repérée dès maintenant car, payée, elle clôt aussi
     // le chantier même si l'artisan n'a pas déplacé la carte au kanban.
     const closings = closingInvoicesOf(docs);
-    const finalInvoice = rootIsInvoice ? quote : (closings.find(c => c.status !== 'paid') || closings[0]);
+    const finalInvoice = closings.find(c => c.status !== 'paid') || closings[0];
     const finalPaid = !!finalInvoice && finalInvoice.status === 'paid';
 
     // ── 4. Chantier ──
@@ -160,6 +203,7 @@ export function affaireJourney(quote, children = []) {
             state: 'todo',
             detail: `Facture ${docRef(finalInvoice)} émise, en attente de règlement.`,
             action: { kind: 'mark_paid', label: 'Facture encaissée', docId: finalInvoice.id },
+            reminder: reminderFor(finalInvoice),
         };
     } else if (finalInvoice) {
         facture = {
@@ -174,9 +218,9 @@ export function affaireJourney(quote, children = []) {
             action: signed ? { kind: 'create_closing', label: 'Générer la facture de clôture' } : undefined,
         };
     }
-    facture.docs = rootIsInvoice ? [] : closings;
+    facture.docs = closings;
 
-    const steps = [
+    const steps = rootIsInvoice ? invoiceSteps(quote, docs, acompte) : [
         { id: 'devis', label: 'Devis', ...devis },
         { id: 'signature', label: 'Signature', ...signature },
         { id: 'acompte', label: 'Acompte', ...acompte },
