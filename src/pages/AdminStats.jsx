@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   BarChart3, Users, UserCheck, UserPlus, FileText, Activity,
@@ -9,6 +9,7 @@ import {
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { isAdmin } from '../constants/admin';
+import AdminStatsCharts from '../components/AdminStatsCharts';
 import { formatDate, formatDateTime } from '../utils/format';
 
 /* ─── Format date courte ─── */
@@ -46,8 +47,9 @@ const Kpi = ({ icon, label, value, sub, accent = 'text-blue-600', bg = 'bg-blue-
 const AdminStats = () => {
   const { user } = useAuth();
   const allowed = isAdmin(user);
+  const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, isFetching } = useQuery({
     queryKey: ['admin-stats'],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_admin_stats');
@@ -57,6 +59,9 @@ const AdminStats = () => {
     enabled: allowed,
     staleTime: 60 * 1000,
   });
+
+  // Chiffres et courbes partagent le préfixe de clé : tout se recharge ensemble.
+  const refreshAll = () => queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
 
   // Marquage « compte de test » : exclu des statistiques, du suivi de
   // navigation et des relances ; ses factures reçoivent un numéro hors
@@ -71,7 +76,7 @@ const AdminStats = () => {
       const { error: rpcError } = await supabase.rpc('set_test_account', { p_user_id: artisan.id, p_is_test: next });
       if (rpcError) throw rpcError;
       toast.success(next ? 'Compte marqué comme test' : 'Compte à nouveau compté comme artisan');
-      await refetch();
+      await refreshAll();
     } catch (err) {
       console.error('set_test_account failed:', err);
       toast.error('Impossible de modifier le marquage');
@@ -102,7 +107,7 @@ const AdminStats = () => {
           </p>
         </div>
         <button
-          onClick={() => refetch()}
+          onClick={refreshAll}
           disabled={isFetching}
           className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
         >
@@ -168,6 +173,8 @@ const AdminStats = () => {
               accent="text-gray-500" bg="bg-gray-100 dark:bg-gray-800"
             />
           </div>
+
+          <AdminStatsCharts />
 
           {/* Tableau des artisans */}
           <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
