@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    affaireQuoteIds, photoFolderNames, summarizeMaterial, summarizeHours,
+    affaireQuoteIds, photoFolderNames, splitClientPhotos, summarizeMaterial, summarizeHours,
     affaireEvents, affaireAgendaPrefill, openExtras, extrasToAmendmentItems, markExtrasConverted,
 } from './affaireSite';
 
@@ -123,5 +123,44 @@ describe('notes hors devis', () => {
         expect(out.find(e => e.id === 'a')).toMatchObject({ amendment_id: 77, updated_at: 'T' });
         expect(out.find(e => e.id === 'c').amendment_id).toBe(42);
         expect(out).toHaveLength(4);
+    });
+});
+
+describe('splitClientPhotos', () => {
+    const clientDocs = [
+        { id: 1, title: 'Éclairage cuisine', type: 'quote', status: 'accepted', parent_id: null },
+        { id: 2, title: 'Avenant : prises', type: 'amendment', status: 'accepted', parent_id: 1 },
+        { id: 3, title: 'Borne 7 kW', type: 'quote', status: 'sent', parent_id: null },
+        { id: 4, title: 'Borne 7 kW triphasée', type: 'quote', status: 'accepted', parent_id: null },
+        { id: 5, title: 'Facture - Borne 7 kW', type: 'invoice', status: 'paid', parent_id: 3 },
+        { id: 6, title: 'Devis annulé', type: 'quote', status: 'cancelled', parent_id: null },
+    ];
+    const folders = [
+        { id: 10, name: 'éclairage  cuisine ' }, { id: 11, name: 'Avenant : prises' },
+        { id: 12, name: 'Borne 7 kW' }, { id: 13, name: 'Ancien titre' },
+        { id: 14, name: 'Devis annulé' }, { id: 15, name: 'Facture - Borne 7 kW' },
+    ];
+    const split = (photos, folderNames = ['Éclairage cuisine', 'Avenant : prises']) => {
+        const r = splitClientPhotos({ photos, folders, folderNames, clientDocs });
+        return { photos: r.photos.map(p => p.id), unsorted: r.unsorted.map(p => p.id) };
+    };
+
+    it("montre les dossiers de l'affaire, aux espaces et majuscules près", () => {
+        expect(split([{ id: 'a', project_id: 10 }, { id: 'b', project_id: 11 }])).toEqual({ photos: ['a', 'b'], unsorted: [] });
+    });
+    it("laisse les photos d'une autre affaire dans la leur", () => {
+        expect(split([{ id: 'a', project_id: 12 }])).toEqual({ photos: [], unsorted: [] });
+    });
+    it('propose les photos sans dossier et celles des dossiers sans devis', () => {
+        expect(split([
+            { id: 'a', project_id: null }, { id: 'b', project_id: 13 },
+            { id: 'c', project_id: 14 }, { id: 'd', project_id: 15 }, { id: 'e', project_id: 999 },
+        ])).toEqual({ photos: [], unsorted: ['a', 'b', 'c', 'd', 'e'] });
+    });
+    it("ne propose pas une photo de RDV qui cite une autre affaire", () => {
+        const photo = { id: 'a', project_id: null, description: 'Intervention Durand - Borne 7 kW triphasée' };
+        expect(split([photo]).unsorted).toEqual([]);
+        expect(split([photo], ['Borne 7 kW']).unsorted).toEqual([]);
+        expect(split([photo], ['Borne 7 kW triphasée']).unsorted).toEqual(['a']);
     });
 });

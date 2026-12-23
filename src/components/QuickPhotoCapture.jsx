@@ -9,6 +9,7 @@ import { assertWithinQuota } from '../utils/storageQuota';
 import { useBurstCamera } from '../hooks/useBurstCamera';
 import { isNetworkError, isOffline } from '../utils/offlineSave';
 import { queuePhoto } from '../utils/photoOutbox';
+import { photoFolderForQuote } from '../utils/photoFolders';
 import { isFirstVisitLabel } from '../utils/photoCategory';
 
 /**
@@ -25,6 +26,8 @@ import { isFirstVisitLabel } from '../utils/photoCategory';
  *  - clientName    : nom affiché (facultatif)
  *  - contextLabel  : libellé de contexte enregistré en description (ex. titre du RDV)
  *  - projectId     : dossier photos du chantier où ranger les clichés (facultatif)
+ *  - quoteId       : devis du RDV (facultatif) : sans projectId, les photos vont
+ *                    dans le dossier de ce chantier, créé au besoin
  *  - onClose       : fermeture du modal
  *  - onUploaded    : callback(count) après upload réussi (facultatif)
  *  - defaultCategory : rubrique imposée à l'ouverture (facultatif). Sans elle,
@@ -37,7 +40,7 @@ const CATEGORIES = [
     { id: 'after', label: 'Après' },
 ];
 
-const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId = null, defaultCategory = null, onClose, onUploaded }) => {
+const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId = null, quoteId = null, defaultCategory = null, onClose, onUploaded }) => {
     const { user } = useAuth();
     // Appareil photo (un cliché, ré-appuyable) et galerie (sélection multiple)
     // séparés : capture + multiple sur un même input ne fait ni l'un ni l'autre
@@ -95,6 +98,21 @@ const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId 
         return () => clearTimeout(t);
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Dossier du chantier, cherché une seule fois, à la première photo. Un échec
+    // n'empêche pas d'enregistrer : la photo restera « à classer » dans l'affaire.
+    const folderRef = useRef(null);
+    const resolveFolder = async () => {
+        if (projectId || quoteId == null) return projectId;
+        folderRef.current ??= photoFolderForQuote({ userId: user.id, clientId, quoteId });
+        try {
+            return await folderRef.current;
+        } catch (err) {
+            folderRef.current = null;
+            console.error('Dossier photos du chantier introuvable :', err);
+            return null;
+        }
+    };
+
     async function processFiles(files) {
         if (!files.length) return;
         if (!clientId) {
@@ -131,13 +149,13 @@ const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId 
             }
 
             const description = contextLabel?.trim() || '';
+            const folderId = networkDown ? projectId : await resolveFolder();
             const inserted = [];
             const queued = [];
             for (const blob of compressed) {
                 const path = `${user.id}/${clientId}/${crypto.randomUUID()}.jpg`;
-                // projectId : dossier photos du chantier (fiche Affaire), sinon
-                // la photo reste rattachée au seul client.
-                const row = { user_id: user.id, client_id: clientId, category, description, ...(projectId ? { project_id: projectId } : {}) };
+                // Sans dossier de chantier, la photo reste rattachée au seul client.
+                const row = { user_id: user.id, client_id: clientId, category, description, ...(folderId ? { project_id: folderId } : {}) };
                 if (!networkDown) {
                     try {
                         const { error: uploadError } = await supabase.storage
@@ -164,7 +182,7 @@ const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId 
                         networkDown = true;
                     }
                 }
-                await queuePhoto({ path, blob, row });
+                await queuePhoto({ path, blob, row, quoteId: folderId ? null : quoteId });
                 queued.push({ id: path, url: URL.createObjectURL(blob), pending: true });
             }
 

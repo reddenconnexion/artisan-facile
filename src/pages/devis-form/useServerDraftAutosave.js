@@ -20,6 +20,7 @@ import { DRAFT_AUTOSAVE_DELAY_MS } from './draftAutosave';
  * @param {string|number} p.id          identifiant du devis en base
  * @param {() => object} p.buildPayload  colonnes à écrire (avec user_id)
  * @param {(row: object, ctx: { mounted: boolean }) => void} [p.onCreated]
+ * @param {(payload: object, id: string|number) => Promise<void>} [p.onUpdated]  après une mise à jour
  * @param {(error: Error) => void} [p.onError]
  */
 export function useServerDraftAutosave({
@@ -29,6 +30,7 @@ export function useServerDraftAutosave({
     id,
     buildPayload,
     onCreated,
+    onUpdated,
     onError,
     delay = DRAFT_AUTOSAVE_DELAY_MS,
 }) {
@@ -41,8 +43,8 @@ export function useServerDraftAutosave({
     // L'état initial (formulaire vide ou devis tout juste chargé) n'est pas
     // une modification : rien à enregistrer.
     const initialDataRef = useRef(formData);
-    const latest = useRef({ eligible, buildPayload, onCreated, onError });
-    latest.current = { eligible, buildPayload, onCreated, onError };
+    const latest = useRef({ eligible, buildPayload, onCreated, onUpdated, onError });
+    latest.current = { eligible, buildPayload, onCreated, onUpdated, onError };
     const [savedAt, setSavedAt] = useState(null);
 
     useEffect(() => {
@@ -73,6 +75,7 @@ export function useServerDraftAutosave({
             // Plus un brouillon en base (envoyé ailleurs) : on n'y touche pas.
             if (!data) return null;
             row = data;
+            await latest.current.onUpdated?.(payload, existingId);
         } else {
             const { data, error } = await supabase
                 .from('quotes')
