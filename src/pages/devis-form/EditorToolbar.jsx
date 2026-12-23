@@ -4,6 +4,7 @@ import AutoSaveIndicator from '../../components/AutoSaveIndicator';
 import { formatDateTime, formatViewedAt } from '../../utils/format';
 import EditorActionsMenu from './EditorActionsMenu';
 import { OverflowMenu } from '../../components/ui';
+import { defaultQuoteValidity } from './quoteHelpers';
 
 /**
  * Barre du haut de l'éditeur : retour, type de document, présence du
@@ -91,7 +92,7 @@ const EditorToolbar = ({
                                 toast.error(`La facture ${formData.invoice_number} a été émise et ne peut plus redevenir un devis. Créez un avoir pour l'annuler.`);
                                 return;
                             }
-                            setFormData(p => ({ ...p, type: 'quote' }));
+                            setFormData(p => ({ ...p, type: 'quote', valid_until: p.valid_until || defaultQuoteValidity() }));
                         }}
                         disabled={!!formData.invoice_number}
                         className={`px-3 py-1 text-sm font-medium rounded-md transition-all ${formData.invoice_number ? 'opacity-50 cursor-not-allowed ' : ''}${formData.type !== 'invoice'
@@ -103,7 +104,7 @@ const EditorToolbar = ({
                     </button>
                     <button
                         type="button"
-                        onClick={() => setFormData(p => ({ ...p, type: 'invoice' }))}
+                        onClick={() => setFormData(p => ({ ...p, type: 'invoice', valid_until: p.invoice_number ? p.valid_until : '' }))}
                         className={`px-3 py-1 text-sm font-medium rounded-md transition-all ${formData.type === 'invoice'
                             ? 'bg-white dark:bg-gray-900 text-green-600 shadow-sm'
                             : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'

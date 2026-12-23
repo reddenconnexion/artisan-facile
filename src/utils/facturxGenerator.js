@@ -127,7 +127,7 @@ export const generateFacturXXML = (devis, client, userProfile, options = {}) => 
     ? formatDate(devis.valid_until)
     : devis.paid_at
       ? formatDate(devis.paid_at)
-      : formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString());
+      : issueDate; // payable à réception, comme l'indique le PDF
   const currency = 'EUR';
   const includeTva = devis.include_tva !== false;
 

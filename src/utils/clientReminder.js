@@ -21,6 +21,8 @@ const BEFORE_DUE_WORDING = [
 const buildBeforeDueEmail = (invoice, { client, profile, settings }) => {
     const status = { level: 0, daysOverdue: 0, dueDate: invoiceDueDate(invoice) };
     const email = buildInvoiceReminderEmail(invoice, status, { client, profile, settings });
+    // Payable à réception et émise aujourd'hui : pas de date à annoncer.
+    if (!invoice.valid_until) return email;
     return {
         subject: email.subject,
         body: BEFORE_DUE_WORDING.reduce((text, [late, early]) => text.replace(late, early), email.body),
@@ -52,7 +54,12 @@ export const buildClientReminder = (doc, { profile, steps = [], hasSchedule = fa
             return {
                 ...buildBeforeDueEmail(doc, { client, profile, settings }),
                 label: 'Rappel avant échéance',
-                notice: [`Cette facture n'est pas encore en retard : échéance le ${formatDate(invoiceDueDate(doc))}.`, scheduleNotice].filter(Boolean).join(' '),
+                notice: [
+                    doc.valid_until
+                        ? `Cette facture n'est pas encore en retard : échéance le ${formatDate(invoiceDueDate(doc))}.`
+                        : "Cette facture vient d'être émise, payable à réception.",
+                    scheduleNotice,
+                ].filter(Boolean).join(' '),
                 // Ne compte pas dans la séquence des impayés : le premier
                 // rappel après l'échéance doit rester le rappel amiable.
                 count: already,
@@ -63,7 +70,9 @@ export const buildClientReminder = (doc, { profile, steps = [], hasSchedule = fa
             ...buildInvoiceReminderEmail(doc, status, { client, profile, settings }),
             label: status.label,
             notice: [
-                `En retard de ${status.daysOverdue} jour${status.daysOverdue > 1 ? 's' : ''}.`,
+                doc.valid_until
+                    ? `En retard de ${status.daysOverdue} jour${status.daysOverdue > 1 ? 's' : ''}.`
+                    : `Émise il y a ${status.daysOverdue} jour${status.daysOverdue > 1 ? 's' : ''}, payable à réception.`,
                 lastNotice,
                 scheduleNotice,
                 status.level === 2 ? 'Pour valoir preuve, envoyez aussi ce courrier en recommandé avec accusé de réception.' : null,

@@ -34,6 +34,7 @@ export const applyNavigationState = async (state, loadedClients, { setFormData, 
             client_id: fromReport.client_id || prev.client_id,
             title: fromReport.title || prev.title,
             type: 'invoice',
+            valid_until: '',
             status: 'draft',
             notes: fromReport.notes || prev.notes,
             items: fromReport.items?.length
