@@ -263,7 +263,7 @@ export function buildIssuedDocumentBody(
 
   const dueDate = quote.valid_until
     ? isoDate(quote.valid_until)
-    : isoDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString());
+    : isoDate(quote.date); // payable à réception, comme l'indique le PDF
 
   const invoiceLines = billable.length > 0
     ? billable.map((item, i) => {

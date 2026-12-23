@@ -146,6 +146,11 @@ export const DEFAULT_INVOICE_TEMPLATES = {
     },
 };
 
+// Facture sans échéance : elle est payable à réception, on ne cite donc pas de
+// date d'échéance que le client ne trouverait pas sur sa facture.
+const DUE_WORDING = 'arrivée à échéance le {echeance}';
+const ON_RECEIPT_WORDING = 'payable à réception';
+
 /** Modèle de l'artisan pour ce niveau de rappel, à défaut celui de l'appli. */
 export const invoiceTemplate = (kind, settings) => {
     const custom = settings?.invoice_templates?.[kind] || {};
@@ -179,9 +184,10 @@ export const buildInvoiceReminderEmail = (invoice, status, { client, profile, se
     };
     const kind = LEVEL_KINDS[Math.min(Math.max(status.level || 0, 0), LEVEL_KINDS.length - 1)];
     const tpl = invoiceTemplate(kind, settings);
+    const template = invoice.valid_until ? tpl.body : tpl.body.replace(DUE_WORDING, ON_RECEIPT_WORDING);
     const signature = ['Cordialement,', profile?.full_name, profile?.company_name].filter(Boolean).join('\n');
     return {
         subject: renderTemplate(tpl.subject, vars, INVOICE_OPTIONAL),
-        body: `${renderTemplate(tpl.body, vars, INVOICE_OPTIONAL)}\n\n${signature}`,
+        body: `${renderTemplate(template, vars, INVOICE_OPTIONAL)}\n\n${signature}`,
     };
 };

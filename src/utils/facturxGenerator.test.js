@@ -43,6 +43,8 @@ describe('generateFacturXXML', () => {
         expect(xml).toContain('<ram:URIID schemeID="0225">000000001</ram:URIID>');
         expect(tag(xml, 'SubjectCode')).not.toContain('BAR');
         expect(tag(xml, 'GrandTotalAmount')).toEqual(['160.00']);
+        // Sans échéance : payable à réception, donc à la date d'émission.
+        expect(xml).toMatch(/DueDateDateTime>[\s\S]*?20261220/);
     });
 
     it('avoir : type 381, référence à la facture d’origine, sans échéance', () => {

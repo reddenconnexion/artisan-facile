@@ -509,7 +509,8 @@ export function buildEnInvoice(
     issue_date: issueDate,
     type_code: typeCode,
     currency_code: 'EUR',
-    ...(isCreditNote ? {} : { payment_due_date: quote.valid_until ? isoDate(quote.valid_until) : isoDate(new Date(Date.now() + 30 * 864e5).toISOString()) }),
+    // Sans échéance, la facture est payable à réception, comme l'indique le PDF.
+    ...(isCreditNote ? {} : { payment_due_date: quote.valid_until ? isoDate(quote.valid_until) : issueDate }),
     notes,
     process_control: { business_process_type: 'S1', specification_identifier: 'urn:cen.eu:en16931:2017' },
     seller,

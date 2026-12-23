@@ -76,7 +76,7 @@ import QuoteTotalsPanel from './devis-form/QuoteTotalsPanel';
 import QuoteVersionsPanel from './devis-form/QuoteVersionsPanel';
 import { DISMISSED_HELPS_KEY, readDismissedHelps } from './devis-form/dismissedHelps';
 import { applyNavigationState } from './devis-form/navigationState';
-import { createInitialFormData, FOLLOW_UP_RESET, followUpResetOnInvoicing, isBlankItem, quoteRowToFormData, updateClientCRMStatus } from './devis-form/quoteHelpers';
+import { createInitialFormData, documentValidUntil, FOLLOW_UP_RESET, followUpResetOnInvoicing, isBlankItem, quoteRowToFormData, updateClientCRMStatus } from './devis-form/quoteHelpers';
 import { formatReservesBlock, proItemsToFormItems } from '../utils/quoteMethod';
 import { useCreditNote } from './devis-form/useCreditNote';
 import { useDepositActions } from './devis-form/useDepositActions';
@@ -1284,7 +1284,7 @@ const DevisForm = () => {
             title,
             work_object: formData.work_object || null,
             date: formData.date,
-            valid_until: formData.valid_until || null,
+            valid_until: documentValidUntil(formData),
             items: formData.items.map(i => ({
                 ...i,
                 quantity: parseFloat(i.quantity) || 0,
@@ -1453,6 +1453,7 @@ const DevisForm = () => {
                 setFormData(prev => ({
                     ...prev,
                     invoice_number: savedRow.invoice_number,
+                    valid_until: savedRow.valid_until || '',
                     follow_up_count: savedRow.follow_up_count || 0,
                     last_followup_at: savedRow.last_followup_at || null,
                 }));
@@ -2166,13 +2167,12 @@ const DevisForm = () => {
             // au moment de l'émission : on le récupère pour l'afficher et le
             // reporter sur le PDF généré dans la foulée.
             // Une facture est datée du jour de son émission, pas de la date du
-            // devis d'origine (numérotation FAC-AAAA-NNNN chronologique) ; son
-            // échéance de paiement repart de cette date (30 jours par défaut).
+            // devis d'origine (numérotation FAC-AAAA-NNNN chronologique), et payable
+            // à réception : la validité du devis ne devient pas une échéance.
             const today = new Date().toISOString().split('T')[0];
-            const dueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
             const { data: converted, error } = await supabase
                 .from('quotes')
-                .update({ status: 'accepted', type: 'invoice', date: today, valid_until: dueDate, ...FOLLOW_UP_RESET })
+                .update({ status: 'accepted', type: 'invoice', date: today, valid_until: null, ...FOLLOW_UP_RESET })
                 .eq('id', id)
                 .select('invoice_number')
                 .single();
@@ -2180,7 +2180,7 @@ const DevisForm = () => {
             if (error) throw error;
 
             const invoiceNumber = converted?.invoice_number || null;
-            setFormData(prev => ({ ...prev, status: 'accepted', type: 'invoice', invoice_number: invoiceNumber, date: today, valid_until: dueDate, ...FOLLOW_UP_RESET }));
+            setFormData(prev => ({ ...prev, status: 'accepted', type: 'invoice', invoice_number: invoiceNumber, date: today, valid_until: '', ...FOLLOW_UP_RESET }));
             setInitialStatus('accepted');
             toast.success(`Facture${invoiceNumber ? ` ${invoiceNumber}` : ''} créée`);
             invalidateQuotes();

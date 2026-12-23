@@ -26,7 +26,7 @@ export const createInitialFormData = () => ({
     token_revoked: false,
     signature_suspended_at: null,
     date: new Date().toISOString().split('T')[0],
-    valid_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    valid_until: defaultQuoteValidity(),
     items: [
         { id: 1, description: '', quantity: 1, price: 0, buying_price: 0, type: 'service' }
     ],
@@ -73,7 +73,7 @@ export const quoteRowToFormData = (data) => ({
     signed_at: data.signed_at || null,
     bon_pour_accord: data.bon_pour_accord || null,
     date: data.date,
-    valid_until: data.valid_until || '',
+    valid_until: documentValidUntil(data) || '',
     items: (data.items || []).map(i => ({ ...i, buying_price: i.buying_price || 0, type: i.type || 'service' })) || [],
     notes: data.notes || '',
     content_en: data.content_en || null,
@@ -135,6 +135,21 @@ export const updateClientCRMStatus = async (clientId, quoteStatus) => {
         }
     }
 };
+
+/** Validité par défaut d'un devis : 30 jours. */
+export function defaultQuoteValidity() {
+    return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+}
+
+/**
+ * `valid_until` à enregistrer. Une facture est payable à réception : la
+ * validité du devis (champ masqué sur une facture) ne doit pas devenir une
+ * échéance de paiement. Une facture déjà numérotée garde l'échéance annoncée
+ * au client.
+ */
+export function documentValidUntil(doc) {
+    return doc?.type === 'invoice' && !doc.invoice_number ? null : doc?.valid_until || null;
+}
 
 /** Compteur de relances remis à zéro. */
 export const FOLLOW_UP_RESET = { follow_up_count: 0, last_followup_at: null };
