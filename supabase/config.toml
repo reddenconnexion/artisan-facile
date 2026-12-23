@@ -78,3 +78,7 @@ verify_jwt = false
 # la signature Stripe (STRIPE_CONNECT_WEBHOOK_SECRET).
 [functions.stripe-connect-webhook]
 verify_jwt = false
+
+[functions.price-compare]
+# Comparateur de prix web (formule Pro) : appel depuis l'appli, utilisateur connecté.
+verify_jwt = true

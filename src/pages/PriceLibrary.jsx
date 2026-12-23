@@ -8,7 +8,7 @@ import { useUserProfile } from '../hooks/useDataCache';
 import RealtimeStatusBadge from '../components/RealtimeStatusBadge';
 import MarginCoefficientSetting from '../components/MarginCoefficientSetting';
 import { toast } from 'sonner';
-import { Plus, Upload, Download, Trash2, Search, FileSpreadsheet, X, Save, Pencil, BookOpen, ChevronDown, Zap, RefreshCw, Clock, Hammer } from 'lucide-react';
+import { Plus, Upload, Download, Trash2, Search, FileSpreadsheet, X, Save, Pencil, BookOpen, ChevronDown, Zap, RefreshCw, Clock, Hammer, Globe } from 'lucide-react';
 import Papa from 'papaparse';
 import { readSheet } from 'read-excel-file/browser';
 import { exportToCSV } from '../utils/csvExport';
@@ -18,6 +18,8 @@ import { buildOuvrageRows, ouvragePrice, ouvragePriceUpdates, parseHourlyRate } 
 import { OUVRAGES_ELECTRICITE } from '../constants/ouvragesElectricite';
 import { filterLibrary, libraryCategories, sortLibrary, LIBRARY_SORTS } from '../utils/priceLibraryFilter';
 import { tradeLibraryOptions, tradeLibraryRows } from '../utils/tradeLibraryRows';
+import { compareBlocker, BLOCKER_MESSAGES } from '../utils/priceCompare';
+import PriceCompareModal from '../components/PriceCompareModal';
 
 const EMPTY_ITEM = {
     description: '',
@@ -70,6 +72,18 @@ const PriceLibrary = () => {
     // Coefficient de marge par défaut (Profil → Personnalisation du contexte).
     // 0 = non configuré : aucun pré-remplissage du prix de vente.
     const { data: profile } = useUserProfile();
+    const [compareItem, setCompareItem] = useState(null);
+    // « Chercher moins cher » : visible sur les articles à référence des métiers
+    // couverts ; hors formule Pro, le bouton explique comment l'obtenir.
+    const canShowCompare = (item) => Boolean(item.reference) && compareBlocker(profile?.plan, profile?.trade, item.reference) !== 'trade';
+    const openCompare = (item) => {
+        const blocker = compareBlocker(profile?.plan, profile?.trade, item.reference);
+        if (blocker) {
+            toast.info(BLOCKER_MESSAGES[blocker]);
+            return;
+        }
+        setCompareItem(item);
+    };
     const coefficient = parseFloat(profile?.default_margin_coefficient) || 0;
     const hourlyRate = parseHourlyRate(profile?.ai_hourly_rate);
     const rates = { hourlyRate, marginCoef: coefficient };
@@ -614,8 +628,21 @@ const PriceLibrary = () => {
                                         )}
                                         {item.supplier && <span>{item.supplier}</span>}
                                         {item.reference && <span className="text-blue-600 font-mono">Réf: {item.reference}</span>}
+                                        {item.web_check?.best_price != null && (
+                                            <span className="text-emerald-600 dark:text-emerald-400">Web {item.web_check.best_price.toFixed(2)} €</span>
+                                        )}
                                     </div>
                                     <div className="shrink-0 flex items-center -mr-2">
+                                        {canShowCompare(item) && (
+                                            <button
+                                                onClick={() => openCompare(item)}
+                                                aria-label={`Chercher moins cher : ${item.description}`}
+                                                title="Chercher moins cher sur le web"
+                                                className="w-11 h-11 flex items-center justify-center rounded-full text-gray-400 active:bg-emerald-50 dark:active:bg-emerald-900/20 active:text-emerald-600"
+                                            >
+                                                <Globe className="w-[18px] h-[18px]" />
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => handleEdit(item)}
                                             aria-label={`Modifier ${item.description}`}
@@ -700,6 +727,9 @@ const PriceLibrary = () => {
                                             {item.buying_price > 0 ? (
                                                 <div>
                                                     <span>{item.buying_price.toFixed(2)} €</span>
+                                                    {item.web_check?.best_price != null && (
+                                                        <div className="text-xs text-emerald-600 dark:text-emerald-400">web {item.web_check.best_price.toFixed(2)} €</div>
+                                                    )}
                                                     {item.price > 0 && (
                                                         <div className="text-xs text-emerald-600 dark:text-emerald-400">
                                                             marge {Math.round(((item.price - item.buying_price) / item.price) * 100)} %
@@ -713,7 +743,17 @@ const PriceLibrary = () => {
                                         <td className="px-6 py-4 text-right text-gray-900 dark:text-white font-medium">
                                             {item.price.toFixed(2)} € <span className="text-gray-400 text-sm font-normal">/ {item.unit}</span>
                                         </td>
-                                        <td className="px-6 py-4 text-right">
+                                        <td className="px-6 py-4 text-right whitespace-nowrap">
+                                            {canShowCompare(item) && (
+                                                <button
+                                                    onClick={() => openCompare(item)}
+                                                    aria-label={`Chercher moins cher : ${item.description}`}
+                                                    title="Chercher moins cher sur le web"
+                                                    className="text-gray-400 hover:text-emerald-600 p-1 rounded hover:bg-emerald-50 dark:hover:bg-emerald-900/20 mr-2"
+                                                >
+                                                    <Globe className="w-4 h-4" />
+                                                </button>
+                                            )}
                                             <button
                                                 onClick={() => handleEdit(item)}
                                                 className="text-gray-400 hover:text-blue-600 p-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/20 mr-2"
@@ -734,6 +774,15 @@ const PriceLibrary = () => {
                     </table>
                 </div>
             </div>
+
+            {compareItem && (
+                <PriceCompareModal
+                    item={compareItem}
+                    coefficient={profile?.default_margin_coefficient}
+                    onClose={() => setCompareItem(null)}
+                    onUpdated={fetchItems}
+                />
+            )}
 
             {/* Import Modal */}
             {showImportModal && (
