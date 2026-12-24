@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
     estimatedHoursFromItems,
+    groupBySameClient,
+    splitEntry,
     formatHours,
     elapsedSeconds,
     secondsToHours,
@@ -363,5 +365,54 @@ describe('correctionCoefficients — par type de chantier', () => {
         expect(chantierTypeOrDefault(null)).toBe('renovation_partielle');
         expect(chantierTypeOrDefault('')).toBe('renovation_partielle');
         expect(chantierTypeOrDefault('depannage')).toBe('depannage');
+    });
+});
+
+describe('plusieurs devis dans la même journée', () => {
+    it('enchaîne deux pointages au même instant', () => {
+        const at = Date.parse('2026-12-24T10:15:30Z');
+        startClock({ quoteId: 1 });
+        setClockWorkBlock('tableau');
+        startClock({ quoteId: 2, startedAt: at });
+        expect(getRunningClock()).toMatchObject({ quoteId: 2, startedAt: '2026-12-24T10:15:30.000Z', workBlock: null });
+    });
+
+    it('propose les chantiers du même client en premier, sans doublon ni chantier en cours', () => {
+        const current = { id: 1, client_id: 5, client_name: 'Durand' };
+        const quotes = [
+            { id: 3, client_id: 9, client_name: 'Durand' }, // homonyme
+            { id: 2, client_id: 5, client_name: 'M. Durand' },
+            current,
+            { id: 2, client_id: 5 },
+            { id: 4, client_id: null, client_name: ' durand ' },
+        ];
+        const { sameClient, others } = groupBySameClient(quotes, current);
+        expect(sameClient.map(q => q.id)).toEqual([2, 4]);
+        expect(others.map(q => q.id)).toEqual([3]);
+        expect(groupBySameClient([{ id: 1, client_name: '' }], { id: null }).others).toHaveLength(1);
+    });
+
+    const entry = { id: 10, quote_id: 1, hours_spent: '7.10', date: '2026-12-23', notes: 'Pointage 08:00 → 15:06', work_block: 'cables' };
+
+    it('répartit un pointage sans changer le total', () => {
+        const res = splitEntry(entry, [
+            { quoteId: '2', hours: 2.33, workBlock: 'tableau' },
+            { quoteId: '3', hours: 1.1 },
+        ]);
+        expect(res.error).toBeNull();
+        expect(res.remaining).toBe(3.67);
+        expect(res.added).toEqual([
+            { quote_id: 2, hours_spent: 2.33, date: '2026-12-23', notes: entry.notes, work_block: 'tableau', reconstructed: true },
+            { quote_id: 3, hours_spent: 1.1, date: '2026-12-23', notes: entry.notes, work_block: null, reconstructed: true },
+        ]);
+    });
+
+    it('refuse une répartition incomplète, en double ou trop grande', () => {
+        expect(splitEntry(entry, []).error).toBe('invalid');
+        expect(splitEntry(entry, [{ quoteId: '', hours: 1 }]).error).toBe('invalid');
+        expect(splitEntry(entry, [{ quoteId: 2, hours: null }]).error).toBe('invalid');
+        expect(splitEntry(entry, [{ quoteId: 2, hours: 1 }, { quoteId: '2', hours: 1 }]).error).toBe('duplicate');
+        expect(splitEntry(entry, [{ quoteId: 1, hours: 1, workBlock: 'cables' }]).error).toBe('duplicate');
+        expect(splitEntry(entry, [{ quoteId: 2, hours: 7.1 }]).error).toBe('too_much');
     });
 });
