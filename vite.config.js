@@ -64,6 +64,9 @@ export default defineConfig({
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 5000000,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Images réservées aux moteurs de recherche et aux partages : inutile de
+        // les télécharger sur le téléphone.
+        globIgnores: ['images/quote_mockup.png', 'images/og-preview.png', 'logo-transparent.*'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/, /^\/auth/, /supabase/],
         runtimeCaching: [
@@ -178,18 +181,14 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          // Bibliothèques PDF (très lourdes)
-          pdfjs: ['pdfjs-dist'],
-          pdfgen: ['jspdf', 'jspdf-autotable', 'pdf-lib'],
-          mammoth: ['mammoth'],
-          // Graphiques
-          charts: ['recharts'],
+          // Ne pas forcer ici les bibliothèques lourdes (PDF, graphiques) :
+          // Rollup range alors du code commun dans leur fichier, et toute
+          // l'appli se met à les charger dès l'ouverture. Importées à la
+          // demande, elles ont déjà leur propre fichier.
           // Utilitaires
           dateFns: ['date-fns'],
           // React Query
-          query: ['@tanstack/react-query'],
-          // Autres
-          excelReader: ['read-excel-file/browser']
+          query: ['@tanstack/react-query']
         }
       }
     }

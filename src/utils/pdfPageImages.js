@@ -1,12 +1,17 @@
-import * as pdfjsLib from 'pdfjs-dist';
+import { importRetry } from './importRetry';
+
+// pdf.js est lourd : chargé seulement quand on ouvre un PDF.
+const loadPdfjs = async () => {
+    const pdfjsLib = await importRetry(() => import('pdfjs-dist'));
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+    return pdfjsLib;
+};
 
 // Rendu d'un PDF (blob) en images de pages, pour les navigateurs qui
 // n'affichent pas les PDF blob: dans une <iframe> : iOS/iPadOS (qui ne rend
 // que la première page, y compris sur iPad qui se déclare comme un Mac) et
 // certaines versions d'Android Chrome. Utilisé par le lien public /q/:token
 // et par l'aperçu avant envoi par email.
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
 /** Appareil iOS/iPadOS — l'iframe n'y affiche que la première page du PDF. */
 export const isIosLikeDevice = () =>
@@ -34,6 +39,8 @@ export const isIosLikeDevice = () =>
  */
 export const renderPdfBlobToPageImages = async (pdfBlob, isCancelled = () => false, onPage = null) => {
     const arrayBuffer = await pdfBlob.arrayBuffer();
+    if (isCancelled()) return [];
+    const pdfjsLib = await loadPdfjs();
     if (isCancelled()) return [];
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);

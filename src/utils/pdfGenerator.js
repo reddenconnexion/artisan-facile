@@ -7,5 +7,18 @@
 //   - reportPdf.js  : rapports d'intervention ;
 //   - i18n.js, logo.js : libellés traduits et logo arrondi, partagés.
 
-export { generateDevisPDF } from './pdf/quotePdf';
-export { generateInterventionReportPDF } from './pdf/reportPdf';
+//
+// Les bibliothèques PDF (plus de 300 Ko compressés) ne sont chargées qu'au
+// premier document produit, pour ne pas ralentir l'ouverture de l'appli.
+
+import { importRetry } from './importRetry';
+
+const loadQuotePdf = () => importRetry(() => import('./pdf/quotePdf'));
+const loadReportPdf = () => importRetry(() => import('./pdf/reportPdf'));
+
+export const generateDevisPDF = async (...args) => (await loadQuotePdf()).generateDevisPDF(...args);
+export const generateInterventionReportPDF = async (...args) =>
+    (await loadReportPdf()).generateInterventionReportPDF(...args);
+
+/** Commence le téléchargement en avance, sur un écran qui va produire un PDF. */
+export const preloadQuotePdf = () => { loadQuotePdf().catch(() => {}); };

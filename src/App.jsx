@@ -10,6 +10,7 @@ import Layout from './layouts/Layout';
 import ReloadPrompt from './components/ReloadPrompt';
 import OfflineBanner from './components/OfflineBanner';
 import OfflineSync from './components/OfflineSync';
+import StaleDataNotice from './components/StaleDataNotice';
 import { PwaUpdateProvider } from './context/PwaUpdateContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import ContentPage from './pages/ContentPage';
@@ -104,15 +105,34 @@ const isWorkerOrAssetCache = (name) =>
   name.includes('runtime');
 
 const CHUNK_IMPORT_TIMEOUT_MS = 10000;
+// Réseau faible : on laisse à la page le temps d'arriver.
+const SLOW_CHUNK_IMPORT_TIMEOUT_MS = 60000;
 const RECOVERY_FLAG = 'lazy_retry_recovery_attempted';
 
-const importWithTimeout = (importFn) =>
+const importWithTimeout = (importFn, timeoutMs = CHUNK_IMPORT_TIMEOUT_MS) =>
   Promise.race([
     importFn(),
     new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('chunk import timed out')), CHUNK_IMPORT_TIMEOUT_MS)
+      setTimeout(() => reject(new Error('chunk import timed out')), timeoutMs)
     ),
   ]);
+
+// Le réseau répond-il vite ? L'adresse, unique, n'est jamais servie par le
+// service worker. Sans réponse rapide, c'est la réception qui est en cause, pas
+// le cache : le vider obligerait à tout retélécharger, au pire moment.
+const isNetworkFast = async () => {
+  if (!navigator.onLine) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(`/robots.txt?probe=${Date.now()}`, { cache: 'no-store', signal: controller.signal });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const purgeServiceWorkerAssets = async () => {
   if ('caches' in window) {
@@ -146,6 +166,10 @@ const hardRecovery = async () => {
 const lazyWithRetry = (importFn) => {
   return lazy(() =>
     importWithTimeout(importFn).catch(async (err) => {
+      if (!(await isNetworkFast())) {
+        console.warn('[lazyWithRetry] réseau faible, nouvel essai sans vider le cache :', err);
+        return importWithTimeout(importFn, SLOW_CHUNK_IMPORT_TIMEOUT_MS);
+      }
       console.warn('[lazyWithRetry] chunk import failed, purging SW caches:', err);
       await purgeServiceWorkerAssets();
       try {
@@ -256,6 +280,7 @@ function App() {
         <ReloadPrompt />
         <OfflineBanner />
         <OfflineSync />
+        <StaleDataNotice />
         <BrowserRouter>
           <Suspense fallback={<PageLoader />}>
             <Routes>
