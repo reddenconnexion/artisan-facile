@@ -1,15 +1,21 @@
 import { ArrowLeft, Save, Send } from 'lucide-react';
+import QuoteSuggestions from './QuoteSuggestions';
 
 /**
  * Éditeur plein écran de la description d'une ligne (mobile).
  */
 export const FullScreenItemEditor = ({
     applyLibraryItem,
+    applySuggestedBlock,
+    applySuggestedLine,
     item,
     priceLibrary,
     setFullScreenEditItem,
+    suggestFor,
     updateItem,
 }) => {
+    const suggestions = suggestFor(item);
+    const hasSuggestions = suggestions.blocks.length + suggestions.lines.length > 0;
     return (
         <div className="fixed inset-0 z-[100] bg-white dark:bg-gray-900 flex flex-col animate-in slide-in-from-bottom duration-200">
             {/* --- Items Table --- */}
@@ -35,10 +41,16 @@ export const FullScreenItemEditor = ({
                     lib.description.toLowerCase().includes((item.description || '').toLowerCase())
                 ).slice(0, 10);
 
-                if (matches.length > 0) {
+                if (matches.length > 0 || hasSuggestions) {
                     return (
                         <div className="bg-blue-50/50 border-b border-blue-100 overflow-x-auto">
-                            <div className="flex p-3 gap-3">
+                            <div className="flex items-start p-3 gap-3">
+                                <QuoteSuggestions
+                                    suggestions={suggestions}
+                                    onPickBlock={(block, adjusted) => { applySuggestedBlock(item.id, block, adjusted); setFullScreenEditItem(null); }}
+                                    onPickLine={(line) => { applySuggestedLine(item.id, line); setFullScreenEditItem(null); }}
+                                    itemClass="flex-shrink-0 w-72 bg-white dark:bg-gray-900 border border-blue-200 dark:border-blue-900 rounded-lg px-4 py-2 text-sm shadow-sm"
+                                />
                                 {matches.map(lib => (
                                     <button
                                         key={lib.id}

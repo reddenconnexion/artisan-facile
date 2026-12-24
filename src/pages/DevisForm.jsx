@@ -39,6 +39,8 @@ import LegalMentionsModal from '../components/LegalMentionsModal';
 import { registerWeakSignal, openFeedback } from '../utils/weakSignals';
 import { usePaymentMethodPrompt } from '../hooks/usePaymentMethodPrompt';
 import { useQuoteMargin } from '../hooks/useQuoteMargin';
+import { useQuoteSuggestions } from '../hooks/useQuoteSuggestions';
+import { insertBlock } from '../utils/quoteSuggestions';
 import { useAvenantLogic } from '../hooks/useAvenantLogic';
 import { useQuoteSignature } from '../hooks/useQuoteSignature';
 import { usePushNotifications } from '../hooks/usePushNotifications';
@@ -1127,6 +1129,42 @@ const DevisForm = () => {
         }));
     };
 
+    // Reprend une ligne d'un ancien devis : prix, quantité, unité et coût.
+    const applySuggestedLine = (itemId, line) => {
+        setFocusedInput(null);
+        setFormData(prev => ({
+            ...prev,
+            items: prev.items.map(item => (item.id === itemId ? { ...item, ...line } : item)),
+        }));
+    };
+
+    // Remplace la ligne en cours par un bloc de travaux d'un ancien devis.
+    const applySuggestedBlock = (itemId, block, adjusted) => {
+        const original = formData.items.find(item => item.id === itemId);
+        if (!original) return;
+        const startId = Date.now();
+        const insert = (items) => insertBlock(items, itemId, block, { adjusted, startId });
+        const known = new Set(formData.items.map(item => item.id));
+        const addedIds = new Set(insert(formData.items).map(item => item.id).filter(id => !known.has(id)));
+        setFocusedInput(null);
+        setFormData(prev => ({ ...prev, items: insert(prev.items) }));
+        toast(`${block.lineCount} lignes reprises du devis ${block.number}`, {
+            description: 'Adaptez les quantités à ce chantier.',
+            duration: 8000,
+            action: {
+                label: 'Annuler',
+                // Ne retire que le bloc : ce qui a été modifié ailleurs reste.
+                onClick: () => setFormData(prev => {
+                    const at = prev.items.findIndex(item => addedIds.has(item.id));
+                    if (at === -1) return prev;
+                    const items = prev.items.filter(item => !addedIds.has(item.id));
+                    if (!items.some(item => item.id === itemId)) items.splice(at, 0, original);
+                    return { ...prev, items };
+                }),
+            },
+        });
+    };
+
     // Toggling option_group_required affects every item in the same group, so
     // they stay consistent (the public client view reads this flag from the
     // first item of the group).
@@ -1255,6 +1293,11 @@ const DevisForm = () => {
         formData,
         subtotal,
         laborCostRate: userProfile?.labor_cost_rate,
+    });
+    const suggestFor = useQuoteSuggestions({
+        enabled: !['accepted', 'billed', 'paid', 'cancelled'].includes(formData.status) && !formData.is_external,
+        quoteId: id,
+        userProfile,
     });
 
     // Suggestion d'OTP à la signature : activée par défaut au-delà de 3000 €
@@ -2611,6 +2654,8 @@ const DevisForm = () => {
                             <QuoteItemRow
                                 key={item.id}
                                 applyLibraryItem={applyLibraryItem}
+                                applySuggestedBlock={applySuggestedBlock}
+                                applySuggestedLine={applySuggestedLine}
                                 focusedInput={focusedInput}
                                 formData={formData}
                                 index={index}
@@ -2630,6 +2675,7 @@ const DevisForm = () => {
                                 setLineMenuId={setLineMenuId}
                                 setOptionGroupRequired={setOptionGroupRequired}
                                 setShowCalculator={setShowCalculator}
+                                suggestFor={suggestFor}
                                 updateItem={updateItem}
                                 userProfile={userProfile}
                             />
@@ -2871,9 +2917,12 @@ const DevisForm = () => {
                         return (
                             <FullScreenItemEditor
                                 applyLibraryItem={applyLibraryItem}
+                                applySuggestedBlock={applySuggestedBlock}
+                                applySuggestedLine={applySuggestedLine}
                                 item={item}
                                 priceLibrary={priceLibrary}
                                 setFullScreenEditItem={setFullScreenEditItem}
+                                suggestFor={suggestFor}
                                 updateItem={updateItem}
                             />
                         );

@@ -4,6 +4,7 @@ import { isPerUnit } from '../../utils/clientView';
 import LineInternalDetail from '../../components/LineInternalDetail';
 import { lineComponents } from '../../utils/quoteInternalDetail';
 import LineMenuItem from './LineMenuItem';
+import QuoteSuggestions from './QuoteSuggestions';
 import { autoGrow } from './quoteHelpers';
 
 /**
@@ -12,6 +13,8 @@ import { autoGrow } from './quoteHelpers';
  */
 const QuoteItemRow = ({
     applyLibraryItem,
+    applySuggestedBlock,
+    applySuggestedLine,
     focusedInput,
     formData,
     index,
@@ -31,13 +34,58 @@ const QuoteItemRow = ({
     setLineMenuId,
     setOptionGroupRequired,
     setShowCalculator,
+    suggestFor,
     updateItem,
     userProfile,
 }) => {
+    const isFocused = focusedInput === `item-${item.id}` && !isLocked;
+    // Un titre qui a déjà ses lignes n'est plus à remplir.
+    const nextItem = formData.items[index + 1];
+    const isFilledSection = item.type === 'section' && !!nextItem && nextItem.type !== 'section';
+    const suggestions = isFocused && !isFilledSection ? suggestFor(item) : null;
+    const hasSuggestions = !!suggestions && suggestions.blocks.length + suggestions.lines.length > 0;
+    const typed = (item.description || '').toLowerCase();
+    const libraryMatches = isFocused && item.type !== 'section' && typed.length > 1
+        && !priceLibrary.some(p => p.description === item.description)
+        ? priceLibrary.filter(lib => lib.description.toLowerCase().includes(typed)).slice(0, hasSuggestions ? 3 : 5)
+        : [];
+    // Échap ferme les propositions ; elles reviennent en recliquant la ligne.
+    const closeOnEscape = (e) => { if (e.key === 'Escape') setFocusedInput(null); };
+    const reopenOnClick = (e) => { if (document.activeElement === e.target) setFocusedInput(`item-${item.id}`); };
+    const suggestionPanel = (hasSuggestions || libraryMatches.length > 0) && (
+        // preventDefault : garder le curseur dans le champ pendant le clic.
+        <div
+            className="absolute z-20 top-full left-0 w-full lg:min-w-[34rem] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-lg rounded-b-lg mt-1 max-h-96 overflow-y-auto"
+            onMouseDown={(e) => e.preventDefault()}
+        >
+            {hasSuggestions && (
+                <>
+                    <div className="px-4 pt-2 pb-1 text-xs text-gray-500 dark:text-gray-400">Déjà dans vos devis</div>
+                    <QuoteSuggestions
+                        suggestions={suggestions}
+                        onPickBlock={(block, adjusted) => applySuggestedBlock(item.id, block, adjusted)}
+                        onPickLine={(line) => applySuggestedLine(item.id, line)}
+                        itemClass="w-full px-4 py-2 text-sm border-b border-gray-100 dark:border-gray-800 last:border-0"
+                    />
+                </>
+            )}
+            {libraryMatches.map(lib => (
+                <button
+                    key={lib.id}
+                    type="button"
+                    className="block w-full text-left px-4 py-2 hover:bg-blue-50 dark:hover:bg-blue-900/20 text-sm border-b border-gray-50 last:border-0"
+                    onClick={() => applyLibraryItem(item.id, lib, { withDescription: true })}
+                >
+                    <span className="font-medium text-gray-900 dark:text-white">{lib.description}</span>
+                    <span className="text-gray-500 dark:text-gray-400 ml-2 text-xs">{lib.price} €</span>
+                </button>
+            ))}
+        </div>
+    );
     return (
         <React.Fragment key={item.id}>
         {item.type === 'section' ? (
-            <div key={item.id} className="flex items-center gap-2 pt-2 pb-1 border-b-2 border-blue-200">
+            <div key={item.id} className="relative flex items-center gap-2 pt-2 pb-1 border-b-2 border-blue-200">
                 <Layers className="w-4 h-4 text-blue-500 shrink-0" />
                 <input
                     type="text"
@@ -45,8 +93,13 @@ const QuoteItemRow = ({
                     className="flex-1 px-3 py-1.5 text-sm font-semibold border-0 border-b border-blue-300 focus:outline-none focus:border-ios bg-transparent text-blue-700 dark:text-blue-300 placeholder-blue-300"
                     value={item.description}
                     onChange={(e) => updateItem(item.id, 'description', e.target.value)}
+                    onFocus={() => setFocusedInput(`item-${item.id}`)}
+                    onBlur={() => setFocusedInput(null)}
+                    onClick={reopenOnClick}
+                    onKeyDown={closeOnEscape}
                     disabled={isLocked}
                 />
+                {suggestionPanel}
                 <div className="flex gap-1">
                     <button
                         type="button"
@@ -132,38 +185,16 @@ const QuoteItemRow = ({
                                 // Revient à la hauteur compacte (2 lignes) une fois
                                 // la ligne désélectionnée pour garder la liste lisible.
                                 e.target.style.height = '';
-                                setTimeout(() => setFocusedInput(null), 200);
+                                setFocusedInput(null);
                             }}
+                            onClick={reopenOnClick}
+                            onKeyDown={closeOnEscape}
                             required
                             disabled={isLocked}
                         />
 
-                        {/* Custom Suggestions (Price Library) */}
-                        {focusedInput === `item-${item.id}` && item.description && item.description.length > 1 && !priceLibrary.some(p => p.description === item.description) && (
-                            (() => {
-                                const matches = priceLibrary.filter(lib =>
-                                    lib.description.toLowerCase().includes(item.description.toLowerCase())
-                                ).slice(0, 5);
-
-                                if (matches.length === 0) return null;
-
-                                return (
-                                    <div className="absolute z-20 w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-lg rounded-b-lg mt-1 overflow-hidden">
-                                        {matches.map(lib => (
-                                            <button
-                                                key={lib.id}
-                                                type="button"
-                                                className="block w-full text-left px-4 py-2 hover:bg-blue-50 dark:hover:bg-blue-900/20 text-sm border-b border-gray-50 last:border-0"
-                                                onClick={() => applyLibraryItem(item.id, lib, { withDescription: true })}
-                                            >
-                                                <span className="font-medium text-gray-900 dark:text-white">{lib.description}</span>
-                                                <span className="text-gray-500 dark:text-gray-400 ml-2 text-xs">{lib.price} €</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                );
-                            })()
-                        )}
+                        {/* Devis déjà faits, puis Bibliothèque de prix */}
+                        {suggestionPanel}
 
                         <button
                             type="button"

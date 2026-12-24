@@ -13,7 +13,7 @@ import PlannedHoursInput from '../components/PlannedHoursInput';
 import TimeClockWidget from '../components/TimeClockWidget';
 import { exportToCSV } from '../utils/csvExport';
 import {
-    chantierHours, chantierRootId, formatHours, hoursToInput, laborProfitability,
+    chantierHours, chantierRootId, isChantierDone, formatHours, hoursToInput, laborProfitability,
     parseHoursInput, startOfWeek, weekDays, toDateString,
     WORK_BLOCKS, normalizeWorkBlock, workBlockLabel, hoursByWorkBlock, hoursGapPercent,
     CHANTIER_TYPES, normalizeChantierType, chantierTypeOrDefault, correctionCoefficients, MIN_CHANTIERS_FOR_COEFFICIENT,
@@ -26,10 +26,6 @@ const QUOTE_FIELDS = 'id, title, client_name, total_ht, items, work_stage, type,
 
 // Statuts d'un devis signé : ses chantiers comptent pour les coefficients.
 const SIGNED_STATUSES = ['accepted', 'billed', 'paid'];
-
-// Un chantier compte pour les coefficients une fois terminé : avant, toutes
-// ses heures ne sont pas encore pointées.
-const isChantierDone = (q) => q.work_stage === 'completed' || q.status === 'paid';
 
 const formatCoefficient = (c) => `×${c.toFixed(2).replace('.', ',')}`;
 
