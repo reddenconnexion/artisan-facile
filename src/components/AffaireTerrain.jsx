@@ -23,6 +23,7 @@ import QuickPhotoCapture from './QuickPhotoCapture';
 import UnsortedPhotos from './UnsortedPhotos';
 import { ensurePhotoFolder, movePhotosToFolder } from '../utils/photoFolders';
 import { PHOTOS_SYNCED_EVENT } from '../utils/photoOutbox';
+import { useQueuedPhotos } from '../hooks/useQueuedPhotos';
 
 const PHOTO_PREVIEW = 8;
 
@@ -59,6 +60,7 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
     const clientId = quote?.client_id ?? null;
     const clientName = quote?.clients?.name || quote?.client_name || 'Client';
 
+    const { srcOf } = useQueuedPhotos();
     const [data, setData] = useState(null);
     const [lightboxIndex, setLightboxIndex] = useState(null);
     const [photoFolderId, setPhotoFolderId] = useState(null);
@@ -312,7 +314,7 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
                                 className="aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800"
                                 aria-label={`Ouvrir la photo ${i + 1}`}
                             >
-                                <img src={p.photo_url} alt="" loading="lazy" className="w-full h-full object-cover" />
+                                <img src={srcOf(p.photo_url)} alt="" loading="lazy" className="w-full h-full object-cover" />
                             </button>
                         ))}
                     </div>
@@ -435,7 +437,7 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
             )}
 
             <PhotoLightbox
-                photos={photos.map(p => ({ src: p.photo_url, name: p.description || '', caption: p.description || '' }))}
+                photos={photos.map(p => ({ src: srcOf(p.photo_url), name: p.description || '', caption: p.description || '' }))}
                 index={lightboxIndex}
                 onIndexChange={setLightboxIndex}
                 onRotate={handleRotatePhoto}

@@ -5,11 +5,9 @@ import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { validateFiles, UPLOAD_PRESETS } from '../utils/uploadValidation';
 import { compressImageFile } from '../utils/mediaConverters';
-import { assertWithinQuota } from '../utils/storageQuota';
 import { useBurstCamera } from '../hooks/useBurstCamera';
-import { isNetworkError, isOffline } from '../utils/offlineSave';
-import { queuePhoto } from '../utils/photoOutbox';
-import { photoFolderForQuote } from '../utils/photoFolders';
+import { queuedPhotosMessage, savePhotos } from '../utils/photoOutbox';
+import { useQueuedPhotos } from '../hooks/useQueuedPhotos';
 import { isFirstVisitLabel } from '../utils/photoCategory';
 
 /**
@@ -74,7 +72,8 @@ const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId 
         return () => { cancelled = true; };
     }, [clientId, projectId, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
     const [uploading, setUploading] = useState(false);
-    const [photos, setPhotos] = useState([]); // { id, url }
+    const [photos, setPhotos] = useState([]); // { id, path, url, pending }
+    const { isQueued } = useQueuedPhotos();
     const [savedCount, setSavedCount] = useState(0);
 
     const handleFiles = (e) => {
@@ -98,21 +97,6 @@ const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId 
         return () => clearTimeout(t);
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Dossier du chantier, cherché une seule fois, à la première photo. Un échec
-    // n'empêche pas d'enregistrer : la photo restera « à classer » dans l'affaire.
-    const folderRef = useRef(null);
-    const resolveFolder = async () => {
-        if (projectId || quoteId == null) return projectId;
-        folderRef.current ??= photoFolderForQuote({ userId: user.id, clientId, quoteId });
-        try {
-            return await folderRef.current;
-        } catch (err) {
-            folderRef.current = null;
-            console.error('Dossier photos du chantier introuvable :', err);
-            return null;
-        }
-    };
-
     async function processFiles(files) {
         if (!files.length) return;
         if (!clientId) {
@@ -132,74 +116,43 @@ const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId 
 
         setUploading(true);
         try {
-            // Compression (max 1600 px, JPEG q0.8) avant le contrôle de quota.
+            // Compression (max 1600 px, JPEG q0.8), puis mise à l'abri sur le
+            // téléphone avant l'envoi (cf. savePhotos).
             const compressed = await Promise.all(
                 valid.map(f => compressImageFile(f, { maxDim: 1600, quality: 0.8 })),
             );
-            // Sans réseau, le quota se vérifiera à l'envoi (cf. flushPhotoOutbox).
-            let networkDown = isOffline();
-            if (!networkDown) {
-                const addBytes = compressed.reduce((sum, f) => sum + (f.size || 0), 0);
-                try {
-                    await assertWithinQuota(addBytes);
-                } catch (quotaErr) {
-                    toast.error(quotaErr.message, { duration: 7000 });
-                    return;
-                }
-            }
-
             const description = contextLabel?.trim() || '';
-            const folderId = networkDown ? projectId : await resolveFolder();
-            const inserted = [];
-            const queued = [];
-            for (const blob of compressed) {
-                const path = `${user.id}/${clientId}/${crypto.randomUUID()}.jpg`;
+            const items = compressed.map(blob => ({
+                path: `${user.id}/${clientId}/${crypto.randomUUID()}.jpg`,
+                blob,
                 // Sans dossier de chantier, la photo reste rattachée au seul client.
-                const row = { user_id: user.id, client_id: clientId, category, description, ...(folderId ? { project_id: folderId } : {}) };
-                if (!networkDown) {
-                    try {
-                        const { error: uploadError } = await supabase.storage
-                            .from('project-photos')
-                            .upload(path, blob, { contentType: 'image/jpeg' });
-                        if (uploadError) throw uploadError;
+                row: { user_id: user.id, client_id: clientId, category, description, ...(projectId ? { project_id: projectId } : {}) },
+                quoteId: projectId ? null : quoteId,
+            }));
+            const results = await savePhotos(items);
+            const kept = items
+                .map((item, i) => ({ path: item.path, blob: item.blob, ...results[i] }))
+                .filter(r => r.status !== 'failed');
+            const queuedCount = kept.filter(r => r.status === 'pending').length;
+            const sentCount = kept.length - queuedCount;
+            const failedCount = items.length - kept.length;
 
-                        const { data: { publicUrl } } = supabase.storage
-                            .from('project-photos')
-                            .getPublicUrl(path);
-
-                        const { data: insertedRow, error: dbError } = await supabase
-                            .from('project_photos')
-                            .insert([{ ...row, photo_url: publicUrl }])
-                            .select('id, photo_url')
-                            .single();
-                        if (dbError) throw dbError;
-                        inserted.push({ id: insertedRow.id, url: insertedRow.photo_url });
-                        continue;
-                    } catch (err) {
-                        // Coupure en cours d'envoi : cette photo et les
-                        // suivantes restent sur le téléphone.
-                        if (!isNetworkError(err)) throw err;
-                        networkDown = true;
-                    }
-                }
-                await queuePhoto({ path, blob, row, quoteId: folderId ? null : quoteId });
-                queued.push({ id: path, url: URL.createObjectURL(blob), pending: true });
-            }
-
-            setPhotos(prev => [...queued, ...inserted, ...prev]);
-            setSavedCount(c => c + inserted.length + queued.length);
-            if (inserted.length > 0) {
+            setPhotos(prev => [
+                ...kept.map(r => ({ id: r.path, path: r.path, url: URL.createObjectURL(r.blob), pending: r.status === 'pending' })),
+                ...prev,
+            ]);
+            setSavedCount(c => c + kept.length);
+            if (sentCount > 0) {
                 toast.success(
-                    `${inserted.length} photo${inserted.length > 1 ? 's' : ''} ajoutée${inserted.length > 1 ? 's' : ''}${clientName ? ` à ${clientName}` : ''}`,
+                    `${sentCount} photo${sentCount > 1 ? 's' : ''} ajoutée${sentCount > 1 ? 's' : ''}${clientName ? ` à ${clientName}` : ''}`,
                 );
             }
-            if (queued.length > 0) {
-                toast.warning(
-                    `Pas de réseau : ${queued.length} photo${queued.length > 1 ? 's' : ''} gardée${queued.length > 1 ? 's' : ''} sur le téléphone. Envoi automatique au retour du réseau.`,
-                    { duration: 6000 },
-                );
+            if (queuedCount > 0) toast.warning(queuedPhotosMessage(results), { duration: 6000 });
+            if (failedCount > 0) {
+                toast.error(`${failedCount} photo${failedCount > 1 ? 's' : ''} non enregistrée${failedCount > 1 ? 's' : ''} : à reprendre`, { duration: 8000 });
             }
-            onUploaded?.(inserted.length + queued.length);
+            if (kept.length === 0) return;
+            onUploaded?.(kept.length);
         } catch (err) {
             console.error('QuickPhotoCapture upload error:', err);
             toast.error('Erreur lors de l\'ajout des photos');
@@ -302,7 +255,7 @@ const QuickPhotoCapture = ({ clientId, clientName, contextLabel = '', projectId 
                             {photos.map(p => (
                                 <div key={p.id} className="relative aspect-square bg-gray-100 dark:bg-gray-800 rounded-xl overflow-hidden">
                                     <img src={p.url} alt="" className="w-full h-full object-cover" />
-                                    {p.pending ? (
+                                    {p.pending && isQueued(p.path) ? (
                                         <div className="absolute inset-x-0 bottom-0 bg-amber-500/90 text-white text-[10px] font-semibold text-center py-0.5 flex items-center justify-center gap-1">
                                             <CloudOff className="w-3 h-3" /> En attente
                                         </div>

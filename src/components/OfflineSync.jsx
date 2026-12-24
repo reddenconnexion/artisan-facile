@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { OUTBOX_EVENT, PHOTOS_SYNCED_EVENT, flushPhotoOutbox, pendingPhotos } from '../utils/photoOutbox';
+import { isNetworkError } from '../utils/offlineSave';
 import { flushQuoteOutbox } from '../utils/quoteOutbox';
 import { useQuoteOutbox } from '../hooks/useQuoteOutbox';
 import { useInvalidateCache } from '../hooks/useDataCache';
@@ -14,7 +15,7 @@ const RETRY_MS = 60 * 1000;
 /**
  * Travail en zone blanche, côté synchronisation :
  * - enregistre en base les devis saisis sans réseau, puis envoie les photos
- *   prises sans réseau, dès que le réseau revient (et à l'ouverture de l'app,
+ *   qui n'ont pas pu partir, dès que le réseau revient (et à l'ouverture de l'app,
  *   et toutes les minutes tant qu'il en reste) ;
  * - garde une copie fraîche de l'agenda sur le téléphone à chaque ouverture en
  *   ligne, pour que l'agenda du jour reste consultable sur le chantier ;
@@ -61,9 +62,10 @@ const OfflineSync = () => {
 
             const { sent, remaining, error } = await flushPhotoOutbox();
             if (sent > 0) {
-                toast.success(`${sent} photo${sent > 1 ? 's' : ''} prise${sent > 1 ? 's' : ''} hors connexion envoyée${sent > 1 ? 's' : ''} dans la galerie`);
+                toast.success(`${sent} photo${sent > 1 ? 's' : ''} en attente envoyée${sent > 1 ? 's' : ''}`);
             }
-            if (error && remaining > 0) {
+            // Réseau encore trop faible : la pastille suffit, on réessaie seul.
+            if (error && remaining > 0 && !isNetworkError(error)) {
                 console.error('Photo outbox flush:', error);
                 toast.error(`${remaining} photo${remaining > 1 ? 's' : ''} en attente n'${remaining > 1 ? 'ont' : 'a'} pas pu être envoyée${remaining > 1 ? 's' : ''} : ${error.message}`, { id: 'photo-outbox-error' });
             }
@@ -103,7 +105,13 @@ const OfflineSync = () => {
     useEffect(() => {
         if (!user || !isOnline || (pending === 0 && pendingQuoteCount === 0)) return;
         const t = setInterval(sync, RETRY_MS);
-        return () => clearInterval(t);
+        // Téléphone ressorti de la poche : on n'attend pas la minute suivante.
+        const onVisible = () => { if (document.visibilityState === 'visible') sync(); };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            clearInterval(t);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
     }, [user, isOnline, pending, pendingQuoteCount, sync]);
 
     if (pending === 0 && pendingQuoteCount === 0) return null;

@@ -9,6 +9,8 @@
 // L'API de téléchargement du stockage passe par une autre adresse, que ce
 // cache ne touche pas.
 
+import { createIndexedDbStore, PHOTO_STORE } from './outboxDb';
+
 export const PHOTO_BUCKET = 'project-photos';
 const PUBLIC_MARKER = `/storage/v1/object/public/${PHOTO_BUCKET}/`;
 
@@ -53,8 +55,18 @@ export const isMissingObjectError = async (error) => {
     }
 };
 
+// Photo encore en attente d'envoi : ses octets sont sur ce téléphone.
+const queuedPhotoBlob = async (path) => {
+    try {
+        const items = await createIndexedDbStore(PHOTO_STORE).all();
+        return items.find((i) => i.path === path)?.blob || null;
+    } catch {
+        return null;
+    }
+};
+
 /**
- * Octets d'une photo : téléchargement par l'API du stockage quand l'URL est
+ * Octets d'une photo : copie du téléphone si elle n'est pas encore partie, téléchargement par l'API du stockage quand l'URL est
  * celle du bucket (réservé au propriétaire), sinon — ou en cas de refus — un
  * fetch classique.
  * @param {string} url
@@ -64,6 +76,8 @@ export const fetchStoredPhoto = async (url) => {
     const path = storagePathFromUrl(url);
     let missing = false;
     if (path) {
+        const queued = await queuedPhotoBlob(path);
+        if (queued) return queued;
         // Import différé : les générateurs de PDF importent ce module, et le
         // client Supabase exige ses variables d'environnement dès son chargement.
         const { supabase } = await import('./supabase');

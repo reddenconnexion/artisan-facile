@@ -4,6 +4,7 @@ import {
     Sparkles, Radio, AlertTriangle, Loader2, CloudUpload, RefreshCw, Trash2, MessagesSquare,
     Circle, CircleAlert, CircleCheck, ClipboardCheck, ChevronRight,
 } from 'lucide-react';
+import { useQueuedPhotos } from '../hooks/useQueuedPhotos';
 import { formatDuration } from '../utils/siteVisitConfig';
 import { zoneCounters } from '../utils/visitCapture';
 import { stopForZone, stopStatus, quickFieldSpec, getQuickValue } from '../utils/visitStops';
@@ -88,6 +89,7 @@ const VisiteExpressMode = ({
     captureStyle = 'continuous', onCaptureStyleChange, dictationTopics = [], onDeleteVoice, onMoveVoice,
     onQuickToggle, departure = null, onOpenDeparture,
 }) => {
+    const { srcOf } = useQueuedPhotos();
     // Points de passage du métier : toujours à l'écran, dans n'importe quel ordre.
     const stops = template.stops || [];
     const isStop = (name) => stops.some((s) => sameName(s.label, name));
@@ -457,7 +459,7 @@ const VisiteExpressMode = ({
                                 className="relative w-14 h-14 rounded-xl overflow-hidden bg-gray-100 flex-shrink-0 active:scale-95"
                                 aria-label={`Agrandir la photo ${index + 1}`}
                             >
-                                <img src={photo.preview || photo.url} alt="" className="w-full h-full object-cover" />
+                                <img src={srcOf(photo.preview || photo.url)} alt="" className="w-full h-full object-cover" />
                                 {photo.uploading && (
                                     <span className="absolute inset-0 bg-black/40 flex items-center justify-center">
                                         <Loader2 className="w-4 h-4 text-white animate-spin" />

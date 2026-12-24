@@ -25,6 +25,7 @@ import {
 } from './intervention-report/ReportDetailsSections';
 import { ClientSection } from './intervention-report/ClientSection';
 import { MaterialsSection } from './intervention-report/MaterialsSection';
+import { useQueuedPhotos } from '../hooks/useQueuedPhotos';
 import { PhotosSection } from './intervention-report/PhotosSection';
 import { ForfaitsSection } from './intervention-report/ForfaitsSection';
 import { newForfait, splitReportLines, linesTotal } from '../utils/reportForfaits';
@@ -45,6 +46,7 @@ const InterventionReportForm = () => {
     const { data: userProfile } = useUserProfile();
     const { invalidateInterventionReports, invalidateInterventionReport } = useInvalidateCache();
     const confirm = useConfirm();
+    const { srcOf } = useQueuedPhotos();
     // Photo ouverte en grand (index dans formData.photos) ; null = fermée
     const [photoViewer, setPhotoViewer] = useState(null);
 
@@ -639,7 +641,7 @@ const InterventionReportForm = () => {
 
             {/* Signature Modal */}
             <PhotoLightbox
-                photos={(formData.photos || []).map((p, i) => ({ src: p.url, name: p.name || `photo-${i + 1}.jpg` }))}
+                photos={(formData.photos || []).map((p, i) => ({ src: srcOf(p.url), name: p.name || `photo-${i + 1}.jpg` }))}
                 index={photoViewer}
                 onIndexChange={setPhotoViewer}
                 onDelete={(_, i) => removePhoto((formData.photos || [])[i])}

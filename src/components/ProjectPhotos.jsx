@@ -5,9 +5,8 @@ import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import BeforeAfterBuilder from './BeforeAfterBuilder';
 import { validateFiles, UPLOAD_PRESETS } from '../utils/uploadValidation';
 import { compressImageFile } from '../utils/mediaConverters';
-import { assertWithinQuota } from '../utils/storageQuota';
-import { isNetworkError, isOffline } from '../utils/offlineSave';
-import { PHOTOS_SYNCED_EVENT, queuePhoto } from '../utils/photoOutbox';
+import { PHOTOS_SYNCED_EVENT, queuedPhotosMessage, savePhotos } from '../utils/photoOutbox';
+import { useQueuedPhotos } from '../hooks/useQueuedPhotos';
 import { photoFileName, savePhotoFiles } from '../utils/photoDownload';
 import { supabase } from '../utils/supabase';
 import { toast } from 'sonner';
@@ -24,9 +23,6 @@ import { PHOTO_STEPS, PHOTO_STEP_LABELS, countPhotosByStep, pickDefaultStep } fr
 // Sert à déplacer une photo d'une colonne à l'autre (Avant → Pendant → Après).
 const CATEGORY_ORDER = PHOTO_STEPS;
 const CATEGORY_LABELS = PHOTO_STEP_LABELS;
-
-// Résultat d'un envoi gardé sur le téléphone faute de réseau.
-const QUEUED = Symbol('queued');
 
 const ProjectPhotos = ({ clientId }) => {
     const { user } = useAuth();
@@ -62,6 +58,7 @@ const ProjectPhotos = ({ clientId }) => {
     // Garde anti double-import + pointeur vers la dernière closure uploadFiles
     // (pour que l'écouteur global « paste », monté une seule fois, utilise
     // toujours l'onglet/dossier courant).
+    const { srcOf } = useQueuedPhotos();
     const uploadingRef = React.useRef(false);
     const uploadFilesRef = React.useRef(null);
 
@@ -434,89 +431,31 @@ const ProjectPhotos = ({ clientId }) => {
             }
             if (valid.length === 0) return;
 
-            // Vérifie le quota de stockage avant d'envoyer (espace partagé entre comptes).
-            // Sans réseau, il sera vérifié à l'envoi différé (flushPhotoOutbox).
-            if (!isOffline()) {
-                try {
-                    const addBytes = valid.reduce((sum, f) => sum + (f.size || 0), 0);
-                    await assertWithinQuota(addBytes);
-                } catch (quotaErr) {
-                    toast.error(quotaErr.message, { duration: 7000 });
-                    return;
-                }
-            }
-
-            // Process uploads in parallel
-            const uploadPromises = valid.map(async (file) => {
+            const project_id = selectedProjectId === 'all' || selectedProjectId === 'uncategorized' ? null : selectedProjectId;
+            const results = await savePhotos(valid.map((file) => {
                 // L'extension vient du type MIME : une image collée
                 // (presse-papiers) peut ne pas avoir de nom exploitable.
                 const fileExt = (file.type && file.type.split('/')[1])
                     || (file.name && file.name.includes('.') ? file.name.split('.').pop() : 'jpg');
-                const fileName = `${user.id}/${clientId}/${crypto.randomUUID()}.${fileExt}`;
-                const row = {
-                    user_id: user.id,
-                    client_id: clientId,
-                    category: activeTab,
-                    project_id: selectedProjectId === 'all' || selectedProjectId === 'uncategorized' ? null : selectedProjectId,
-                    description: '',
+                return {
+                    path: `${user.id}/${clientId}/${crypto.randomUUID()}.${fileExt}`,
+                    blob: file,
+                    row: { user_id: user.id, client_id: clientId, category: activeTab, project_id, description: '' },
                 };
-                // Zone blanche : la photo reste sur le téléphone et part toute
-                // seule au retour du réseau.
-                const keepForLater = async () => {
-                    await queuePhoto({ path: fileName, blob: file, row });
-                    return QUEUED;
-                };
-
-                try {
-                    if (isOffline()) return await keepForLater();
-
-                    // 1. Upload to Storage
-                    const { error: uploadError } = await supabase.storage
-                        .from('project-photos')
-                        .upload(fileName, file);
-                    if (uploadError) throw uploadError;
-
-                    // 2. Get Public URL
-                    const { data: { publicUrl } } = supabase.storage
-                        .from('project-photos')
-                        .getPublicUrl(fileName);
-
-                    // 3. Save to Database
-                    const { data: photoData, error: dbError } = await supabase
-                        .from('project_photos')
-                        .insert([{ ...row, photo_url: publicUrl }])
-                        .select()
-                        .single();
-                    if (dbError) throw dbError;
-
-                    return photoData;
-                } catch (err) {
-                    if (isNetworkError(err)) {
-                        try {
-                            return await keepForLater();
-                        } catch (queueErr) {
-                            console.error('Error keeping photo offline:', file.name, queueErr);
-                            return null;
-                        }
-                    }
-                    console.error('Error uploading file:', file.name, err);
-                    return null;
-                }
-            });
-
-            const results = await Promise.all(uploadPromises);
-            const newPhotos = results.filter(p => p !== null && p !== QUEUED);
-            const queuedCount = results.filter(p => p === QUEUED).length;
+            }));
+            const newPhotos = results.filter(r => r.status === 'sent').map(r => r.data);
+            const queuedCount = results.filter(r => r.status === 'pending').length;
+            const failedCount = results.filter(r => r.status === 'failed').length;
 
             if (newPhotos.length > 0) {
-                setPhotos(prev => [...newPhotos, ...prev]);
+                // La galerie a pu se recharger entre-temps : pas de doublon.
+                const ids = new Set(newPhotos.map(p => p.id));
+                setPhotos(prev => [...newPhotos, ...prev.filter(p => !ids.has(p.id))]);
                 toast.success(`${newPhotos.length} photo(s) ajoutée(s) avec succès`);
             }
-            if (queuedCount > 0) {
-                toast.warning(
-                    `Pas de réseau : ${queuedCount} photo(s) gardée(s) sur le téléphone. Elles apparaîtront ici dès le retour du réseau.`,
-                    { duration: 6000 },
-                );
+            if (queuedCount > 0) toast.warning(queuedPhotosMessage(results), { duration: 6000 });
+            if (failedCount > 0 && failedCount < results.length) {
+                toast.error(`${failedCount} photo(s) non enregistrée(s) : à reprendre`, { duration: 8000 });
             }
             if (newPhotos.length === 0 && queuedCount === 0) {
                 toast.error("Aucune photo n'a pu être importée");
@@ -1395,7 +1334,7 @@ const ProjectPhotos = ({ clientId }) => {
                                 }}
                             >
                                 <img
-                                    src={photo.photo_url}
+                                    src={srcOf(photo.photo_url)}
                                     alt={photo.category}
                                     className={`w-full h-full object-cover transition-transform duration-300 ${selectionMode && selectedPhotos.has(photo.id) ? 'scale-90' : 'group-hover:scale-105'}`}
                                 />
@@ -1708,7 +1647,7 @@ const ProjectPhotos = ({ clientId }) => {
                                             contentClass="!w-full !h-full flex items-center justify-center"
                                         >
                                             <img
-                                                src={filteredPhotos[selectedPhotoIndex].photo_url}
+                                                src={srcOf(filteredPhotos[selectedPhotoIndex].photo_url)}
                                                 alt="Plein écran"
                                                 className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl select-none"
                                                 style={rotationPreviewStyle(pendingTurn)}

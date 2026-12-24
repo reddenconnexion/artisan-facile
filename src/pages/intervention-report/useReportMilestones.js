@@ -2,9 +2,9 @@ import { useState, useRef } from 'react';
 import { toast } from 'sonner';
 import { validateFileForUpload, UPLOAD_PRESETS } from '../../utils/uploadValidation';
 import { compressImageFile } from '../../utils/mediaConverters';
-import { assertWithinQuota } from '../../utils/storageQuota';
+import { photoPublicUrl, queuedPhotosMessage, removeQueuedPhoto, savePhotos } from '../../utils/photoOutbox';
 import { supabase } from '../../utils/supabase';
-import { blockIfOffline, captureGeolocation, MILESTONE_LABELS } from './reportFormUtils';
+import { captureGeolocation, MILESTONE_LABELS } from './reportFormUtils';
 
 /* ── Jalons d'avancement (preuves datées + géolocalisées) ─────────────── */
 
@@ -25,10 +25,6 @@ export const useReportMilestones = ({ user, setFormData, setUploadingPhotos, con
             setCapturingMilestone(null);
             return;
         }
-        if (blockIfOffline("l'envoi de la photo")) {
-            setCapturingMilestone(null);
-            return;
-        }
 
         // Validation stricte (magic bytes + taille)
         const validation = await validateFileForUpload(file, UPLOAD_PRESETS.image);
@@ -46,26 +42,22 @@ export const useReportMilestones = ({ user, setFormData, setUploadingPhotos, con
             // Upload de la photo (même bucket que les autres photos d'intervention),
             // compressée au préalable (max 1600 px, JPEG q0.8).
             const compressed = await compressImageFile(file, { maxDim: 1600, quality: 0.8 });
-            await assertWithinQuota(compressed.size || 0);
             const path = `interventions/${user.id}/milestones/${crypto.randomUUID()}.jpg`;
-            const { error: uploadError } = await supabase.storage
-                .from('project-photos')
-                .upload(path, compressed, { contentType: 'image/jpeg' });
-            if (uploadError) throw uploadError;
-            const { data: { publicUrl } } = supabase.storage
-                .from('project-photos')
-                .getPublicUrl(path);
-
-            // Géolocalisation en parallèle (best effort, pas bloquante)
-            const geo = await captureGeolocation();
+            // Heure et position de la prise de vue, pas de la fin de l'envoi.
+            const timestamp = new Date().toISOString();
+            const [[result], geo] = await Promise.all([
+                savePhotos([{ path, blob: compressed }]),
+                captureGeolocation(), // best effort, pas bloquante
+            ]);
+            if (result.status === 'failed') throw result.error;
 
             const milestone = {
                 id:         (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
                 type,
                 label:      MILESTONE_LABELS[type],
-                photo_url:  publicUrl,
+                photo_url:  photoPublicUrl(path),
                 photo_path: path,
-                timestamp:  new Date().toISOString(),
+                timestamp,
                 ...(geo ? { latitude: geo.latitude, longitude: geo.longitude, accuracy: geo.accuracy } : {}),
                 notes: '',
             };
@@ -80,6 +72,7 @@ export const useReportMilestones = ({ user, setFormData, setUploadingPhotos, con
                     ? `📍 Position enregistrée (±${Math.round(geo.accuracy)}m)`
                     : 'Position non disponible — photo + horodatage seuls',
             });
+            if (result.status === 'pending') toast.warning(queuedPhotosMessage([result]), { duration: 6000 });
         } catch (err) {
             console.error('Milestone capture error:', err);
             // Surface le message de quota tel quel, sinon message générique.
@@ -99,6 +92,7 @@ export const useReportMilestones = ({ user, setFormData, setUploadingPhotos, con
         if (!ok) return;
         try {
             if (milestone.photo_path) {
+                await removeQueuedPhoto(milestone.photo_path);
                 await supabase.storage.from('project-photos').remove([milestone.photo_path]);
             }
             setFormData(prev => ({

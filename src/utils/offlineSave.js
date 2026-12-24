@@ -13,6 +13,7 @@ export const isOffline = () => typeof navigator !== 'undefined' && navigator.onL
 export function isNetworkError(error) {
     if (isOffline()) return true;
     if (!error) return false;
+    if (error.isNetworkTimeout) return true;
     const msg = `${error.message || ''} ${error.details || ''}`;
     return /failed to fetch|networkerror|network request failed|load failed|fetch failed|err_internet_disconnected/i.test(msg);
 }

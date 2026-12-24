@@ -8,12 +8,15 @@ import { Toaster, toast } from 'sonner';
 import {
     ArrowLeft, Play, Pause, RotateCcw, Camera, Save,
     PenTool, CheckCircle, FileText, X, Loader2,
-    ChevronDown, Clock, ExternalLink, Images, Receipt,
+    ChevronDown, Clock, CloudOff, ExternalLink, Images, Receipt,
 } from 'lucide-react';
 import VisiteTechniqueMode from '../components/VisiteTechniqueMode';
 import ChantierSuiviMode from '../components/ChantierSuiviMode';
 import ProcurementMode from '../components/ProcurementMode';
 import { formatDate } from '../utils/format';
+import { compressImageFile } from '../utils/mediaConverters';
+import { photoPublicUrl, queuedPhotosMessage, removeQueuedPhoto, savePhotos } from '../utils/photoOutbox';
+import { useQueuedPhotos } from '../hooks/useQueuedPhotos';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -90,7 +93,8 @@ const TerrainMode = () => {
     };
 
     // ── Photos ────────────────────────────────────────────────────────────────
-    const [photos, setPhotos] = useState([]); // { tempId, url, name, preview, uploading }
+    const [photos, setPhotos] = useState([]); // { tempId, path, url, name, preview, uploading }
+    const { isQueued } = useQueuedPhotos();
     // Deux entrées distinctes : l'appareil photo (capture, un cliché à la fois,
     // ré-appuyable) et la galerie (sélection multiple). Combiner capture +
     // multiple sur un seul input ne permet ni d'enchaîner les clichés ni
@@ -98,30 +102,40 @@ const TerrainMode = () => {
     const cameraInputRef = useRef(null);
     const galleryInputRef = useRef(null);
 
-    const uploadPhoto = async ({ file, tempId, preview }) => {
+    // Chaque photo est gardée sur le téléphone avant l'envoi : avec un réseau
+    // faible, elle reste dans le rapport et part plus tard (cf. savePhotos).
+    const uploadPhotoSeries = async (items) => {
+        const ids = new Set(items.map(i => i.tempId));
+        const drop = (dropped) => {
+            setPhotos(prev => prev.filter(p => !dropped.has(p.tempId)));
+            items.filter(i => dropped.has(i.tempId)).forEach(i => URL.revokeObjectURL(i.preview));
+        };
         try {
-            const ext = file.name.split('.').pop() || 'jpg';
-            // Suffixe aléatoire : les envois partent en parallèle, Date.now()
-            // seul donnerait le même chemin à plusieurs photos.
-            const path = `terrain/${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-                // Bucket `project-photos` comme partout ailleurs : le bucket
-                // `intervention-photos` n'existe pas en production, chaque
-                // photo du mode dépannage partait en erreur d'upload.
-            const { error } = await supabase.storage
-                .from('project-photos')
-                .upload(path, file, { upsert: true });
-            if (error) throw error;
-            const { data: { publicUrl } } = supabase.storage
-                .from('project-photos')
-                .getPublicUrl(path);
-            setPhotos(prev => prev.map(p =>
-                p.tempId === tempId ? { ...p, url: publicUrl, uploading: false } : p
-            ));
+            const toSend = await Promise.all(items.map(async ({ file }) => {
+                const blob = await compressImageFile(file, { maxDim: 1600, quality: 0.8 });
+                const ext = blob.name.split('.').pop() || 'jpg';
+                return { path: `terrain/${user.id}/${crypto.randomUUID()}.${ext}`, blob };
+            }));
+            const results = await savePhotos(toSend);
+            const saved = new Map();
+            const failed = new Set();
+            items.forEach(({ tempId }, i) => {
+                if (results[i].status === 'failed') failed.add(tempId);
+                else saved.set(tempId, toSend[i].path);
+            });
+            setPhotos(prev => prev.map(p => (saved.has(p.tempId)
+                ? { ...p, path: saved.get(p.tempId), url: photoPublicUrl(saved.get(p.tempId)), uploading: false }
+                : p)));
+            const queued = results.filter(r => r.status === 'pending').length;
+            if (queued > 0) toast.warning(queuedPhotosMessage(results), { duration: 6000 });
+            if (failed.size > 0) {
+                drop(failed);
+                toast.error(`${failed.size} photo${failed.size > 1 ? 's' : ''} non enregistrée${failed.size > 1 ? 's' : ''} : à reprendre`, { duration: 8000 });
+            }
         } catch (err) {
             console.error('Upload error:', err);
-            toast.error(`Erreur upload : ${file.name}`);
-            setPhotos(prev => prev.filter(p => p.tempId !== tempId));
-            URL.revokeObjectURL(preview);
+            drop(ids);
+            toast.error('Photos non enregistrées : à reprendre', { duration: 8000 });
         }
     };
 
@@ -139,9 +153,7 @@ const TerrainMode = () => {
             ...prev,
             ...items.map(({ file, tempId, preview }) => ({ tempId, url: null, name: file.name, preview, uploading: true })),
         ]);
-        // Envois en parallèle : sur une 4G faible, chaque photo n'attend plus
-        // la fin de la précédente.
-        await Promise.allSettled(items.map(uploadPhoto));
+        await uploadPhotoSeries(items);
     };
 
     // Appareil photo en rafale : la série arrive comme une sélection de galerie.
@@ -153,6 +165,7 @@ const TerrainMode = () => {
     const deletePhoto = (tempId) => {
         const p = photos.find(p => p.tempId === tempId);
         if (p?.preview) URL.revokeObjectURL(p.preview);
+        if (p?.path) removeQueuedPhoto(p.path);
         setPhotos(prev => prev.filter(p => p.tempId !== tempId));
     };
 
@@ -680,6 +693,11 @@ const TerrainMode = () => {
                                             {p.uploading && (
                                                 <div className="absolute inset-0 flex items-center justify-center">
                                                     <Loader2 className="w-7 h-7 animate-spin text-blue-500" />
+                                                </div>
+                                            )}
+                                            {p.path && isQueued(p.path) && (
+                                                <div className="absolute inset-x-0 bottom-0 bg-amber-500/90 text-white text-xs font-semibold py-1 flex items-center justify-center gap-1">
+                                                    <CloudOff className="w-3.5 h-3.5" /> En attente d'envoi
                                                 </div>
                                             )}
                                             {!p.uploading && (

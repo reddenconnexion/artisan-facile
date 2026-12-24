@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus, Camera, X, Images, ClipboardPaste } from 'lucide-react';
+import { Plus, Camera, X, Images, ClipboardPaste, CloudOff } from 'lucide-react';
+import { useQueuedPhotos } from '../../hooks/useQueuedPhotos';
 import { imagesFromClipboard, canReadClipboard } from '../../utils/clipboardImages';
 
 // Le glisser-déposer ne concerne que des fichiers (pas un texte sélectionné).
@@ -9,6 +10,7 @@ export const PhotosSection = ({
     formData, uploadingPhotos, openCamera,
     handlePhotoUpload, pasteFromClipboard, removePhoto, setPhotoViewer,
 }) => {
+    const { srcOf, isQueued } = useQueuedPhotos();
     // Bouton « Coller » seulement si le navigateur sait lire le presse-papiers.
     const showPaste = !!pasteFromClipboard && canReadClipboard();
     const [dragOver, setDragOver] = useState(false);
@@ -97,11 +99,16 @@ export const PhotosSection = ({
                             aria-label={`Agrandir la photo ${idx + 1}`}
                         >
                             <img
-                                src={photo.url}
+                                src={srcOf(photo.url)}
                                 alt={photo.name || `Photo ${idx + 1}`}
                                 className="w-full h-full object-contain"
                             />
                         </button>
+                        {isQueued(photo.path) && (
+                            <span className="absolute inset-x-0 bottom-0 bg-amber-500/90 text-white text-xs font-semibold py-0.5 flex items-center justify-center gap-1 pointer-events-none">
+                                <CloudOff className="w-3 h-3" /> En attente d'envoi
+                            </span>
+                        )}
                         <button
                             type="button"
                             onClick={() => removePhoto(photo)}

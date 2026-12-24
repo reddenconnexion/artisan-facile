@@ -11,8 +11,9 @@ import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import { generateQuoteFromSiteVisit, extractSurveyFromVisit, summarizeVisitForQuote } from '../utils/aiService';
 import { imageFileToBase64, compressImageFile } from '../utils/mediaConverters';
 import { fetchStoredPhoto } from '../utils/storagePhoto';
+import { photoPublicUrl, removeQueuedPhoto, savePhotos } from '../utils/photoOutbox';
+import { useQueuedPhotos } from '../hooks/useQueuedPhotos';
 import { transcribeBlob } from '../utils/transcribeAudio';
-import { assertWithinQuota } from '../utils/storageQuota';
 import { buildVisitRecord, buildClientPhotoRows, visitPhotoPath, visitAudioPath, visitReportNumber } from '../utils/visitArchive';
 import { buildPredevisReport, findMissingEssentials } from '../utils/predevisReport';
 import { getSurveyTemplate } from '../constants/surveyTemplates';
@@ -142,6 +143,8 @@ const VisiteTechniqueMode = ({ onBack, resumeVisitId = null }) => {
     // Media
     const [voiceNotes, setVoiceNotes] = useState([]);
     const [photos, setPhotos] = useState([]);
+    // Visite reprise : une photo encore en attente s'affiche depuis le téléphone.
+    const { srcOf } = useQueuedPhotos();
 
     // Processing & result
     const [activePhase, setActivePhase] = useState(null);
@@ -734,27 +737,26 @@ const VisiteTechniqueMode = ({ onBack, resumeVisitId = null }) => {
             const files = await Promise.all(
                 todo.map(p => compressImageFile(p.file, { maxDim: 1600, quality: 0.8 }))
             );
-            await assertWithinQuota(files.reduce((sum, f) => sum + (f.size || 0), 0));
-            for (let i = 0; i < files.length; i += 1) {
-                const path = visitPhotoPath(user.id, newId());
-                const { error } = await supabase.storage
-                    .from('project-photos')
-                    .upload(path, files[i], { contentType: 'image/jpeg' });
-                if (error) throw error;
-                const { data: { publicUrl } } = supabase.storage.from('project-photos').getPublicUrl(path);
-                uploadedPhotosRef.current = [
-                    ...uploadedPhotosRef.current,
-                    { url: publicUrl, path, name: todo[i].file?.name || 'photo.jpg' },
-                ];
-                const uploadedId = todo[i].id;
-                // L'adresse publique accompagne le chemin : sans elle, la photo
-                // n'entrait pas dans le brouillon (voir draftPhotos) et une
-                // visite reprise plus tard réécrivait le rapport sans ses photos.
-                setPhotos(prev => prev.map(ph => (ph.id === uploadedId ? { ...ph, path, url: publicUrl, uploading: false } : ph)));
-                uploadingIdsRef.current.delete(uploadedId);
-            }
+            // Gardées sur le téléphone puis envoyées en arrière-plan : on
+            // n'attend pas le réseau pour les considérer à l'abri.
+            const items = files.map(blob => ({ path: visitPhotoPath(user.id, newId()), blob }));
+            const results = await savePhotos(items, { waitMs: 0 });
+            const saved = new Map();
+            items.forEach(({ path }, i) => {
+                if (results[i].status !== 'failed') saved.set(todo[i].id, { path, url: photoPublicUrl(path) });
+            });
+            uploadedPhotosRef.current = [
+                ...uploadedPhotosRef.current,
+                ...todo.filter(p => saved.has(p.id)).map(p => ({ ...saved.get(p.id), name: p.file?.name || 'photo.jpg' })),
+            ];
+            // L'adresse publique accompagne le chemin : sans elle, la photo
+            // n'entrait pas dans le brouillon (voir draftPhotos) et une
+            // visite reprise plus tard réécrivait le rapport sans ses photos.
+            setPhotos(prev => prev.map(ph => (saved.has(ph.id) ? { ...ph, ...saved.get(ph.id), uploading: false } : ph)));
+            const failure = results.find(r => r.status === 'failed');
+            if (failure) throw failure.error;
         } catch (err) {
-            // Réseau coupé, stockage plein : la photo reste en mémoire et
+            // Ni gardée sur le téléphone ni envoyée : elle reste en mémoire et
             // sera réessayée au retour du réseau ou à l'ouverture du compte
             // rendu. On le dit plutôt que de laisser croire que c'est fait.
             setPhotos(prev => prev.map(p => (ids.has(p.id) && !p.path ? { ...p, uploading: false, failed: true } : p)));
@@ -930,6 +932,7 @@ const VisiteTechniqueMode = ({ onBack, resumeVisitId = null }) => {
     const forgetStoredPhoto = async (photo) => {
         uploadedPhotosRef.current = uploadedPhotosRef.current.filter(p => p.path !== photo.path);
         linkedPhotoPathsRef.current.delete(photo.path);
+        await removeQueuedPhoto(photo.path);
         const { error } = await supabase.storage.from('project-photos').remove([photo.path]);
         if (error) console.error('Suppression du fichier impossible :', error);
         if (photo.url && user) {
@@ -1904,7 +1907,7 @@ const VisiteTechniqueMode = ({ onBack, resumeVisitId = null }) => {
                                                 className="w-full h-full"
                                                 aria-label="Agrandir la photo"
                                             >
-                                                <img src={photo.preview} alt="" className="w-full h-full object-cover" />
+                                                <img src={srcOf(photo.preview)} alt="" className="w-full h-full object-cover" />
                                             </button>
                                             <button
                                                 onClick={() => handleDeletePhoto(photo.id)}
@@ -2219,7 +2222,7 @@ const VisiteTechniqueMode = ({ onBack, resumeVisitId = null }) => {
 
             <PhotoLightbox
                 photos={photos.map(p => ({
-                    src: p.preview || p.url,
+                    src: srcOf(p.preview || p.url),
                     blob: p.file,
                     name: p.name || p.file?.name || '',
                     caption: photoZonesById[p.id] || '',

@@ -1,5 +1,6 @@
 import { Trash2, MapPin, Flag } from 'lucide-react';
 import { formatDateTime } from '../../utils/format';
+import { useQueuedPhotos } from '../../hooks/useQueuedPhotos';
 
 // Jalons d'avancement — preuves datées et géolocalisées.
 // Porte aussi les champs fichier cachés (repli de l'appareil photo en rafale
@@ -9,7 +10,9 @@ export const MilestonesSection = ({
     triggerMilestoneCapture, handleMilestoneFile, milestoneFileRef,
     removeMilestone, updateMilestoneNotes,
     nativePhotoRef, handlePhotoUpload, camera,
-}) => (
+}) => {
+    const { srcOf } = useQueuedPhotos();
+    return (
     <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-6 space-y-4">
         <div className="flex items-start justify-between gap-3 flex-wrap">
             <div>
@@ -75,9 +78,9 @@ export const MilestonesSection = ({
 
                     return (
                         <div key={m.id} className={`flex items-start gap-3 p-3 rounded-lg border ${colorByType}`}>
-                            <a href={m.photo_url} target="_blank" rel="noopener noreferrer" className="flex-shrink-0">
+                            <a href={srcOf(m.photo_url)} target="_blank" rel="noopener noreferrer" className="flex-shrink-0">
                                 <img
-                                    src={m.photo_url}
+                                    src={srcOf(m.photo_url)}
                                     alt={m.label}
                                     className="w-20 h-20 object-cover rounded-md border border-white/60 dark:border-gray-700"
                                 />
@@ -125,4 +128,5 @@ export const MilestonesSection = ({
             </div>
         )}
     </div>
-);
+    );
+};
