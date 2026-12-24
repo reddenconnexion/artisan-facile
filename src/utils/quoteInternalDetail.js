@@ -10,9 +10,12 @@
 //   - item.components     : [{ id, description, quantity, unit, buying_price }]
 //   - item.internal_note  : note libre (repères chantier, référence fournisseur…)
 //
-// Ces deux clés sont STRICTEMENT privées : ignorées par le PDF et retirées par
-// les RPC publiques (lien /q/:token et portail client) — voir la migration
-// 20260704120000_hide_internal_quote_item_fields.sql.
+//   - item.labor_hours    : heures prévues pour une unité (ligne au forfait, m²…)
+//
+// Ces clés sont STRICTEMENT privées : ignorées par le PDF et retirées par
+// les RPC publiques (lien /q/:token et portail client) — voir les migrations
+// 20260704120000_hide_internal_quote_item_fields.sql et
+// 20261224100000_hide_item_labor_hours.sql.
 
 import { estimatedHoursFromItems, isLaborLine } from './timeTracking';
 
@@ -77,7 +80,8 @@ export const marginRevenue = (items, sellingSubtotal) => {
  * fois comme « matière », puis une seconde via le coût horaire.
  *
  * - Coût matière = Σ effectiveLineCost des lignes NON main d'œuvre.
- * - Coût main d'œuvre = heures estimées (lignes en h/j) × coût horaire de revient.
+ * - Coût main d'œuvre = heures estimées (lignes en h/j, et heures prévues
+ *   saisies sur les forfaits) × coût horaire de revient.
  *   Le coût horaire vient du profil (ai_preferences.labor_cost_rate) ; s'il n'est
  *   pas renseigné (0), la main d'œuvre n'est pas déduite → `hasLabor` = false et
  *   la marge reste une simple marge matière.

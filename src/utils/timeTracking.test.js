@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
     estimatedHoursFromItems,
+    canPlanHours,
+    applyPlannedHours,
     formatHours,
     elapsedSeconds,
     secondsToHours,
@@ -64,6 +66,36 @@ describe('estimatedHoursFromItems', () => {
             { description: 'MO', unit: 'h', quantity: -2 },
             null,
         ])).toBe(0);
+    });
+});
+
+describe('heures prévues sur les forfaits', () => {
+    const pose = { id: 1, type: 'service', description: 'Forfait pose de borne', unit: 'forfait', quantity: 1, price: 390 };
+
+    it('compte les heures saisies sur un forfait, par unité', () => {
+        expect(estimatedHoursFromItems([pose])).toBe(0);
+        expect(estimatedHoursFromItems([{ ...pose, labor_hours: 6 }])).toBe(6);
+        expect(estimatedHoursFromItems([{ ...pose, quantity: 2, labor_hours: 6 }])).toBe(12);
+        expect(estimatedHoursFromItems([{ ...pose, labor_hours: 6, is_optional: true }])).toBe(0);
+    });
+
+    it('ne compte pas deux fois une ligne déjà en heures', () => {
+        expect(estimatedHoursFromItems([{ ...pose, unit: 'h', quantity: 3, labor_hours: 1 }])).toBe(3);
+    });
+
+    it('propose la saisie sur la main d\'œuvre au forfait seulement', () => {
+        expect(canPlanHours(pose)).toBe(true);
+        expect(canPlanHours({ ...pose, unit: 'h' })).toBe(false);
+        expect(canPlanHours({ ...pose, type: 'material' })).toBe(false);
+        expect(canPlanHours({ type: 'section', description: 'Pose' })).toBe(false);
+    });
+
+    it('n\'écrit que les heures, et refuse si la ligne a changé', () => {
+        const items = [{ type: 'section', description: 'Pose' }, pose];
+        const change = { index: 1, description: pose.description, hours: 6 };
+        expect(applyPlannedHours(items, [change])).toEqual([items[0], { ...pose, labor_hours: 6 }]);
+        expect(applyPlannedHours(items, [{ ...change, index: 0 }])).toBeNull();
+        expect(items[1].labor_hours).toBeUndefined();
     });
 });
 

@@ -1120,6 +1120,8 @@ const DevisForm = () => {
                         ...(withDescription ? { description: lib.description } : {}),
                         price: lib.price,
                         buying_price: parseFloat(lib.buying_price) || 0,
+                        // Nouvel article choisi : ses heures remplacent celles de l'ancien.
+                        labor_hours: lib.labor_hours ?? (withDescription ? null : item.labor_hours ?? null),
                         ...(lib.type ? { type: lib.type } : {})
                     }
                     : item

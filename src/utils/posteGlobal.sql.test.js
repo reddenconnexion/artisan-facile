@@ -23,6 +23,8 @@ const STRIP_MIG = path.join(ROOT, 'supabase/migrations/20260704120000_hide_inter
 // à la section (une section technique — tableau… — fusionne ses composants).
 const SECTION_AWARE_MIG = path.join(ROOT, 'supabase/migrations/20260705140000_poste_global_section_aware_per_unit.sql');
 
+const HIDE_HOURS_MIG = path.join(ROOT, 'supabase/migrations/20261224100000_hide_item_labor_hours.sql');
+
 // Champs qui ne doivent JAMAIS transiter vers le client (internes) ni exposer un
 // quantitatif de composant fusionné.
 const FORBIDDEN_KEYS = [
@@ -56,6 +58,13 @@ beforeAll(async () => {
   await db.exec(extractPureFunctions(readFileSync(MIG, 'utf8')));
   // Applique la redéfinition section-aware par-dessus (CREATE OR REPLACE).
   await db.exec(readFileSync(SECTION_AWARE_MIG, 'utf8'));
+  await db.exec(readFileSync(HIDE_HOURS_MIG, 'utf8'));
+});
+
+it('retire les heures prévues et le chiffrage interne des lignes exposées au client', async () => {
+  const items = [{ id: 1, description: 'Pose', price: 390, labor_hours: 6, buying_price: 10, internal_note: 'x', components: [] }];
+  const { rows } = await db.query('SELECT public.strip_internal_item_fields($1::jsonb) AS items', [JSON.stringify(items)]);
+  expect(rows[0].items).toEqual([{ id: 1, description: 'Pose', price: 390 }]);
 });
 
 afterAll(async () => {
