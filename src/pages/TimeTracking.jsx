@@ -14,14 +14,14 @@ import TimeClockWidget from '../components/TimeClockWidget';
 import { exportToCSV } from '../utils/csvExport';
 import {
     chantierHours, chantierRootId, formatHours, hoursToInput, laborProfitability,
-    applyPlannedHours, canPlanHours, parseHoursInput, startOfWeek, weekDays, toDateString,
+    parseHoursInput, startOfWeek, weekDays, toDateString,
     WORK_BLOCKS, normalizeWorkBlock, workBlockLabel, hoursByWorkBlock, hoursGapPercent,
     CHANTIER_TYPES, normalizeChantierType, chantierTypeOrDefault, correctionCoefficients, MIN_CHANTIERS_FOR_COEFFICIENT,
 } from '../utils/timeTracking';
 import { useInvalidateCache } from '../hooks/useDataCache';
 import { formatCurrencyRounded, formatDate } from '../utils/format';
 
-const QUOTE_FIELDS = 'id, title, client_name, total_ht, items, work_stage, type, status, parent_quote_id, amendment_details, chantier_type';
+const QUOTE_FIELDS = 'id, title, client_name, total_ht, items, work_stage, type, status, parent_quote_id, amendment_details, chantier_type, planned_hours';
 
 // Statuts d'un devis signé : ses chantiers comptent pour les coefficients.
 const SIGNED_STATUSES = ['accepted', 'billed', 'paid'];
@@ -115,79 +115,8 @@ const CorrectionCoefficients = ({ coefficients }) => (
     </div>
 );
 
-// Heures prévues des lignes au forfait d'un chantier signé : le devis est
-// verrouillé, mais cette donnée privée se complète encore ici.
-const ForfaitHours = ({ lines, estimated, onSave }) => {
-    const [open, setOpen] = useState(false);
-    const [draft, setDraft] = useState({});
-    const [saving, setSaving] = useState(false);
-    if (lines.length === 0) return null;
-
-    if (!open) {
-        return (
-            <button
-                type="button"
-                onClick={() => { setDraft({}); setOpen(true); }}
-                className="tap-target mt-2 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
-            >
-                {estimated > 0 ? 'Modifier les heures des forfaits' : 'Prévoir les heures des forfaits'}
-            </button>
-        );
-    }
-
-    const keyOf = (l) => `${l.quoteId}-${l.index}`;
-    const handleSave = async () => {
-        const changes = lines
-            .filter(l => keyOf(l) in draft)
-            .map(l => ({ ...l, hours: draft[keyOf(l)] }));
-        setSaving(true);
-        const ok = changes.length === 0 || await onSave(changes);
-        setSaving(false);
-        if (ok) setOpen(false);
-    };
-
-    return (
-        <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 space-y-2">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-                Heures prévues par ligne, jamais visibles par le client. Laissez vide si la ligne ne prend pas de temps.
-            </p>
-            {lines.map(l => {
-                const key = keyOf(l);
-                return (
-                    <div key={key} className="flex items-center gap-2">
-                        <label htmlFor={`ph-${key}`} className="flex-1 min-w-0 text-sm text-gray-700 dark:text-gray-300 line-clamp-2">
-                            {l.description || 'Ligne sans description'}
-                            {l.quantity !== 1 && <span className="text-gray-400"> (par unité, × {l.quantity})</span>}
-                        </label>
-                        <PlannedHoursInput
-                            id={`ph-${key}`}
-                            value={key in draft ? draft[key] : l.hours}
-                            onChange={(hours) => setDraft(prev => ({ ...prev, [key]: hours }))}
-                            disabled={saving}
-                        />
-                    </div>
-                );
-            })}
-            <div className="flex gap-2 justify-end">
-                <button
-                    type="button" onClick={() => setOpen(false)} disabled={saving}
-                    className="min-h-[44px] px-3 text-sm text-gray-600 dark:text-gray-300"
-                >
-                    Annuler
-                </button>
-                <button
-                    type="button" onClick={handleSave} disabled={saving}
-                    className="min-h-[44px] px-4 text-sm font-bold bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-60"
-                >
-                    Enregistrer
-                </button>
-            </div>
-        </div>
-    );
-};
-
-const WorksiteCard = ({ worksite, hourlyRate, onTypeChange, onPlanHours }) => {
-    const { forfaitLines, estimated, spent, quote, totalHt, amendmentCount, entries } = worksite;
+const WorksiteCard = ({ worksite, hourlyRate, onTypeChange, onPlannedHoursChange }) => {
+    const { estimated, spent, quote, totalHt, amendmentCount, entries } = worksite;
     const { progress, overrunHours, overrunCost, status } = laborProfitability(estimated, spent, hourlyRate);
     const { bar, text, Icon } = STATUS_STYLES[status];
     const gap = spent > 0 ? hoursGapPercent(estimated, spent) : null;
@@ -220,7 +149,7 @@ const WorksiteCard = ({ worksite, hourlyRate, onTypeChange, onPlanHours }) => {
                     <strong className="text-gray-900 dark:text-white">{formatHours(spent)}</strong> pointées
                 </span>
                 <span className="text-gray-500 dark:text-gray-400">
-                    {estimated > 0 ? `${formatHours(estimated)} prévues` : 'pas d\'heures au devis'}
+                    {estimated > 0 ? `${formatHours(estimated)} prévues` : 'pas d\'heures prévues'}
                     {gap !== null && (
                         <span className={`ml-1.5 font-semibold tabular-nums ${gap > 0 ? text : 'text-emerald-700 dark:text-emerald-400'}`}>
                             ({gap > 0 ? '+' : ''}{gap} %)
@@ -249,12 +178,22 @@ const WorksiteCard = ({ worksite, hourlyRate, onTypeChange, onPlanHours }) => {
             )}
             {status === 'unknown' && (
                 <p className="text-xs mt-2 text-gray-500 dark:text-gray-400">
-                    {forfaitLines.length > 0
-                        ? 'Indiquez les heures prévues sur vos forfaits pour suivre la rentabilité.'
-                        : 'Ajoutez des lignes en heures (unité « h ») à ce devis pour suivre la rentabilité.'}
+                    Indiquez ci-dessous les heures que vous prévoyez pour suivre la rentabilité.
                 </p>
             )}
-            <ForfaitHours lines={forfaitLines} estimated={estimated} onSave={onPlanHours} />
+
+            <div className="mt-3 flex items-center justify-between gap-3">
+                <label htmlFor={`tt-planned-${quote.id}`} className="text-sm text-gray-600 dark:text-gray-300">
+                    Heures prévues au forfait
+                    <span className="block text-xs text-gray-400">Repère pour vous, absent du devis</span>
+                </label>
+                <PlannedHoursInput
+                    key={quote.planned_hours ?? 'none'}
+                    id={`tt-planned-${quote.id}`}
+                    value={quote.planned_hours}
+                    onSave={(hours) => onPlannedHoursChange(quote.id, hours)}
+                />
+            </div>
 
             <WorkBlockBreakdown entries={entries} />
 
@@ -381,21 +320,6 @@ const TimeTracking = () => {
             }
             const byRoot = chantierHours(docs, spentByQuote);
             const roots = new Map(docs.filter(q => chantierRootId(q) === q.id).map(q => [q.id, q]));
-            const docById = new Map(docs.map(q => [Number(q.id), q]));
-            // Lignes au forfait du devis et de ses avenants signés.
-            const forfaitLinesOf = (docIds) => docIds
-                .map(id => docById.get(id))
-                .filter(q => SIGNED_STATUSES.includes(q?.status))
-                .flatMap(q => (Array.isArray(q.items) ? q.items : [])
-                    .map((item, index) => ({ item, index }))
-                    .filter(({ item }) => canPlanHours(item) && parseFloat(item.quantity) > 0)
-                    .map(({ item, index }) => ({
-                        quoteId: q.id,
-                        index,
-                        description: item.description || '',
-                        quantity: parseFloat(item.quantity),
-                        hours: item.labor_hours ?? null,
-                    })));
             setDocLabels(Object.fromEntries(docs.map(q => [q.id, docLabel(q)])));
 
             const active = rootIds
@@ -403,7 +327,7 @@ const TimeTracking = () => {
                 .filter(Boolean)
                 .map(q => {
                     const hours = byRoot.get(Number(q.id));
-                    return { quote: q, ...hours, forfaitLines: forfaitLinesOf(hours.docIds), entries: hours.docIds.flatMap(id => trackingByQuote[id] || []) };
+                    return { quote: q, ...hours, entries: hours.docIds.flatMap(id => trackingByQuote[id] || []) };
                 })
                 .filter(w => w.quote.work_stage !== 'completed' || w.spent > 0)
                 // Chantiers avec activité d'abord, pour que la page soit utile dès l'arrivée
@@ -599,31 +523,17 @@ const TimeTracking = () => {
         fetchAll();
     };
 
-    // Heures prévues des forfaits : seules les heures changent, sur les lignes
-    // relues en base juste avant l'écriture.
-    const handlePlanHours = async (changes) => {
-        try {
-            for (const quoteId of new Set(changes.map(c => c.quoteId))) {
-                const { data, error } = await supabase.from('quotes').select('items').eq('id', quoteId).single();
-                if (error) throw error;
-                const items = applyPlannedHours(data.items, changes.filter(c => c.quoteId === quoteId));
-                if (!items) {
-                    toast.error('Ce devis a changé entre-temps. Vérifiez les lignes et recommencez.');
-                    fetchAll();
-                    return false;
-                }
-                const { error: updateError } = await supabase.from('quotes').update({ items }).eq('id', quoteId);
-                if (updateError) throw updateError;
-            }
-            toast.success('Heures prévues enregistrées');
-            invalidateTimeTracking();
-            fetchAll();
-            return true;
-        } catch (err) {
-            console.error('Erreur heures prévues:', err);
+    // Repère d'heures des forfaits : enregistré à part, le devis ne change pas.
+    const handlePlannedHoursChange = async (quoteId, hours) => {
+        const { error } = await supabase.from('quotes').update({ planned_hours: hours }).eq('id', quoteId);
+        if (error) {
+            console.error('Erreur heures prévues:', error);
             toast.error('Impossible d\'enregistrer les heures prévues.');
-            return false;
+            return;
         }
+        toast.success(hours ? `${formatHours(hours)} prévues` : 'Heures prévues retirées');
+        invalidateTimeTracking();
+        fetchAll();
     };
 
     const handleExport = () => {
@@ -652,7 +562,7 @@ const TimeTracking = () => {
                 subtitle="Pointez vos heures, découvrez ce que vos chantiers vous rapportent vraiment"
             />
 
-            <TimeClockWidget onSaved={fetchAll} />
+            <TimeClockWidget onSaved={fetchAll} hoursKey={worksites} />
 
             <SegmentedControl options={TABS} value={tab} onChange={setTab} />
 
@@ -669,7 +579,7 @@ const TimeTracking = () => {
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                             {worksites.map(w => (
-                                <WorksiteCard key={w.quote.id} worksite={w} hourlyRate={hourlyRate} onTypeChange={handleTypeChange} onPlanHours={handlePlanHours} />
+                                <WorksiteCard key={w.quote.id} worksite={w} hourlyRate={hourlyRate} onTypeChange={handleTypeChange} onPlannedHoursChange={handlePlannedHoursChange} />
                             ))}
                         </div>
                     )}

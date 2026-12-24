@@ -1,5 +1,4 @@
 import Papa from 'papaparse';
-import { parseHoursInput } from './timeTracking';
 
 // Import des lignes d'un devis depuis un CSV — fichier (export Excel/LibreOffice,
 // chiffrage préparé dans un tableur, export d'un autre logiciel…) ou tableau
@@ -33,8 +32,6 @@ export const HEADER_ALIASES = {
     unit: ['unité', 'unite', 'unit', 'u'],
     price: ['prix unitaire ht', 'prix unitaire', 'prix u. ht', 'prix u ht', 'pu ht', 'pu', 'prix u.', 'prix u', 'prix ht', 'prix', 'price', 'unit price', 'tarif'],
     buying_price: ["prix d'achat ht", 'prix achat ht', "prix d'achat", 'prix achat', 'achat u.', 'achat', 'buying_price', 'coût', 'cout', 'cost'],
-    // Heures prévues pour une unité d'un forfait — privées, pour le suivi.
-    labor_hours: ['heures prévues', 'heures prevues', 'heures', 'temps de pose', 'labor_hours'],
     type: ['type', 'type de ligne', 'nature'],
     section: ['section', 'lot', 'groupe', 'catégorie', 'categorie', 'category'],
     optional: ['option', 'optionnel', 'optionnelle', 'optional'],
@@ -405,7 +402,6 @@ export const parseQuoteCsv = (text) => {
             continue;
         }
 
-        const laborHours = cols.labor_hours ? parseHoursInput(row[cols.labor_hours]) : null;
         const internalNote = String((cols.internal_note ? row[cols.internal_note] : '') ?? '').trim();
         pushItem({
             description,
@@ -415,7 +411,6 @@ export const parseQuoteCsv = (text) => {
             buying_price: parseCsvNumber(cols.buying_price ? row[cols.buying_price] : null) ?? 0,
             type,
             ...(cols.optional && TRUTHY.test(String(row[cols.optional] ?? '').trim()) ? { is_optional: true } : {}),
-            ...(laborHours ? { labor_hours: laborHours } : {}),
             ...(internalNote ? { internal_note: internalNote } : {}),
         });
     }

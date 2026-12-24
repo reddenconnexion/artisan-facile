@@ -26,54 +26,21 @@ export const isLaborLine = (item) => {
 /**
  * Estime les heures de main d'œuvre prévues dans un devis à partir de ses
  * lignes : les quantités en heures comptent telles quelles, les quantités en
- * jours sont converties (7 h/jour). Les autres unités (m², forfait…) comptent
- * les heures prévues saisies sur la ligne (`labor_hours`, privé, pour une
- * unité) ; sans saisie elles sont ignorées — on ne devine pas.
+ * jours sont converties (7 h/jour). Les autres unités (m², forfait…) sont
+ * ignorées — on ne devine pas.
  */
 export const estimatedHoursFromItems = (items) => {
     if (!Array.isArray(items)) return 0;
     return items.reduce((acc, item) => {
         // Une option n'est pas du temps prévu tant qu'elle n'est pas retenue
         // (retenue, elle perd son flag et compte comme n'importe quelle ligne).
-        if (!item || item.type === 'section' || item.is_optional) return acc;
+        if (!isLaborLine(item) || item.is_optional) return acc;
+        const unit = String(item.unit || '').trim().toLowerCase();
         const qty = parseFloat(item.quantity);
         if (!Number.isFinite(qty) || qty <= 0) return acc;
-        if (!isLaborLine(item)) {
-            const perUnit = Number(item.labor_hours);
-            return perUnit > 0 ? acc + qty * perUnit : acc;
-        }
-        const unit = String(item.unit || '').trim().toLowerCase();
         if (HOUR_UNITS.includes(unit)) return acc + qty;
         return acc + qty * HOURS_PER_DAY;
     }, 0);
-};
-
-/**
- * Vrai si la ligne peut porter des heures prévues : main d'œuvre vendue
- * autrement qu'au temps (forfait, m², unité…).
- */
-export const canPlanHours = (item) =>
-    !!item && item.type !== 'section' && !item.is_optional && !isLaborLine(item)
-    && item.deducted_from_item_id == null
-    && ((item.type || 'service') === 'service' || Number(item.labor_hours) > 0);
-
-/**
- * Reporte des heures prévues sur les lignes d'un devis relu en base.
- * Chaque changement vise une ligne par sa position ET sa description : si le
- * devis a bougé entre-temps, on refuse plutôt que d'écrire sur une autre ligne.
- *
- * @param {Array} items
- * @param {Array<{index:number, description:string, hours:number|null}>} changes
- * @returns {Array|null} nouvelles lignes, null si une ligne ne correspond plus.
- */
-export const applyPlannedHours = (items, changes) => {
-    const next = Array.isArray(items) ? [...items] : [];
-    for (const { index, description, hours } of changes) {
-        const item = next[index];
-        if (!item || (item.description || '') !== (description || '')) return null;
-        next[index] = { ...item, labor_hours: hours };
-    }
-    return next;
 };
 
 /** Formate une durée décimale en heures pour affichage : 3.5 → "3h30". */
@@ -365,7 +332,8 @@ export const chantierRootId = (quote) => {
  * Heures d'un chantier comptées en COMMUN entre le devis initial et ses
  * avenants : le devis initial n'est pas forcément terminé quand l'avenant est
  * signé, et un RDV d'agenda peut être lié à l'un ou à l'autre.
- *   - prévues : devis initial + avenants signés ;
+ *   - prévues : devis initial + avenants signés, plus le repère saisi par
+ *     l'artisan pour ses forfaits (`planned_hours` du devis initial) ;
  *   - pointées : toutes les heures pointées sur le devis initial ou l'un de
  *     ses avenants (le temps passé est réel, même sur un avenant non signé).
  *
@@ -398,6 +366,7 @@ export const chantierHours = (quotes, spentByQuote = {}) => {
         if (isAmendment && !SIGNED_STATUSES.includes(q.status)) continue;
         if (isAmendment) e.amendmentCount += 1;
         e.estimated += estimatedHoursFromItems(q.items);
+        if (!isAmendment) e.estimated += Math.max(0, Number(q.planned_hours) || 0);
         e.totalHt += Number(q.total_ht) || 0;
     }
     return map;

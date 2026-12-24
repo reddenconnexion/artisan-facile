@@ -3,8 +3,6 @@ import { Plus, Trash2, Calculator, Layers, Eye, Star, ArrowUp, ArrowDown, MoreHo
 import { isPerUnit } from '../../utils/clientView';
 import LineInternalDetail from '../../components/LineInternalDetail';
 import { lineComponents } from '../../utils/quoteInternalDetail';
-import { canPlanHours } from '../../utils/timeTracking';
-import PlannedHoursInput from '../../components/PlannedHoursInput';
 import LineMenuItem from './LineMenuItem';
 import { autoGrow } from './quoteHelpers';
 
@@ -194,20 +192,6 @@ const QuoteItemRow = ({
                         </button>
                     </div>
                 </div>
-                {canPlanHours(item) && (
-                    <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                        <Lock className="w-3 h-3 shrink-0" />
-                        <label htmlFor={`planned-hours-${item.id}`} title="Pour votre suivi des heures et votre marge : jamais visible par le client">
-                            Heures prévues{(parseFloat(item.quantity) || 0) !== 1 ? ' par unité' : ''}
-                        </label>
-                        <PlannedHoursInput
-                            id={`planned-hours-${item.id}`}
-                            value={item.labor_hours}
-                            onChange={(hours) => updateItem(item.id, 'labor_hours', hours)}
-                            disabled={isLocked}
-                        />
-                    </div>
-                )}
                 {item.is_optional && (
                     <div className="flex flex-wrap items-center gap-2 mt-1">
                         <input

@@ -338,12 +338,3 @@ describe('parseQuoteCsv', () => {
         expect(new Set(items.map((i) => i.id)).size).toBe(3);
     });
 });
-
-describe('colonne « Heures prévues »', () => {
-    it('porte les heures sur la ligne, sans rien ajouter quand la case est vide', () => {
-        const { items } = parseQuoteCsv(
-            'Description;Quantité;Unité;Prix unitaire HT;Heures prévues\nForfait pose de borne;1;forfait;390;6\nPose clim;1;forfait;300;3h30\nDéplacement;1;forfait;45;'
-        );
-        expect(items.map((i) => i.labor_hours)).toEqual([6, 3.5, undefined]);
-    });
-});

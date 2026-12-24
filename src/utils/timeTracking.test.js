@@ -1,8 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
     estimatedHoursFromItems,
-    canPlanHours,
-    applyPlannedHours,
     formatHours,
     elapsedSeconds,
     secondsToHours,
@@ -69,33 +67,18 @@ describe('estimatedHoursFromItems', () => {
     });
 });
 
-describe('heures prévues sur les forfaits', () => {
-    const pose = { id: 1, type: 'service', description: 'Forfait pose de borne', unit: 'forfait', quantity: 1, price: 390 };
+describe('repère d\'heures des forfaits (planned_hours)', () => {
+    const forfait = { id: 1, type: 'quote', status: 'accepted', items: [{ type: 'service', unit: 'forfait', quantity: 1, price: 390 }] };
 
-    it('compte les heures saisies sur un forfait, par unité', () => {
-        expect(estimatedHoursFromItems([pose])).toBe(0);
-        expect(estimatedHoursFromItems([{ ...pose, labor_hours: 6 }])).toBe(6);
-        expect(estimatedHoursFromItems([{ ...pose, quantity: 2, labor_hours: 6 }])).toBe(12);
-        expect(estimatedHoursFromItems([{ ...pose, labor_hours: 6, is_optional: true }])).toBe(0);
+    it('sert d\'heures prévues à un devis au forfait', () => {
+        expect(chantierHours([forfait]).get(1).estimated).toBe(0);
+        expect(chantierHours([{ ...forfait, planned_hours: 6 }], { 1: 4 }).get(1)).toMatchObject({ estimated: 6, spent: 4 });
     });
 
-    it('ne compte pas deux fois une ligne déjà en heures', () => {
-        expect(estimatedHoursFromItems([{ ...pose, unit: 'h', quantity: 3, labor_hours: 1 }])).toBe(3);
-    });
-
-    it('propose la saisie sur la main d\'œuvre au forfait seulement', () => {
-        expect(canPlanHours(pose)).toBe(true);
-        expect(canPlanHours({ ...pose, unit: 'h' })).toBe(false);
-        expect(canPlanHours({ ...pose, type: 'material' })).toBe(false);
-        expect(canPlanHours({ type: 'section', description: 'Pose' })).toBe(false);
-    });
-
-    it('n\'écrit que les heures, et refuse si la ligne a changé', () => {
-        const items = [{ type: 'section', description: 'Pose' }, pose];
-        const change = { index: 1, description: pose.description, hours: 6 };
-        expect(applyPlannedHours(items, [change])).toEqual([items[0], { ...pose, labor_hours: 6 }]);
-        expect(applyPlannedHours(items, [{ ...change, index: 0 }])).toBeNull();
-        expect(items[1].labor_hours).toBeUndefined();
+    it('s\'ajoute aux lignes en heures et aux avenants signés', () => {
+        const root = { ...forfait, planned_hours: 6, items: [...forfait.items, { type: 'service', unit: 'h', quantity: 2 }] };
+        const amendment = { id: 2, type: 'amendment', status: 'accepted', parent_quote_id: 1, items: [{ type: 'service', unit: 'h', quantity: 1 }] };
+        expect(chantierHours([root, amendment]).get(1).estimated).toBe(9);
     });
 });
 
