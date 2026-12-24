@@ -236,6 +236,38 @@ export function useSpentHoursByQuote() {
     return useMemo(() => spentHoursByQuote(rows), [rows]);
 }
 
+// Devis déjà faits et temps pointé, pour suggérer lignes et blocs de travaux
+// dans l'éditeur. Pas de copie hors ligne : trop volumineux pour localStorage.
+export function useQuoteHistory(enabled = true) {
+    const { user } = useAuth();
+    return useQuery({
+        queryKey: ['quoteHistory', user?.id],
+        queryFn: async () => {
+            const [quotes, tracking] = await Promise.all([
+                fetchAllRows((from, to) => supabase
+                    .from('quotes')
+                    .select('id, quote_number, type, status, title, date, parent_quote_id, planned_hours, work_stage, items')
+                    .eq('user_id', user.id)
+                    .or('type.in.(quote,amendment),and(type.eq.invoice,parent_quote_id.not.is.null)')
+                    .order('id')
+                    .range(from, to)),
+                fetchAllRows((from, to) => supabase
+                    .from('task_tracking')
+                    .select('quote_id, hours_spent, work_block')
+                    .eq('user_id', user.id)
+                    .order('id')
+                    .range(from, to)),
+            ]);
+            if (quotes.error) throw quotes.error;
+            if (tracking.error) throw tracking.error;
+            return { quotes: quotes.data, tracking: tracking.data };
+        },
+        enabled: !!user && enabled,
+        staleTime: 10 * 60 * 1000,
+        gcTime: 30 * 60 * 1000,
+    });
+}
+
 // Cache de l'inventaire (matériaux dans price_library)
 export function useInventory() {
     const { user } = useAuth();

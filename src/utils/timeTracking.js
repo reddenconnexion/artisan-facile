@@ -329,6 +329,12 @@ export const chantierRootId = (quote) => {
 };
 
 /**
+ * Un chantier sert de référence de temps une fois terminé : avant, toutes ses
+ * heures ne sont pas encore pointées.
+ */
+export const isChantierDone = (quote) => quote?.work_stage === 'completed' || quote?.status === 'paid';
+
+/**
  * Heures d'un chantier comptées en COMMUN entre le devis initial et ses
  * avenants : le devis initial n'est pas forcément terminé quand l'avenant est
  * signé, et un RDV d'agenda peut être lié à l'un ou à l'autre.
