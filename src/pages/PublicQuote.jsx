@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { createClient } from '@supabase/supabase-js';
 import { FileCheck, Download, Loader2, Phone, PenTool, ChevronDown, ChevronUp, Lock } from 'lucide-react';
-import { generateDevisPDF } from '../utils/pdfGenerator';
+import { generateDevisPDF, preloadQuotePdf } from '../utils/pdfGenerator';
 import { lineAmount } from '../utils/clientView';
 import { vatFranchiseTotal } from '../utils/vatFranchise';
 import QuoteSummaryCard from '../components/QuoteSummaryCard';
@@ -338,6 +338,10 @@ const PublicQuote = () => {
         if (!quote || selectedOptionals !== null) return;
         setSelectedOptionals(initialOptionSelection(quote.items));
     }, [quote]);
+
+    // Le PDF est l'essentiel de cette page : son générateur se télécharge
+    // pendant que le devis arrive.
+    useEffect(() => { preloadQuotePdf(); }, []);
 
     // Generate PDF client-side — depends on quote and optional item selection
     useEffect(() => {

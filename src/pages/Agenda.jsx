@@ -29,7 +29,7 @@ import ClientSelector from '../components/ClientSelector';
 import { Button, OverflowMenu, SegmentedControl } from '../components/ui';
 import { AGENDA_VIEW_KEY, weekDays, weekLabel, eventsOn } from '../utils/agendaWeek';
 import { toast } from 'sonner';
-import { loadAgendaEvents } from '../utils/agendaEvents';
+import { loadAgendaEvents, savedAgendaEvents } from '../utils/agendaEvents';
 import { formatDateTime } from '../utils/format';
 
 // Titre proposé quand un client est reconnu et que le titre est encore vide.
@@ -271,18 +271,20 @@ const Agenda = () => {
     };
 
     const fetchEvents = async () => {
+        // Convert strings to Date objects for local usage
+        const show = (list) => setEvents(list.map(event => ({ ...event, date: new Date(event.date) })));
         try {
-            // Sans réseau (zone blanche), la dernière copie gardée sur le
-            // téléphone reste consultable.
+            // Premier affichage : la copie du téléphone tout de suite, sans
+            // attendre le réseau. Elle reste consultable en zone blanche.
+            const saved = loading ? savedAgendaEvents(user.id) : null;
+            if (saved) {
+                show(saved);
+                setLoading(false);
+            }
             const { data, fromCache, savedAt } = await loadAgendaEvents(user.id);
             setOfflineSavedAt(fromCache ? savedAt : null);
 
-            // Convert strings to Date objects for local usage
-            const formattedEvents = data.map(event => ({
-                ...event,
-                date: new Date(event.date)
-            }));
-            setEvents(formattedEvents || []);
+            show(data);
         } catch (error) {
             toast.error('Erreur lors du chargement de l\'agenda');
             console.error('Error fetching events:', error);

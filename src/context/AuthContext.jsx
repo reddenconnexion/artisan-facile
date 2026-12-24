@@ -3,6 +3,7 @@ import { purgeLocalUserData, purgeExpiredDrafts } from '../utils/localData';
 import { supabase } from '../utils/supabase';
 import { seedDemoData } from '../utils/demoData';
 import { needsMfaChallenge } from '../utils/mfa';
+import { hasAuthParams, readStoredSession } from '../utils/storedSession';
 
 const AuthContext = createContext({});
 
@@ -52,13 +53,25 @@ const getCachedSession = () => {
     return null;
 };
 
+// Artisan déjà connecté sur cet appareil : l'appli s'ouvre tout de suite, sans
+// attendre que le serveur renouvelle le jeton. Si la session n'est plus
+// valable, supabase-js le signale (SIGNED_OUT) et on revient à la connexion.
+const getInstantSession = () => {
+    const cachedUser = getCachedSession();
+    const stored = readStoredSession();
+    if (!cachedUser || stored?.userId !== cachedUser.id || hasAuthParams(window.location)) return null;
+    return stored;
+};
+
 export const AuthProvider = ({ children }) => {
     // Initialize with cached user for immediate offline access
     const [user, setUser] = useState(() => getCachedSession());
-    const [loading, setLoading] = useState(true);
+    const [instantSession] = useState(getInstantSession);
+    const [loading, setLoading] = useState(!instantSession);
     const [isOffline, setIsOffline] = useState(!navigator.onLine);
     // Double authentification : { userId, required } une fois le niveau de la session connu.
-    const [mfaState, setMfaState] = useState(null);
+    const [mfaState, setMfaState] = useState(() => instantSession
+        && { userId: instantSession.userId, required: instantSession.mfaRequired });
 
     useEffect(() => {
         // Track online/offline status
@@ -127,6 +140,10 @@ export const AuthProvider = ({ children }) => {
 
         // Listen for changes on auth state (sign in, sign out, etc.)
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+            // Renouvellement du jeton impossible faute de réseau : supabase-js
+            // annonce une session vide mais garde la vraie sur l'appareil.
+            // On ne renvoie pas l'artisan à l'écran de connexion pour ça.
+            if (_event === 'INITIAL_SESSION' && !session && readStoredSession() && getCachedSession()) return;
             if (isMounted) {
                 settled = true;
                 const currentUser = session?.user ?? null;
@@ -165,10 +182,12 @@ export const AuthProvider = ({ children }) => {
         const userId = user?.id;
         if (!userId || user.is_anonymous) return;
         try {
-            const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+            const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+            if (error) throw error;
             setMfaState({ userId, required: needsMfaChallenge(data) });
         } catch {
-            setMfaState({ userId, required: false });
+            // Niveau déjà connu pour ce compte : une coupure ne le change pas.
+            setMfaState((prev) => (prev?.userId === userId ? prev : { userId, required: false }));
         }
     }, [user]);
 

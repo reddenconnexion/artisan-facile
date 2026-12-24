@@ -5,6 +5,7 @@ import { fetchAllRows } from '../utils/fetchAllRows';
 import { procurementCostByQuote, spentHoursByQuote } from '../utils/realizedMargin';
 import { useAuth } from '../context/AuthContext';
 import { saveToOfflineCache, getFromOfflineCache } from '../utils/offlineCache';
+import { savedCopy } from '../utils/savedCopy';
 import { useRealtimeSubscription } from './useRealtimeSubscription';
 import { toastError } from '../utils/supabaseErrorHandler';
 import { isAdmin } from '../constants/admin';
@@ -56,6 +57,7 @@ export function useClients() {
             return data || [];
         }),
         enabled: !!user,
+        ...savedCopy(`clients_${user?.id}`, !!user),
         staleTime: 5 * 60 * 1000,
         gcTime: 30 * 60 * 1000,
     });
@@ -99,6 +101,7 @@ export function useQuotes(filters = {}) {
             return data || [];
         }),
         enabled: !!user,
+        ...savedCopy(`quotes_${user?.id}_${filterKey}`, !!user),
         staleTime: 2 * 60 * 1000,
         gcTime: 15 * 60 * 1000,
         // Le temps réel ne tourne que liste ouverte : un statut changé ailleurs
@@ -197,6 +200,7 @@ export function useProcurementItems() {
             return data || [];
         }),
         enabled: !!user,
+        ...savedCopy(`procurementItems_${user?.id}`, !!user),
         staleTime: 2 * 60 * 1000,
         gcTime: 15 * 60 * 1000,
     });
@@ -498,33 +502,32 @@ export function useDashboardData() {
         queryKey: ['dashboard', user?.id],
         queryFn: withOfflineCache(`dashboard_${user?.id}`, async () => {
             // Récupérer les devis avec les données clients
-            const { data: quotes, error: quotesError } = await supabase
+            const quotesRequest = supabase
                 .from('quotes')
                 .select('total_ht, total_ttc, date, created_at, paid_at, status, id, client_id, clients(name), type, parent_id, signed_at, items, title, valid_until, quote_number, invoice_number, last_followup_at, follow_up_count, archived_at, relance_snoozed_until, last_viewed_at, work_stage, has_material_deposit, deposit_percentage');
-            if (quotesError) throw quotesError;
 
             // Compter les clients (hors client test)
-            const { count: clientCount } = await supabase
+            const clientCountRequest = supabase
                 .from('clients')
                 .select('*', { count: 'exact', head: true })
                 .not('name', 'like', '⚗️%');
 
             // Compter les devis en attente (hors client test)
-            const { count: pendingQuotesCount } = await supabase
+            const pendingCountRequest = supabase
                 .from('quotes')
                 .select('*, clients!inner(name)', { count: 'exact', head: true })
                 .in('status', ['draft', 'sent'])
                 .not('clients.name', 'like', '⚗️%');
 
             // Activité récente (hors client test)
-            const { data: rQuotes } = await supabase
+            const recentQuotesRequest = supabase
                 .from('quotes')
                 .select('*, clients!inner(name)')
                 .not('clients.name', 'like', '⚗️%')
                 .order('created_at', { ascending: false })
                 .limit(5);
 
-            const { data: rSignatures } = await supabase
+            const recentSignaturesRequest = supabase
                 .from('quotes')
                 .select('*, clients!inner(name)')
                 .not('clients.name', 'like', '⚗️%')
@@ -532,12 +535,27 @@ export function useDashboardData() {
                 .order('signed_at', { ascending: false })
                 .limit(5);
 
-            const { data: rClients } = await supabase
+            const recentClientsRequest = supabase
                 .from('clients')
                 .select('*')
                 .not('name', 'like', '⚗️%')
                 .order('created_at', { ascending: false })
                 .limit(5);
+
+            // Ensemble et non l'une après l'autre : sur un réseau lent, chaque
+            // aller-retour compte.
+            const [
+                { data: quotes, error: quotesError },
+                { count: clientCount },
+                { count: pendingQuotesCount },
+                { data: rQuotes },
+                { data: rSignatures },
+                { data: rClients },
+            ] = await Promise.all([
+                quotesRequest, clientCountRequest, pendingCountRequest,
+                recentQuotesRequest, recentSignaturesRequest, recentClientsRequest,
+            ]);
+            if (quotesError) throw quotesError;
 
             const activities = [
                 ...(rQuotes || []).map(q => ({ type: 'quote', date: q.created_at, description: `Devis créé pour ${q.clients?.name || 'Client inconnu'}`, amount: q.total_ttc })),
@@ -553,6 +571,7 @@ export function useDashboardData() {
             };
         }),
         enabled: !!user,
+        ...savedCopy(`dashboard_${user?.id}`, !!user),
         staleTime: 2 * 60 * 1000,
         gcTime: 10 * 60 * 1000,
     });

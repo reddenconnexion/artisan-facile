@@ -5,7 +5,7 @@ import {
     MapPin, User, X, Navigation,
 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
-import { loadAgendaEvents } from '../utils/agendaEvents';
+import { loadAgendaEvents, savedAgendaEvents } from '../utils/agendaEvents';
 import { useAuth } from '../context/AuthContext';
 import QuickPhotoCapture from './QuickPhotoCapture';
 import TimeClockWidget from './TimeClockWidget';
@@ -40,15 +40,18 @@ const TodayPanel = () => {
         if (!user) return;
         // Même copie que l'Agenda : en zone blanche, les RDV du jour restent
         // affichés (et leurs boutons photo utilisables).
+        const show = (data) => {
+            const todayStr = today();
+            setTodayEvents(data
+                .filter(e => e.client_id != null)
+                .filter(e => new Date(e.date).toISOString().split('T')[0] === todayStr)
+                .sort((a, b) => (a.time || '').localeCompare(b.time || '')));
+        };
+        // La copie du téléphone d'abord, puis la version à jour.
+        const saved = savedAgendaEvents(user.id);
+        if (saved) show(saved);
         loadAgendaEvents(user.id)
-            .then(({ data }) => {
-                const todayStr = today();
-                const list = data
-                    .filter(e => e.client_id != null)
-                    .filter(e => new Date(e.date).toISOString().split('T')[0] === todayStr)
-                    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-                setTodayEvents(list);
-            })
+            .then(({ data }) => show(data))
             .catch(() => setTodayEvents([]));
     }, [user]);
 

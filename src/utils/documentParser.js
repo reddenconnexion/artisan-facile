@@ -1,9 +1,12 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import mammoth from 'mammoth';
 import { toast } from 'sonner';
+import { importRetry } from './importRetry';
 
-// Configure worker to use the local file in public folder
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+// pdf.js est lourd : chargé seulement quand on ouvre un PDF.
+const loadPdfjs = async () => {
+    const pdfjsLib = await importRetry(() => import('pdfjs-dist'));
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+    return pdfjsLib;
+};
 
 /**
  * Extracts text from a PDF preserving the visual layout.
@@ -23,6 +26,7 @@ export const extractTextFromPDF = async (file) => {
         toast.info("Lecture du fichier PDF en cours...");
 
         const arrayBuffer = await file.arrayBuffer();
+        const pdfjsLib = await loadPdfjs();
         const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
 
         loadingTask.onProgress = (progress) => {
@@ -122,6 +126,7 @@ export const extractTextFromDocx = async (file) => {
         toast.info("Lecture du fichier Word/GDocs en cours...");
         const arrayBuffer = await file.arrayBuffer();
 
+        const { default: mammoth } = await importRetry(() => import('mammoth'));
         const result = await mammoth.extractRawText({ arrayBuffer: arrayBuffer });
         const text = result.value;
         const messages = result.messages;
