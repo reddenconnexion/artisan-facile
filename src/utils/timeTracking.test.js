@@ -67,6 +67,21 @@ describe('estimatedHoursFromItems', () => {
     });
 });
 
+describe('repère d\'heures des forfaits (planned_hours)', () => {
+    const forfait = { id: 1, type: 'quote', status: 'accepted', items: [{ type: 'service', unit: 'forfait', quantity: 1, price: 390 }] };
+
+    it('sert d\'heures prévues à un devis au forfait', () => {
+        expect(chantierHours([forfait]).get(1).estimated).toBe(0);
+        expect(chantierHours([{ ...forfait, planned_hours: 6 }], { 1: 4 }).get(1)).toMatchObject({ estimated: 6, spent: 4 });
+    });
+
+    it('s\'ajoute aux lignes en heures et aux avenants signés', () => {
+        const root = { ...forfait, planned_hours: 6, items: [...forfait.items, { type: 'service', unit: 'h', quantity: 2 }] };
+        const amendment = { id: 2, type: 'amendment', status: 'accepted', parent_quote_id: 1, items: [{ type: 'service', unit: 'h', quantity: 1 }] };
+        expect(chantierHours([root, amendment]).get(1).estimated).toBe(9);
+    });
+});
+
 describe('formatHours', () => {
     it('formats whole and fractional hours', () => {
         expect(formatHours(3)).toBe('3h');

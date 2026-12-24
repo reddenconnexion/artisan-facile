@@ -8,6 +8,7 @@ import {
     elapsedSeconds, secondsToHours, formatHours, normalizeWorkBlock, WORK_BLOCKS,
 } from '../utils/timeTracking';
 import { pickCurrentEvent, worksiteForEvent, eventLabel } from '../utils/currentAppointment';
+import { useChantierHours } from '../hooks/useChantierHours';
 import { useInvalidateCache } from '../hooks/useDataCache';
 import { announceReviewResult, finishChantierAndAskReview, requestReviewAtWorkEnd } from '../utils/reviewAtWorkEnd';
 
@@ -36,8 +37,9 @@ const formatChrono = (s) => `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 
  *
  * @param {boolean} compact - affichage réduit (mode Terrain)
  * @param {Function} onSaved - callback après enregistrement d'un pointage
+ * @param {*} hoursKey - change pour relire les heures prévues et pointées
  */
-const TimeClockWidget = ({ compact = false, onSaved }) => {
+const TimeClockWidget = ({ compact = false, onSaved, hoursKey }) => {
     const [clock, setClock] = useState(() => getRunningClock());
     const [now, setNow] = useState(Date.now());
     const [saving, setSaving] = useState(false);
@@ -116,6 +118,9 @@ const TimeClockWidget = ({ compact = false, onSaved }) => {
         return () => clearInterval(interval);
     }, [clock]);
 
+    // Repère de rentabilité : heures prévues du chantier face au temps passé.
+    const hours = useChantierHours(clock ? clock.quoteId : Number(selectedId) || null, hoursKey, !!clock);
+
     const elapsed = clock ? elapsedSeconds(clock.startedAt, now) : 0;
 
     const worksiteLabel = (q) =>
@@ -186,6 +191,16 @@ const TimeClockWidget = ({ compact = false, onSaved }) => {
                     {clock.quoteLabel && (
                         <p className="text-emerald-100 text-sm truncate">{clock.quoteLabel}</p>
                     )}
+                    {hours?.estimated > 0 && (() => {
+                        const spent = hours.spent + elapsed / 3600;
+                        const over = spent > hours.estimated;
+                        return (
+                            <p className={`text-sm font-semibold tabular-nums ${over ? 'text-amber-200' : 'text-white'}`}>
+                                {formatHours(spent)} sur {formatHours(hours.estimated)} prévues
+                                {over && ` (+${formatHours(spent - hours.estimated)})`}
+                            </p>
+                        );
+                    })()}
                     {/* Bloc de travaux : tout le pointage lui est imputé à l'arrêt. */}
                     <div className="relative mt-2 max-w-xs">
                         <select
@@ -251,6 +266,11 @@ const TimeClockWidget = ({ compact = false, onSaved }) => {
                 <p className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 mt-2">
                     <CalendarClock className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">Chantier du {eventLabel(currentEvent)}</span>
+                </p>
+            )}
+            {hours?.estimated > 0 && (
+                <p className="text-xs text-gray-600 dark:text-gray-300 mt-2 tabular-nums">
+                    {formatHours(hours.spent)} pointées sur {formatHours(hours.estimated)} prévues
                 </p>
             )}
             {!compact && worksites.length === 0 && (

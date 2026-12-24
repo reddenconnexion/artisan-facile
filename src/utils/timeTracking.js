@@ -332,7 +332,8 @@ export const chantierRootId = (quote) => {
  * Heures d'un chantier comptées en COMMUN entre le devis initial et ses
  * avenants : le devis initial n'est pas forcément terminé quand l'avenant est
  * signé, et un RDV d'agenda peut être lié à l'un ou à l'autre.
- *   - prévues : devis initial + avenants signés ;
+ *   - prévues : devis initial + avenants signés, plus le repère saisi par
+ *     l'artisan pour ses forfaits (`planned_hours` du devis initial) ;
  *   - pointées : toutes les heures pointées sur le devis initial ou l'un de
  *     ses avenants (le temps passé est réel, même sur un avenant non signé).
  *
@@ -365,6 +366,7 @@ export const chantierHours = (quotes, spentByQuote = {}) => {
         if (isAmendment && !SIGNED_STATUSES.includes(q.status)) continue;
         if (isAmendment) e.amendmentCount += 1;
         e.estimated += estimatedHoursFromItems(q.items);
+        if (!isAmendment) e.estimated += Math.max(0, Number(q.planned_hours) || 0);
         e.totalHt += Number(q.total_ht) || 0;
     }
     return map;

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import { DismissibleHelp, EmptyState, LoadingState, SegmentedControl } from '../components/ui';
+import PlannedHoursInput from '../components/PlannedHoursInput';
 import TimeClockWidget from '../components/TimeClockWidget';
 import { exportToCSV } from '../utils/csvExport';
 import {
@@ -17,10 +18,11 @@ import {
     WORK_BLOCKS, normalizeWorkBlock, workBlockLabel, hoursByWorkBlock, hoursGapPercent,
     CHANTIER_TYPES, normalizeChantierType, chantierTypeOrDefault, correctionCoefficients, MIN_CHANTIERS_FOR_COEFFICIENT,
 } from '../utils/timeTracking';
+import { forfaitHistory } from '../utils/forfaitHistory';
 import { useInvalidateCache } from '../hooks/useDataCache';
 import { formatCurrencyRounded, formatDate } from '../utils/format';
 
-const QUOTE_FIELDS = 'id, title, client_name, total_ht, items, work_stage, type, status, parent_quote_id, amendment_details, chantier_type';
+const QUOTE_FIELDS = 'id, title, client_name, total_ht, items, work_stage, type, status, parent_quote_id, amendment_details, chantier_type, planned_hours';
 
 // Statuts d'un devis signé : ses chantiers comptent pour les coefficients.
 const SIGNED_STATUSES = ['accepted', 'billed', 'paid'];
@@ -114,7 +116,54 @@ const CorrectionCoefficients = ({ coefficients }) => (
     </div>
 );
 
-const WorksiteCard = ({ worksite, hourlyRate, onTypeChange }) => {
+// Forfaits déjà posés face au temps réellement passé, pour ajuster le prix des
+// prochains. Absent tant qu'aucun forfait terminé n'a d'heures pointées.
+const FORFAIT_VERDICTS = {
+    loss: { label: 'À perte', className: 'text-red-700 dark:text-red-400' },
+    low: { label: 'Sous votre taux horaire', className: 'text-amber-700 dark:text-amber-400' },
+    ok: { label: 'Rentable', className: 'text-emerald-700 dark:text-emerald-400' },
+};
+
+const ForfaitHistory = ({ forfaits, hourlyRate }) => {
+    if (forfaits.length === 0) return null;
+    return (
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 mb-4">
+            <p className="font-bold text-gray-900 dark:text-white">Vos forfaits face au temps réel</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-3">
+                Temps pointé sur vos chantiers terminés, pour fixer le prix des prochains forfaits. Prix hors fournitures et déplacement.
+            </p>
+            <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+                {forfaits.map(f => {
+                    const verdict = FORFAIT_VERDICTS[f.verdict];
+                    return (
+                        <li key={f.label} className="py-3 text-sm">
+                            <div className="flex items-start justify-between gap-3">
+                                <p className="font-medium text-gray-900 dark:text-white">{f.label}</p>
+                                {verdict && <span className={`font-semibold flex-shrink-0 ${verdict.className}`}>{verdict.label}</span>}
+                            </div>
+                            <p className="text-gray-600 dark:text-gray-300 mt-1 tabular-nums">
+                                {formatHours(f.avgHours)} {f.count > 1 ? `en moyenne sur ${f.count} chantiers` : 'sur 1 chantier'} · dernier prix {formatCurrencyRounded(f.lastPrice)}, soit {formatCurrencyRounded(f.lastPrice / f.avgHours)}/h
+                            </p>
+                            {(f.floorPrice !== null || f.ratePrice !== null) && (
+                                <p className="text-gray-600 dark:text-gray-300 tabular-nums">
+                                    {[
+                                        f.floorPrice !== null && `À perte sous ${formatCurrencyRounded(f.floorPrice)}`,
+                                        f.ratePrice !== null && `${formatCurrencyRounded(f.ratePrice)} à votre taux de ${formatCurrencyRounded(hourlyRate)}/h`,
+                                    ].filter(Boolean).join(' · ')}
+                                </p>
+                            )}
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 tabular-nums">
+                                {f.jobs.slice(0, 5).map(j => `${j.clientName} : ${formatHours(j.hours)} pour ${formatCurrencyRounded(j.price)}`).join(' · ')}
+                            </p>
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
+    );
+};
+
+const WorksiteCard = ({ worksite, hourlyRate, onTypeChange, onPlannedHoursChange }) => {
     const { estimated, spent, quote, totalHt, amendmentCount, entries } = worksite;
     const { progress, overrunHours, overrunCost, status } = laborProfitability(estimated, spent, hourlyRate);
     const { bar, text, Icon } = STATUS_STYLES[status];
@@ -148,7 +197,7 @@ const WorksiteCard = ({ worksite, hourlyRate, onTypeChange }) => {
                     <strong className="text-gray-900 dark:text-white">{formatHours(spent)}</strong> pointées
                 </span>
                 <span className="text-gray-500 dark:text-gray-400">
-                    {estimated > 0 ? `${formatHours(estimated)} prévues` : 'pas d\'heures au devis'}
+                    {estimated > 0 ? `${formatHours(estimated)} prévues` : 'pas d\'heures prévues'}
                     {gap !== null && (
                         <span className={`ml-1.5 font-semibold tabular-nums ${gap > 0 ? text : 'text-emerald-700 dark:text-emerald-400'}`}>
                             ({gap > 0 ? '+' : ''}{gap} %)
@@ -177,9 +226,22 @@ const WorksiteCard = ({ worksite, hourlyRate, onTypeChange }) => {
             )}
             {status === 'unknown' && (
                 <p className="text-xs mt-2 text-gray-500 dark:text-gray-400">
-                    Ajoutez des lignes en heures (unité « h ») à ce devis pour suivre la rentabilité.
+                    Indiquez ci-dessous les heures que vous prévoyez pour suivre la rentabilité.
                 </p>
             )}
+
+            <div className="mt-3 flex items-center justify-between gap-3">
+                <label htmlFor={`tt-planned-${quote.id}`} className="text-sm text-gray-600 dark:text-gray-300">
+                    Heures prévues au forfait
+                    <span className="block text-xs text-gray-400">Repère pour vous, absent du devis</span>
+                </label>
+                <PlannedHoursInput
+                    key={quote.planned_hours ?? 'none'}
+                    id={`tt-planned-${quote.id}`}
+                    value={quote.planned_hours}
+                    onSave={(hours) => onPlannedHoursChange(quote.id, hours)}
+                />
+            </div>
 
             <WorkBlockBreakdown entries={entries} />
 
@@ -222,6 +284,7 @@ const TimeTracking = () => {
     const [docLabels, setDocLabels] = useState({}); // id devis/avenant → libellé
     const [hourlyRate, setHourlyRate] = useState(0);
     const [coefficients, setCoefficients] = useState([]);
+    const [forfaits, setForfaits] = useState([]);
     const [weekStart, setWeekStart] = useState(() => startOfWeek());
     const [deletingId, setDeletingId] = useState(null);
     const { invalidateTimeTracking } = useInvalidateCache();
@@ -338,7 +401,14 @@ const TimeTracking = () => {
             }))));
 
             const rate = parseFloat(profileRes.data?.ai_preferences?.ai_hourly_rate);
-            setHourlyRate(Number.isFinite(rate) && rate > 0 ? rate : 0);
+            const hourly = Number.isFinite(rate) && rate > 0 ? rate : 0;
+            setHourlyRate(hourly);
+            setForfaits(forfaitHistory(
+                typedRoots.filter(isChantierDone),
+                typedDocs.filter(q => SIGNED_STATUSES.includes(q.status)),
+                typedHours,
+                { hourlyRate: hourly, costRate: parseFloat(profileRes.data?.ai_preferences?.labor_cost_rate) || 0 },
+            ));
         } catch (err) {
             console.error('Erreur chargement heures:', err);
             toast.error('Impossible de charger vos heures.');
@@ -509,6 +579,19 @@ const TimeTracking = () => {
         fetchAll();
     };
 
+    // Repère d'heures des forfaits : enregistré à part, le devis ne change pas.
+    const handlePlannedHoursChange = async (quoteId, hours) => {
+        const { error } = await supabase.from('quotes').update({ planned_hours: hours }).eq('id', quoteId);
+        if (error) {
+            console.error('Erreur heures prévues:', error);
+            toast.error('Impossible d\'enregistrer les heures prévues.');
+            return;
+        }
+        toast.success(hours ? `${formatHours(hours)} prévues` : 'Heures prévues retirées');
+        invalidateTimeTracking();
+        fetchAll();
+    };
+
     const handleExport = () => {
         exportToCSV(
             entries,
@@ -535,13 +618,14 @@ const TimeTracking = () => {
                 subtitle="Pointez vos heures, découvrez ce que vos chantiers vous rapportent vraiment"
             />
 
-            <TimeClockWidget onSaved={fetchAll} />
+            <TimeClockWidget onSaved={fetchAll} hoursKey={worksites} />
 
             <SegmentedControl options={TABS} value={tab} onChange={setTab} />
 
             {/* ── Rentabilité par chantier ── */}
             {tab === 'rentabilite' && (
                 <section>
+                    <ForfaitHistory forfaits={forfaits} hourlyRate={hourlyRate} />
                     <CorrectionCoefficients coefficients={coefficients} />
                     {worksites.length === 0 ? (
                         <EmptyState
@@ -552,7 +636,7 @@ const TimeTracking = () => {
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                             {worksites.map(w => (
-                                <WorksiteCard key={w.quote.id} worksite={w} hourlyRate={hourlyRate} onTypeChange={handleTypeChange} />
+                                <WorksiteCard key={w.quote.id} worksite={w} hourlyRate={hourlyRate} onTypeChange={handleTypeChange} onPlannedHoursChange={handlePlannedHoursChange} />
                             ))}
                         </div>
                     )}
