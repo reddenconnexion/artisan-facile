@@ -118,9 +118,13 @@ export const getRunningClock = () => {
     }
 };
 
-/** Démarre un pointage (écrase un éventuel pointage précédent). */
-export const startClock = ({ quoteId = null, quoteLabel = '' } = {}) => {
-    const clock = { startedAt: new Date().toISOString(), quoteId, quoteLabel, workBlock: null };
+/**
+ * Démarre un pointage (écrase un éventuel pointage précédent). `startedAt`
+ * (ms) sert au changement de chantier : le nouveau pointage reprend à l'instant
+ * exact où le précédent s'arrête.
+ */
+export const startClock = ({ quoteId = null, quoteLabel = '', startedAt = Date.now() } = {}) => {
+    const clock = { startedAt: new Date(startedAt).toISOString(), quoteId, quoteLabel, workBlock: null };
     try {
         localStorage.setItem(CLOCK_STORAGE_KEY, JSON.stringify(clock));
     } catch {
@@ -154,6 +158,74 @@ export const stopClock = () => {
         // Ignore : au pire la clé restera et sera écrasée au prochain départ.
     }
     return clock;
+};
+
+// ── Plusieurs devis dans la même journée ─────────────────────────────────────
+
+const normalizeName = (name) => String(name || '').trim().toLowerCase();
+
+/** Vrai si les deux devis sont du même client (fiche client, sinon nom). */
+export const isSameClient = (a, b) => {
+    if (!a || !b) return false;
+    if (a.client_id != null && b.client_id != null) return String(a.client_id) === String(b.client_id);
+    return normalizeName(a.client_name) !== '' && normalizeName(a.client_name) === normalizeName(b.client_name);
+};
+
+/**
+ * Chantiers proposés à la place de `current` : ceux du même client d'abord, car
+ * c'est entre eux qu'on passe d'une tâche à l'autre dans la journée.
+ * @returns {{ sameClient: object[], others: object[] }}
+ */
+export const groupBySameClient = (quotes, current) => {
+    const sameClient = [];
+    const others = [];
+    const seen = new Set(current?.id != null ? [String(current.id)] : []);
+    for (const q of Array.isArray(quotes) ? quotes : []) {
+        if (q?.id == null || seen.has(String(q.id))) continue;
+        seen.add(String(q.id));
+        (isSameClient(q, current) ? sameClient : others).push(q);
+    }
+    return { sameClient, others };
+};
+
+/**
+ * Répartit après coup un pointage entre plusieurs devis. Le pointage d'origine
+ * garde ce qui n'est pas réparti : le total de la journée ne change jamais.
+ * Toutes les parts sont marquées reconstituées, car estimées de mémoire.
+ *
+ * @param {object} entry Ligne `task_tracking` d'origine.
+ * @param {Array<{quoteId:string|number|null, hours:number|null, workBlock?:string}>} parts
+ * @returns {{ error: 'invalid'|'duplicate'|'too_much'|null, remaining:number, added:object[] }}
+ *   `remaining` = heures laissées sur le pointage d'origine.
+ */
+export const splitEntry = (entry, parts) => {
+    // En centièmes d'heure, la précision de la base, pour un total exact.
+    const cents = (h) => Math.round((Number(h) || 0) * 100);
+    const list = Array.isArray(parts) ? parts : [];
+    const remaining = (cents(entry?.hours_spent) - list.reduce((acc, p) => acc + cents(p.hours), 0)) / 100;
+    const fail = (error) => ({ error, remaining, added: [] });
+
+    if (list.length === 0 || list.some(p => !p.quoteId || cents(p.hours) <= 0)) return fail('invalid');
+    // Deux parts identiques (même devis, même bloc) n'en font qu'une.
+    const keys = [
+        `${entry.quote_id}|${normalizeWorkBlock(entry.work_block)}`,
+        ...list.map(p => `${p.quoteId}|${normalizeWorkBlock(p.workBlock)}`),
+    ];
+    if (new Set(keys).size !== keys.length) return fail('duplicate');
+    if (remaining <= 0) return fail('too_much');
+
+    return {
+        error: null,
+        remaining,
+        added: list.map(p => ({
+            quote_id: Number(p.quoteId),
+            hours_spent: cents(p.hours) / 100,
+            date: entry.date,
+            notes: entry.notes || null,
+            work_block: normalizeWorkBlock(p.workBlock),
+            reconstructed: true,
+        })),
+    };
 };
 
 // ── Blocs de travaux ─────────────────────────────────────────────────────────

@@ -4,12 +4,13 @@ import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
 import {
-    ChevronLeft, ChevronRight, Download, Plus, Pencil, Trash2, Loader2,
+    ChevronLeft, ChevronRight, Download, Plus, Pencil, Trash2, Loader2, Split,
     TrendingUp, AlertTriangle, CheckCircle, HelpCircle, Hammer, CalendarDays,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import { DismissibleHelp, EmptyState, LoadingState, SegmentedControl } from '../components/ui';
 import PlannedHoursInput from '../components/PlannedHoursInput';
+import SplitEntryForm from '../components/SplitEntryForm';
 import TimeClockWidget from '../components/TimeClockWidget';
 import { exportToCSV } from '../utils/csvExport';
 import {
@@ -22,7 +23,7 @@ import { forfaitHistory } from '../utils/forfaitHistory';
 import { useInvalidateCache } from '../hooks/useDataCache';
 import { formatCurrencyRounded, formatDate } from '../utils/format';
 
-const QUOTE_FIELDS = 'id, title, client_name, total_ht, items, work_stage, type, status, parent_quote_id, amendment_details, chantier_type, planned_hours';
+const QUOTE_FIELDS = 'id, title, client_name, client_id, total_ht, items, work_stage, type, status, parent_quote_id, amendment_details, chantier_type, planned_hours';
 
 // Statuts d'un devis signé : ses chantiers comptent pour les coefficients.
 const SIGNED_STATUSES = ['accepted', 'billed', 'paid'];
@@ -280,6 +281,7 @@ const TimeTracking = () => {
     const [docLabels, setDocLabels] = useState({}); // id devis/avenant → libellé
     const [hourlyRate, setHourlyRate] = useState(0);
     const [coefficients, setCoefficients] = useState([]);
+    const [signedDocs, setSignedDocs] = useState([]); // devis signés, terminés ou facturés compris
     const [forfaits, setForfaits] = useState([]);
     const [weekStart, setWeekStart] = useState(() => startOfWeek());
     const [deletingId, setDeletingId] = useState(null);
@@ -305,6 +307,7 @@ const TimeTracking = () => {
     const [formBlock, setFormBlock] = useState('');
     const [formReconstructed, setFormReconstructed] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [splitting, setSplitting] = useState(false); // répartition du pointage modifié
 
     const days = useMemo(() => weekDays(weekStart), [weekStart]);
     const weekEnd = days[6];
@@ -389,6 +392,7 @@ const TimeTracking = () => {
                     .in('parent_quote_id', typedRoots.map(q => q.id));
                 typedDocs = [...typedRoots, ...(typedAmendments || [])];
             }
+            setSignedDocs([...typedRoots].sort((a, b) => b.id - a.id)); // les plus récents d'abord
             const typedHours = chantierHours(typedDocs, spentByQuote);
             setCoefficients(correctionCoefficients(typedRoots.map(q => ({
                 chantierType: q.chantier_type,
@@ -436,6 +440,9 @@ const TimeTracking = () => {
         return options;
     }, [worksites, quoteLabels, formQuoteId]);
 
+    const editingEntry = entries.find(e => e.id === editingId) || null;
+    const allLabels = { ...Object.fromEntries(signedDocs.map(q => [q.id, docLabel(q)])), ...docLabels };
+
     const entriesByDay = useMemo(() => {
         const map = Object.fromEntries(days.map(d => [d, []]));
         for (const e of entries) {
@@ -457,6 +464,7 @@ const TimeTracking = () => {
     const closeForm = () => {
         setShowForm(false);
         setEditingId(null);
+        setSplitting(false);
         setFormHours('');
         setFormNote('');
         setFormBlock('');
@@ -465,6 +473,7 @@ const TimeTracking = () => {
 
     const openAddForm = () => {
         setEditingId(null);
+        setSplitting(false);
         setFormDate(toDateString(new Date()));
         setFormHours('');
         // Chantier du dernier pointage de la semaine présélectionné
@@ -478,6 +487,7 @@ const TimeTracking = () => {
 
     const openEditForm = (entry) => {
         setEditingId(entry.id);
+        setSplitting(false);
         setFormDate(entry.date);
         setFormHours(hoursToInput(entry.hours_spent));
         setFormQuoteId(entry.quote_id != null ? String(entry.quote_id) : '');
@@ -518,6 +528,12 @@ const TimeTracking = () => {
         } finally {
             setSubmitting(false);
         }
+    };
+
+    const handleSplitSaved = () => {
+        closeForm();
+        invalidateTimeTracking();
+        fetchAll();
     };
 
     // Suppression immédiate, rattrapable : « Annuler » réinsère la ligne à
@@ -746,11 +762,29 @@ const TimeTracking = () => {
                     </div>
 
                     {/* Saisie manuelle / modification d'un pointage */}
-                    {showForm ? (
+                    {showForm && splitting && editingEntry ? (
+                        <SplitEntryForm
+                            key={editingEntry.id}
+                            entry={editingEntry}
+                            quotes={signedDocs}
+                            labels={allLabels}
+                            userId={user.id}
+                            onSaved={handleSplitSaved}
+                            onCancel={closeForm}
+                        />
+                    ) : showForm ? (
                         <form ref={formRef} onSubmit={handleSubmitEntry} className="mt-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                             <p className="sm:col-span-2 lg:col-span-4 text-sm font-bold text-gray-900 dark:text-white">
                                 {editingId ? 'Modifier le pointage' : 'Ajouter des heures'}
                             </p>
+                            {editingEntry && (
+                                <button
+                                    type="button" onClick={() => setSplitting(true)}
+                                    className="sm:col-span-2 lg:col-span-4 min-h-[48px] flex items-center justify-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900 rounded-xl px-4 hover:bg-blue-50 dark:hover:bg-blue-900/20"
+                                >
+                                    <Split className="w-4 h-4" /> Répartir ces heures entre plusieurs devis
+                                </button>
+                            )}
                             <div>
                                 <label htmlFor="tt-date" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Date</label>
                                 <input
