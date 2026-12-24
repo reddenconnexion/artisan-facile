@@ -7,6 +7,7 @@
 // qu'avec sa dernière référence.
 
 import { supabase } from './supabase';
+import { removeQueuedPhoto } from './photoOutbox';
 import { PHOTO_BUCKET, storagePathFromUrl } from './storagePhoto';
 
 /**
@@ -46,6 +47,7 @@ export const removePhotoFileIfUnused = async ({ userId, url }) => {
     const path = storagePathFromUrl(url);
     if (!userId || !path) return false;
     if (await isPhotoFileStillUsed({ userId, url })) return false;
+    await removeQueuedPhoto(path);
     const { error } = await supabase.storage.from(PHOTO_BUCKET).remove([path]);
     if (error) {
         console.error('Suppression du fichier impossible :', error);

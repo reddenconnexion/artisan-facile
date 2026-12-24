@@ -70,17 +70,21 @@ export default defineConfig({
           // Assets statiques Supabase (Storage public : logos, PDF, images).
           // On peut les mettre en cache longtemps sans risquer d'afficher de
           // données métier obsolètes.
+          // Requête en mode CORS et statut 200 exigé : une balise <img> donne
+          // sinon une réponse « opaque », et une photo pas encore arrivée sur
+          // le serveur restait en cache, cassée, pendant une semaine.
           {
             urlPattern: /^https:\/\/.*\.supabase\.co\/storage\/v1\/object\/public\/.*/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'supabase-storage-cache',
+              fetchOptions: { mode: 'cors', credentials: 'omit' },
               expiration: {
                 maxEntries: 100,
                 maxAgeSeconds: 60 * 60 * 24 * 7 // 7 days
               },
               cacheableResponse: {
-                statuses: [0, 200]
+                statuses: [200]
               }
             }
           },

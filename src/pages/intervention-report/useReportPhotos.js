@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { validateFiles, UPLOAD_PRESETS } from '../../utils/uploadValidation';
 import { compressImageFile } from '../../utils/mediaConverters';
-import { assertWithinQuota } from '../../utils/storageQuota';
+import { photoPublicUrl, queuedPhotosMessage, removeQueuedPhoto, savePhotos } from '../../utils/photoOutbox';
 import { supabase } from '../../utils/supabase';
 import { useBurstCamera } from '../../hooks/useBurstCamera';
 import { rotateSavedPhoto, rotationErrorMessage } from '../../utils/rotateSavedPhoto';
@@ -29,10 +29,6 @@ export const useReportPhotos = ({
     const handlePhotoUpload = async (e) => {
         const files = Array.from(e.target.files);
         if (!files.length) return;
-        if (blockIfOffline("l'envoi des photos")) {
-            e.target.value = '';
-            return;
-        }
 
         // Validation stricte : magic bytes, taille max, type MIME réel
         const { valid, errors } = await validateFiles(files, UPLOAD_PRESETS.image);
@@ -50,33 +46,28 @@ export const useReportPhotos = ({
         setUploadingPhotos(true);
         try {
             // Compresse d'abord (max 1600 px, JPEG q0.8) pour ne pas stocker de
-            // photos brutes de plusieurs Mo, puis vérifie le quota de stockage.
+            // photos brutes de plusieurs Mo. La photo est gardée sur le
+            // téléphone avant l'envoi : le rapport la référence tout de suite,
+            // même si le réseau ne permet pas encore de l'envoyer.
             const compressedFiles = await Promise.all(
                 valid.map(f => compressImageFile(f, { maxDim: 1600, quality: 0.8 })),
             );
-            const addBytes = compressedFiles.reduce((sum, f) => sum + (f.size || 0), 0);
-            try {
-                await assertWithinQuota(addBytes);
-            } catch (quotaErr) {
-                toast.error(quotaErr.message, { duration: 7000 });
-                return;
-            }
+            const items = compressedFiles.map(blob => ({
+                path: `interventions/${user.id}/${crypto.randomUUID()}.jpg`, blob,
+            }));
+            const results = await savePhotos(items);
+            const added = items
+                .map(({ path }, i) => ({ url: photoPublicUrl(path), path, name: valid[i].name }))
+                .filter((_, i) => results[i].status !== 'failed');
+            const queued = results.filter(r => r.status === 'pending').length;
+            const failed = items.length - added.length;
 
-            const uploaded = [];
-            for (let i = 0; i < compressedFiles.length; i++) {
-                const compressed = compressedFiles[i];
-                const path = `interventions/${user.id}/${crypto.randomUUID()}.jpg`;
-                const { error: uploadError } = await supabase.storage
-                    .from('project-photos')
-                    .upload(path, compressed, { contentType: 'image/jpeg' });
-                if (uploadError) throw uploadError;
-                const { data: { publicUrl } } = supabase.storage
-                    .from('project-photos')
-                    .getPublicUrl(path);
-                uploaded.push({ url: publicUrl, path, name: valid[i].name });
+            if (added.length > 0) {
+                setFormData(prev => ({ ...prev, photos: [...(prev.photos || []), ...added] }));
             }
-            setFormData(prev => ({ ...prev, photos: [...(prev.photos || []), ...uploaded] }));
-            toast.success(`${uploaded.length} photo(s) ajoutée(s)`);
+            if (added.length > queued) toast.success(`${added.length - queued} photo(s) ajoutée(s)`);
+            if (queued > 0) toast.warning(queuedPhotosMessage(results), { duration: 6000 });
+            if (failed > 0) toast.error(`${failed} photo(s) non enregistrée(s) : à reprendre`, { duration: 8000 });
         } catch {
             toast.error('Erreur lors de l\'upload des photos');
         } finally {
@@ -98,6 +89,7 @@ export const useReportPhotos = ({
         if (!ok) return false;
         try {
             if (photo.path) {
+                await removeQueuedPhoto(photo.path);
                 await supabase.storage.from('project-photos').remove([photo.path]);
             }
             // La photo versée au dossier du client pointe sur ce fichier :
