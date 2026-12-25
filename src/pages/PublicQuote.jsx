@@ -3,8 +3,8 @@ import { useParams } from 'react-router-dom';
 import { createClient } from '@supabase/supabase-js';
 import { FileCheck, Download, Loader2, Phone, PenTool, ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { generateDevisPDF, preloadQuotePdf } from '../utils/pdfGenerator';
-import { lineAmount } from '../utils/clientView';
 import { vatFranchiseTotal } from '../utils/vatFranchise';
+import { computeVat, vatMode } from '../utils/vat';
 import QuoteSummaryCard from '../components/QuoteSummaryCard';
 import { initialOptionSelection, quoteWithSelectedOptions } from '../utils/quoteSelectedOptions';
 import { isSignatureBlocked } from '../utils/quoteSignability';
@@ -444,24 +444,26 @@ const PublicQuote = () => {
             ungroupedOptions.push(it);
         }
     }
-    const includeTva = quote.include_tva !== false;
-    const tvaRate = 0.20;
+    const vatRegime = vatMode(quote);
+    const includeTva = vatRegime === 'standard';
 
-    const itemTotal = (item) => lineAmount(item);
-    const mandatoryHT = (quote.items || [])
-        .filter(i => !i.is_optional && i.type !== 'section')
-        .reduce((s, i) => s + itemTotal(i), 0);
+    // Options retenues comptées comme des lignes fermes, chacune à son taux.
+    const itemTTC = (item) => computeVat(quote, [{ ...item, is_optional: false }]).ttc;
+    const firmItems = (quote.items || []).filter(i => !i.is_optional && i.type !== 'section');
     const selectedOptions = optionalItems.filter(i => selectedOptionals?.has(String(i.id)));
     const selectedCount = selectedOptions.length;
-    const selectedOptionsHT = selectedOptions.reduce((s, i) => s + itemTotal(i), 0);
-    const totalHT = mandatoryHT + selectedOptionsHT;
+    const { ht: totalHT, ttc: totalTTC } = computeVat(
+        quote,
+        [...firmItems, ...selectedOptions.map(i => ({ ...i, is_optional: false }))],
+    );
     // Les trois montants du récapitulatif viennent de la même addition que le
     // total : le client doit pouvoir vérifier « ferme + options = total » sans
     // jamais tomber sur un écart.
-    const withVat = (ht) => (includeTva ? ht * (1 + tvaRate) : ht);
-    const firmTTC = withVat(mandatoryHT);
-    const selectedOptionsTTC = withVat(selectedOptionsHT);
-    const totalTTC = withVat(totalHT);
+    const firmTTC = computeVat(quote, firmItems).ttc;
+    const selectedOptionsTTC = totalTTC - firmTTC;
+    const noVatNote = includeTva
+        ? null
+        : vatFranchiseTotal({ lang, reverseCharge: vatRegime === 'reverse' }).note;
     // En franchise de TVA (art. 293 B du CGI), il n'y a pas de HT à opposer au
     // TTC : le montant affiché est celui que le client règlera. Suffixer « HT »
     // ferait croire qu'il reste 20 % à ajouter — on l'omet et on l'écrit.
@@ -637,8 +639,7 @@ const PublicQuote = () => {
                                             <div className="space-y-1.5">
                                                 {groupItems.map(item => {
                                                     const checked = selectedOptionals?.has(String(item.id)) ?? false;
-                                                    const ht = itemTotal(item);
-                                                    const ttc = includeTva ? ht * (1 + tvaRate) : ht;
+                                                    const ttc = itemTTC(item);
                                                     return (
                                                         <label key={item.id} className={`flex items-start gap-3 p-2 rounded-lg cursor-pointer transition-colors ${checked ? 'bg-white border border-purple-300' : 'hover:bg-white/60'}`}>
                                                             <input
@@ -694,8 +695,7 @@ const PublicQuote = () => {
                                 {/* Ungrouped options: independent checkboxes */}
                                 {ungroupedOptions.map(item => {
                                     const checked = selectedOptionals?.has(String(item.id)) ?? false;
-                                    const ht = itemTotal(item);
-                                    const ttc = includeTva ? ht * (1 + tvaRate) : ht;
+                                    const ttc = itemTTC(item);
                                     return (
                                         <label key={item.id} className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${checked ? 'bg-purple-50 border-purple-200' : 'bg-gray-50 border-gray-200'}`}>
                                             <input
@@ -749,7 +749,7 @@ const PublicQuote = () => {
                                     </div>
                                 </div>
                                 {!includeTva && (
-                                    <p className="text-xs text-gray-500 italic">{vatFranchiseTotal({ lang }).note}</p>
+                                    <p className="text-xs text-gray-500 italic">{noVatNote}</p>
                                 )}
                                 <p className="text-xs text-gray-400">{T.pdfAutoUpdate}</p>
                             </div>
@@ -795,7 +795,7 @@ const PublicQuote = () => {
                                             title={quote.title}
                                             items={quote.items || []}
                                             selectedOptionals={selectedOptionals}
-                                            vatNote={includeTva ? null : vatFranchiseTotal({ lang }).note}
+                                            vatNote={noVatNote}
                                             totalHT={totalHT}
                                             totalTTC={totalTTC}
                                             amountSuffix={amountSuffix}

@@ -246,7 +246,7 @@ export const useQuoteEmail = ({
             // Facture de situation : mail dédié qui explique au client qu'il ne
             // s'agit que de la part des travaux réalisés, avec un point chiffré.
             const situationInfo = isInvoice ? formData.amendment_details?.situation : null;
-            const fmtAmount = (n) => `${(Number(n) || 0).toFixed(2)} €${formData.include_tva ? ' TTC' : ''}`;
+            const fmtAmount = (n) => `${(Number(n) || 0).toFixed(2)} €${formData.include_tva && !formData.reverse_charge ? ' TTC' : ''}`;
             const buildSituationRecap = (labels) => {
                 const parentTotal = Number(situationInfo?.parent_total_ttc) || 0;
                 const previouslyBilled = Number(situationInfo?.previously_billed_ttc) || 0;
@@ -821,6 +821,7 @@ export const useQuoteEmail = ({
             total_tva: tva,
             total_ttc: total,
             include_tva: formData.include_tva,
+            reverse_charge: formData.reverse_charge === true,
             notes: formData.notes,
             has_material_deposit: formData.has_material_deposit,
             deposit_percentage: formData.deposit_percentage || 0,

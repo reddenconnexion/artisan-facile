@@ -19,12 +19,17 @@ import path from 'node:path';
 import { cwd } from 'node:process';
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
+import { computeVat } from './vat';
 
 const ROOT = cwd();
-const MIG = path.join(
-  ROOT,
-  'supabase/migrations/20260829140000_select_quote_options_uuid_token.sql'
-);
+// Dernière version de la RPC, et le contrôle de statut dont elle dépend.
+const MIG = path.join(ROOT, 'supabase/migrations/20261225100000_vat_rates_reverse_charge_logo_size.sql');
+const STATUS_MIG = path.join(ROOT, 'supabase/migrations/20260901120000_suspend_quote_signature.sql');
+
+function extractBlockReason(sql) {
+  const block = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.quote_signature_block_reason'));
+  return block.slice(0, block.indexOf('$$;') + 3);
+}
 
 let db;
 
@@ -46,11 +51,14 @@ beforeAll(async () => {
       status       TEXT,
       is_external  BOOLEAN,
       include_tva  BOOLEAN,
+      token_revoked    BOOLEAN,
+      token_expires_at TIMESTAMPTZ,
       items        JSONB,
       total_ht     NUMERIC,
       total_tva    NUMERIC,
       total_ttc    NUMERIC
     );
+    CREATE TABLE profiles (id UUID PRIMARY KEY);
   `);
   // PGlite n'a pas les rôles de Supabase : on les crée pour que la migration
   // s'applique telle quelle, GRANT compris. Charger une version amputée du
@@ -62,6 +70,7 @@ beforeAll(async () => {
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$;
   `);
+  await db.exec(extractBlockReason(readFileSync(STATUS_MIG, 'utf8')));
   await db.exec(readFileSync(MIG, 'utf8'));
 });
 
@@ -80,11 +89,13 @@ const baseItems = () => [
   { id: 'opt2', type: 'material', quantity: 1, price: 30, is_optional: true },
 ];
 
-const insertQuote = async ({ include_tva = false, is_external = false, status = 'sent' } = {}) => {
+const insertQuote = async ({
+  include_tva = false, is_external = false, status = 'sent', reverse_charge = false, items = baseItems(),
+} = {}) => {
   await db.query(
-    `INSERT INTO quotes (id, public_token, status, is_external, include_tva, items, total_ht, total_tva, total_ttc)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, 200, 0, 200)`,
-    [ID, TOKEN, status, is_external, include_tva, JSON.stringify(baseItems())]
+    `INSERT INTO quotes (id, public_token, status, is_external, include_tva, items, total_ht, total_tva, total_ttc, reverse_charge)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, 200, 0, 200, $7)`,
+    [ID, TOKEN, status, is_external, include_tva, JSON.stringify(items), reverse_charge]
   );
 };
 
@@ -149,6 +160,43 @@ describe('select_quote_options', () => {
     expect(Number(q.total_ht)).toBe(200);
     expect(Number(q.total_tva)).toBe(40);
     expect(Number(q.total_ttc)).toBe(240);
+  });
+
+  it('applique à chaque ligne son taux, comme computeVat', async () => {
+    const items = [
+      { id: 'a', type: 'service', quantity: 1, price: 100.33, tva_rate: 10 },
+      { id: 'b', type: 'material', quantity: 3, price: 33.33, tva_rate: 5.5 },
+      { id: 'c', type: 'material', quantity: 1, price: 0, tva_rate: 20 },
+      { id: 'opt1', type: 'service', quantity: 1, price: 50, is_optional: true },
+    ];
+    await insertQuote({ include_tva: true, items });
+    await selectOptions(['opt1']);
+    const q = await getQuote();
+    const js = computeVat({ include_tva: true }, q.items);
+    expect(js.groups.map((g) => g.rate)).toEqual([20, 10, 5.5]);
+    expect(Number(q.total_ht)).toBeCloseTo(js.ht, 2);
+    expect(Number(q.total_tva)).toBeCloseTo(js.tva, 2); // 10 + 10,03 + 5,50
+    expect(Number(q.total_tva)).toBe(25.53);
+    expect(Number(q.total_ttc)).toBeCloseTo(js.ttc, 2);
+  });
+
+  it('un seul taux réduit : TVA à ce taux', async () => {
+    await insertQuote({
+      include_tva: true,
+      items: [{ id: 'a', type: 'service', quantity: 2, price: 100, tva_rate: '10' }],
+    });
+    await selectOptions([]);
+    const q = await getQuote();
+    expect(Number(q.total_tva)).toBe(20);
+    expect(Number(q.total_ttc)).toBe(220);
+  });
+
+  it('autoliquidation : aucune TVA', async () => {
+    await insertQuote({ include_tva: true, reverse_charge: true });
+    await selectOptions(['opt1']);
+    const q = await getQuote();
+    expect(Number(q.total_tva)).toBe(0);
+    expect(Number(q.total_ttc)).toBe(170);
   });
 
   it('ne recalcule pas les totaux d’un devis externe', async () => {

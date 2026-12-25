@@ -291,6 +291,8 @@ const money = (n: number) => r2(n).toFixed(2);
 const qty = (n: number) => String(Math.round(n * 10000) / 10000);
 
 export const VAT_EXEMPTION_REASON = 'TVA non applicable, art. 293 B du CGI';
+/** Mention obligatoire du sous-traitant du bâtiment. */
+export const REVERSE_CHARGE_REASON = 'Autoliquidation, art. 283-2 nonies du CGI';
 
 export const LEGAL_PAYMENT_NOTES: Record<string, string>[] = [
   { subject_code: 'PMD', note: "Pénalités de retard : tout retard de paiement donne lieu à des pénalités au taux de 10 % annuel, exigibles le jour suivant la date d'échéance." },
@@ -363,8 +365,13 @@ export interface BuildOptions {
 
 interface Line { description: string; quantity: number; price: number; rate: number; category: string }
 
-const vatCategoryFor = (rate: number, includeTva: boolean): string => {
+/** Autoliquidation (sous-traitance BTP) : assujetti, mais TVA due par le client. */
+export const isReverseCharge = (quote: Record<string, unknown>): boolean =>
+  quote.include_tva !== false && quote.reverse_charge === true;
+
+const vatCategoryFor = (rate: number, includeTva: boolean, reverseCharge: boolean): string => {
   if (!includeTva) return 'E';
+  if (reverseCharge) return 'AE';
   return rate === 0 ? 'Z' : 'S';
 };
 
@@ -378,6 +385,7 @@ export function computeLines(quote: Record<string, unknown>): { lines: Line[]; g
   const isCreditNote = quote.type === 'credit_note';
   const sign = isCreditNote ? -1 : 1;
   const includeTva = quote.include_tva !== false;
+  const reverseCharge = isReverseCharge(quote);
   const items = (Array.isArray(quote.items) ? quote.items : []) as Record<string, unknown>[];
   const billable = items.filter((it) => it.type !== 'section' && !it.is_optional);
   const lines: Line[] = (billable.length > 0 ? billable : [{
@@ -385,7 +393,7 @@ export function computeLines(quote: Record<string, unknown>): { lines: Line[]; g
     quantity: 1,
     price: Number(quote.total_ht) || 0,
   }]).map((it, i) => {
-    const rate = includeTva ? (it.tva_rate != null && it.tva_rate !== '' ? Number(it.tva_rate) : 20) : 0;
+    const rate = includeTva && !reverseCharge ? (it.tva_rate != null && it.tva_rate !== '' ? Number(it.tva_rate) : 20) : 0;
     let quantity = Number(it.quantity) || 0;
     let price = sign * (Number(it.price) || 0);
     // BR-27 : le prix unitaire ne peut pas être négatif. Une ligne de
@@ -396,7 +404,7 @@ export function computeLines(quote: Record<string, unknown>): { lines: Line[]; g
       quantity,
       price,
       rate,
-      category: vatCategoryFor(rate, includeTva),
+      category: vatCategoryFor(rate, includeTva, reverseCharge),
     };
   }).filter((l) => l.quantity !== 0 || l.price !== 0);
 
@@ -439,6 +447,9 @@ export function buildEnInvoice(
     if (g.category === 'E') {
       entry.vat_exemption_reason = VAT_EXEMPTION_REASON;
       entry.vat_exemption_reason_code = 'VATEX-FR-FRANCHISE';
+    } else if (g.category === 'AE') {
+      entry.vat_exemption_reason = REVERSE_CHARGE_REASON;
+      entry.vat_exemption_reason_code = 'VATEX-EU-AE';
     }
     return { entry, tax: g.tax };
   });
@@ -458,7 +469,7 @@ export function buildEnInvoice(
       country_code: 'FR',
     },
   };
-  const vat = String(opts.sellerVatNumber ?? '').replace(/\s+/g, '').toUpperCase();
+  const vat = String(opts.sellerVatNumber || profile?.vat_number || '').replace(/\s+/g, '').toUpperCase();
   if (/^FR[0-9A-Z]{2}\d{9}$/.test(vat)) seller.vat_identifier = vat;
   else seller.tax_registration_identifier = sellerSiren; // BT-32 : accepté par le validateur (BR-E-02)
 
@@ -491,7 +502,8 @@ export function buildEnInvoice(
   const notes: Record<string, string>[] = [];
   if (rule === 'B2C') notes.push({ subject_code: 'BAR', note: 'B2C' });
   if (!includeTva) notes.push({ subject_code: 'AAI', note: VAT_EXEMPTION_REASON });
-  if (quote.vat_on_debits && includeTva) notes.push({ subject_code: 'AAI', note: "Option pour le paiement de la TVA d'après les débits" });
+  if (isReverseCharge(quote)) notes.push({ subject_code: 'AAI', note: REVERSE_CHARGE_REASON });
+  else if (quote.vat_on_debits && includeTva) notes.push({ subject_code: 'AAI', note: "Option pour le paiement de la TVA d'après les débits" });
   // BR-FR-05 : pénalités de retard, frais de recouvrement et escompte sont
   // obligatoires dans les notes (mêmes mentions que le PDF).
   notes.push(...LEGAL_PAYMENT_NOTES);

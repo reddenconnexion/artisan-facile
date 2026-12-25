@@ -1,12 +1,20 @@
 import { X, Info, HelpCircle } from 'lucide-react';
+import { TVA_RATES, computeVat, distinctTvaRates, formatTvaRate, showsTvaPerLine, vatMode } from '../../utils/vat';
 import { amendmentProjectTotals } from '../../utils/amendmentBilling';
 import QuoteMarginSummary from './QuoteMarginSummary';
+
+const RATE_HINTS = {
+    20: ' (taux normal)',
+    10: ' (rénovation)',
+    5.5: ' (rénovation énergétique)',
+};
 
 /**
  * Totaux du devis : TVA, acomptes, marges, total TTC et récapitulatif
  * « nouveau total projet » d'un avenant.
  */
 const QuoteTotalsPanel = ({
+    client,
     dismissHelp,
     dismissedHelps,
     formData,
@@ -19,24 +27,83 @@ const QuoteTotalsPanel = ({
     subtotal,
     total,
     tva,
+    userProfile,
 }) => {
+    const mode = vatMode(formData);
+    const perLine = mode === 'standard' && showsTvaPerLine(formData);
+    const currentRate = distinctTvaRates(formData.items)[0] ?? formData.default_tva_rate ?? 20;
+    // Document importé : sa TVA est saisie à la main, aucun taux à choisir.
+    const isExternal = !!formData.is_external;
+    const standardChoice = isExternal ? 'manual' : (perLine ? 'multi' : String(currentRate));
+    const vatChoice = mode !== 'standard' ? mode : standardChoice;
+    // Taux hors liste (document importé d'un autre outil) : on le garde visible.
+    const rates = TVA_RATES.includes(currentRate) ? TVA_RATES : [...TVA_RATES, currentRate];
+    const vatGroups = formData.is_external ? [] : computeVat(formData).groups;
+
+    const handleVatChange = (choice) => setFormData(prev => {
+        if (choice === 'franchise') return { ...prev, include_tva: false, reverse_charge: false, tva_per_line: false };
+        if (choice === 'reverse') return { ...prev, include_tva: true, reverse_charge: true, tva_per_line: false };
+        if (choice === 'multi') return { ...prev, include_tva: true, reverse_charge: false, tva_per_line: true };
+        if (choice === 'manual') return { ...prev, include_tva: true, reverse_charge: false, tva_per_line: false };
+        const rate = Number(choice);
+        return {
+            ...prev,
+            include_tva: true,
+            reverse_charge: false,
+            tva_per_line: false,
+            default_tva_rate: rate,
+            items: prev.items.map(item => (item.type === 'section' ? item : { ...item, tva_rate: rate })),
+        };
+    });
     return (
         <div className="flex justify-end pt-6 border-t border-gray-100 dark:border-gray-800">
             <div className="w-72 space-y-4">
 
                 <div className="space-y-3">
-                    <div className="flex items-center justify-end mb-4">
-                        <input
-                            type="checkbox"
-                            id="include_tva"
-                            className="h-4 w-4 text-blue-600 focus:ring-ios border-gray-300 rounded dark:border-gray-700 bg-white dark:bg-gray-800 placeholder-gray-400 dark:placeholder-gray-500"
-                            checked={formData.include_tva}
-                            onChange={(e) => setFormData({ ...formData, include_tva: e.target.checked })}
-                            disabled={isLocked}
-                        />
-                        <label htmlFor="include_tva" className="ml-2 block text-sm text-gray-900 dark:text-white">
-                            Appliquer la TVA (20%)
+                    <div className="mb-4">
+                        <label htmlFor="vat_choice" className="block text-sm text-gray-900 dark:text-white mb-1">
+                            TVA
                         </label>
+                        <select
+                            id="vat_choice"
+                            className="w-full h-10 px-2 text-sm rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-ios focus:border-ios disabled:bg-gray-100 disabled:text-gray-500"
+                            value={vatChoice}
+                            onChange={(e) => handleVatChange(e.target.value)}
+                            disabled={isLocked}
+                        >
+                            {isExternal ? (
+                                <option value="manual">Avec TVA (montants saisis)</option>
+                            ) : (
+                                <>
+                                    {rates.map(rate => (
+                                        <option key={rate} value={String(rate)}>{formatTvaRate(rate)}{RATE_HINTS[rate] || ''}</option>
+                                    ))}
+                                    <option value="multi">Plusieurs taux (ligne par ligne)</option>
+                                </>
+                            )}
+                            <option value="reverse">Autoliquidation (sous-traitance BTP)</option>
+                            <option value="franchise">Sans TVA (franchise, art. 293 B)</option>
+                        </select>
+                        {perLine && !isExternal && (
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                Choisissez le taux sur chaque ligne du devis.
+                            </p>
+                        )}
+                        {mode === 'reverse' && (
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                Réservé aux travaux réalisés pour une autre entreprise du bâtiment assujettie à la TVA.
+                            </p>
+                        )}
+                        {mode === 'reverse' && userProfile && !userProfile.vat_number && (
+                            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                                Ajoutez votre n° de TVA dans « Mon entreprise » : il doit figurer sur la facture.
+                            </p>
+                        )}
+                        {mode === 'reverse' && client && !client.tva_intracom && (
+                            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                                Ajoutez le n° de TVA de {client.name || 'ce client'} dans sa fiche : il doit figurer sur la facture.
+                            </p>
+                        )}
                     </div>
                     <div className="flex items-center justify-end mb-4">
                         <input
@@ -109,13 +176,23 @@ const QuoteTotalsPanel = ({
                         <span>Total HT</span>
                         <span>{subtotal.toFixed(2)} €</span>
                     </div>
-                    {formData.include_tva && (
+                    {mode === 'standard' && (vatGroups.length > 0 ? vatGroups.map(({ rate, base, tax }) => (
+                        <div key={rate} className="flex justify-between text-gray-600 dark:text-gray-400">
+                            <span>TVA {formatTvaRate(rate)}{vatGroups.length > 1 ? ` sur ${base.toFixed(2)} €` : ''}</span>
+                            <span>{tax.toFixed(2)} €</span>
+                        </div>
+                    )) : (
                         <div className="flex justify-between text-gray-600 dark:text-gray-400">
-                            <span>TVA (20%)</span>
+                            <span>TVA</span>
                             <span>{tva.toFixed(2)} €</span>
                         </div>
+                    ))}
+                    {mode === 'reverse' && (
+                        <div className="text-xs text-gray-500 dark:text-gray-400 text-right italic">
+                            Autoliquidation : TVA due par votre client, art. 283-2 nonies du CGI
+                        </div>
                     )}
-                    {!formData.include_tva && (
+                    {mode === 'franchise' && (
                         <div className="text-xs text-gray-500 dark:text-gray-400 text-right italic">
                             TVA non applicable, art. 293 B du CGI
                         </div>
@@ -129,7 +206,9 @@ const QuoteTotalsPanel = ({
                         quoteMargins={quoteMargins}
                     />
                     <div className="flex justify-between text-lg font-bold text-gray-900 dark:text-white pt-3 border-t border-gray-200 dark:border-gray-700">
-                        <span>{formData.type === 'amendment' ? "Montant de l'avenant TTC" : 'Total TTC'}</span>
+                        <span>{formData.type === 'amendment'
+                            ? `Montant de l'avenant${mode === 'reverse' ? '' : ' TTC'}`
+                            : (mode === 'reverse' ? 'Net à payer' : 'Total TTC')}</span>
                         <span>{total.toFixed(2)} €</span>
                     </div>
                     {/* Avenant : le total ci-dessus n'est QUE le delta (+/− travaux).

@@ -299,3 +299,28 @@ describe('materialDepositStatus', () => {
         expect(s.isComplement).toBe(true);
     });
 });
+
+describe('acompte matériel et taux de TVA', () => {
+    const quote = {
+        id: 1, include_tva: true, total_ht: 1500, total_tva: 0, total_ttc: 0,
+        items: [
+            { type: 'service', quantity: 1, price: 900, tva_rate: 20 },
+            { type: 'material', quantity: 1, price: 400, tva_rate: 10 },
+            { type: 'material', quantity: 1, price: 200, tva_rate: 5.5 },
+        ],
+    };
+
+    it('applique le taux des fournitures, pas celui de la main d\'œuvre', () => {
+        expect(materialDepositAmounts(quote).materialTTC).toBeCloseTo(440 + 211, 2);
+    });
+
+    it('ventile le reste à facturer par taux', () => {
+        const status = materialDepositStatus(quote, []);
+        expect(status.remainingBases).toEqual([{ rate: 10, base: 400 }, { rate: 5.5, base: 200 }]);
+        expect(status.remainingTTC).toBeCloseTo(651, 2);
+    });
+
+    it('autoliquidation : aucun supplément de TVA', () => {
+        expect(materialDepositAmounts({ ...quote, reverse_charge: true, total_ttc: 1500 }).materialTTC).toBe(600);
+    });
+});

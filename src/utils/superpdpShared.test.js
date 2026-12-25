@@ -199,3 +199,21 @@ describe('errorMessage', () => {
             .toBe('Invalid invoice — BR-FR-12 : BT-49 manquant');
     });
 });
+
+describe('autoliquidation (sous-traitance BTP)', () => {
+    const invoice = {
+        ...franchiseInvoice, include_tva: true, reverse_charge: true, total_ht: 350, total_tva: 0, total_ttc: 350,
+        items: franchiseInvoice.items.map((i) => ({ ...i, tva_rate: 20 })),
+    };
+
+    it('catégorie AE, TVA nulle, motif et n° de TVA du vendeur', () => {
+        const body = buildEnInvoice(invoice, pro, { ...profile, vat_number: 'FR12925082885' });
+        const json = JSON.stringify(body);
+        expect(json).toContain('VATEX-EU-AE');
+        expect(json).toContain('"AE"');
+        expect(json).toContain('283-2 nonies');
+        expect(json).not.toContain('293 B');
+        expect(json).toContain('FR12925082885');
+        expect(computeLines(invoice).lines.length).toBe(2);
+    });
+});

@@ -1,4 +1,5 @@
 import { formatDate } from './format';
+import { basesTTC, computeVat, docVatBases, linesFromVatBases, scaleVatBases } from './vat';
 // Construction d'un avoir (facture rectificative, type 'credit_note') à partir
 // d'une facture émise. Une facture émise étant immuable (numéro figé,
 // suppression interdite), l'avoir est le seul moyen réglementaire de l'annuler
@@ -29,7 +30,8 @@ export function buildCreditNotePayload(invoice, { mode, amountTTC = 0, reason = 
 
     let items;
     if (mode === 'total') {
-        const sourceItems = Array.isArray(invoice.items) ? invoice.items : [];
+        // Une option non retenue n'a pas été facturée : rien à annuler.
+        const sourceItems = (Array.isArray(invoice.items) ? invoice.items : []).filter(item => !item.is_optional);
         if (sourceItems.length === 0) {
             throw new Error('La facture ne contient aucune ligne à reprendre.');
         }
@@ -43,6 +45,8 @@ export function buildCreditNotePayload(invoice, { mode, amountTTC = 0, reason = 
             price: -(parseFloat(item.price) || 0),
             buying_price: 0,
             type: item.type || 'service',
+            // Même TVA que la ligne annulée.
+            ...(item.tva_rate != null ? { tva_rate: item.tva_rate } : {}),
         }));
     } else if (mode === 'partial') {
         const ttc = parseFloat(amountTTC);
@@ -53,25 +57,22 @@ export function buildCreditNotePayload(invoice, { mode, amountTTC = 0, reason = 
         if (maxTTC > 0 && ttc > maxTTC + 0.005) {
             throw new Error(`Le montant de l'avoir (${ttc.toFixed(2)} €) dépasse le total de la facture (${maxTTC.toFixed(2)} €).`);
         }
-        const ht = includeTva ? ttc / 1.2 : ttc;
-        items = [{
-            id: Date.now(),
+        // Réparti entre les taux de la facture, au prorata de son total.
+        const invoiceBases = docVatBases(invoice);
+        const bases = invoiceBases.length > 0 ? invoiceBases : [{ rate: includeTva && !invoice.reverse_charge ? 20 : null, base: 1 }];
+        items = linesFromVatBases(scaleVatBases(bases, -ttc / basesTTC(bases)), {
             description: `Avoir partiel sur facture ${parentRef}${reasonSuffix}`,
-            quantity: 1,
-            unit: 'forfait',
-            price: -round2(ht),
             buying_price: 0,
             type: 'service',
-        }];
+        }).map(line => ({ ...line, price: round2(line.price) }));
     } else {
         throw new Error(`Mode d'avoir inconnu : ${mode}`);
     }
 
     // Lignes de section : pas de montant, on les ignore dans les totaux.
-    const totalHT = round2(items
-        .filter(i => i.type !== 'section')
-        .reduce((sum, i) => sum + (i.quantity * i.price), 0));
-    const totalTVA = includeTva ? round2(totalHT * 0.2) : 0;
+    const vat = computeVat(invoice, items);
+    const totalHT = round2(vat.ht);
+    const totalTVA = round2(vat.tva);
     const totalTTC = round2(totalHT + totalTVA);
 
     if (totalHT >= 0) {
@@ -86,6 +87,7 @@ export function buildCreditNotePayload(invoice, { mode, amountTTC = 0, reason = 
         title: `Avoir sur facture ${parentRef}${invoice.title ? ` — ${invoice.title}` : ''}`,
         items,
         include_tva: includeTva,
+        reverse_charge: invoice.reverse_charge === true,
         total_ht: totalHT,
         total_tva: totalTVA,
         total_ttc: totalTTC,

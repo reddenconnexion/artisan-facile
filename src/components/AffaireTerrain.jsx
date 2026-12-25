@@ -12,6 +12,7 @@ import { loadProgress, saveProgress } from '../utils/chantierProgressStore';
 import { checklistSections, progressStats } from '../utils/chantierProgress';
 import { nextAmendmentIndex, amendmentLabel, isAmendmentRow } from '../utils/amendmentIndex';
 import { formatAmount, formatDate } from '../utils/format';
+import { DEFAULT_TVA_RATE } from '../utils/vat';
 import {
     affaireQuoteIds, photoFolderNames, folderKey, splitClientPhotos, summarizeMaterial, summarizeHours,
     affaireEvents, affaireAgendaPrefill, openExtras, extrasToAmendmentItems, markExtrasConverted,
@@ -213,6 +214,8 @@ const AffaireTerrain = ({ quote, linkedDocs = [] }) => {
                     amendment_details: { amendment_index: index },
                     notes: `${label} au devis n°${ref} (${quote.title || ''})\n\nTravaux demandés en cours de chantier, hors devis initial.`,
                     include_tva: quote.include_tva,
+                    reverse_charge: quote.reverse_charge === true,
+                    default_tva_rate: quote.default_tva_rate ?? DEFAULT_TVA_RATE,
                     total_ht: 0,
                     total_tva: 0,
                     total_ttc: 0,

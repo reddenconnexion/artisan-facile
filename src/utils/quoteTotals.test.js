@@ -72,3 +72,21 @@ describe('computeQuoteTotals', () => {
             .toEqual({ subtotal: 0, tva: 0, total: 0, totalCost: 0 });
     });
 });
+
+describe('taux de TVA par ligne', () => {
+    it('additionne la TVA de chaque taux', () => {
+        const r = computeQuoteTotals({ ...base, items: [
+            { quantity: 1, price: 1000, tva_rate: 10 },
+            { quantity: 1, price: 200, tva_rate: 5.5 },
+            { quantity: 1, price: 100 },
+        ] });
+        expect(r.subtotal).toBe(1300);
+        expect(r.tva).toBeCloseTo(100 + 11 + 20);
+        expect(r.total).toBeCloseTo(1431);
+    });
+
+    it('autoliquidation : total = HT', () => {
+        const r = computeQuoteTotals({ ...base, reverse_charge: true, items: [{ quantity: 1, price: 100, tva_rate: 20 }] });
+        expect(r).toMatchObject({ subtotal: 100, tva: 0, total: 100 });
+    });
+});

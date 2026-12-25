@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, Check } from 'lucide-react';
+import { computeVat, formatTvaRate, vatMode } from '../utils/vat';
 
 const SituationModal = ({ isOpen, onClose, quote, onSave }) => {
     const [title, setTitle] = useState("Situation de travaux n°1");
@@ -52,20 +53,8 @@ const SituationModal = ({ isOpen, onClose, quote, onSave }) => {
         }
     };
 
-    const calculateTotal = () => {
-        let total = 0;
-        quote.items.forEach(item => {
-            if (selectedItems[item.id]) {
-                const itemTotal = (item.price * item.quantity);
-                total += itemTotal * (selectedItems[item.id] / 100);
-            }
-        });
-        return total;
-    };
-
-    const handleSave = () => {
-        // Filter and prepare items
-        const invoiceItems = quote.items
+    // Lignes de la facture de situation : l'avancement de chaque ouvrage retenu.
+    const buildInvoiceItems = () => quote.items
             .filter(item => selectedItems[item.id] && selectedItems[item.id] !== 0)
             .map(item => {
                 const pct = selectedItems[item.id];
@@ -80,9 +69,13 @@ const SituationModal = ({ isOpen, onClose, quote, onSave }) => {
                     unit: 'forfait',
                     price: amount,
                     buying_price: 0, // Situation doesn't re-count buying price usually? Or proportional? Let's say 0 for invoice simplicity or proportional if needed for margin. Let's keep 0 as it's billing.
-                    type: item.type
+                    type: item.type,
+                    ...(item.tva_rate != null ? { tva_rate: item.tva_rate } : {})
                 };
             });
+
+    const handleSave = () => {
+        const invoiceItems = buildInvoiceItems();
 
         if (invoiceItems.length === 0) {
             alert("Aucun élément sélectionné");
@@ -93,9 +86,8 @@ const SituationModal = ({ isOpen, onClose, quote, onSave }) => {
         onClose();
     };
 
-    const totalAmount = calculateTotal();
-    const totalTVA = quote.include_tva ? totalAmount * 0.20 : 0;
-    const totalTTC = totalAmount + totalTVA;
+    const { ht: totalAmount, ttc: totalTTC, groups: vatGroups } = computeVat(quote, buildInvoiceItems());
+    const mode = vatMode(quote);
 
     return (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -235,12 +227,15 @@ const SituationModal = ({ isOpen, onClose, quote, onSave }) => {
                         </div>
                         <div className="text-right">
                             <div className="text-gray-600 dark:text-gray-300">Total HT: <span className="font-medium">{totalAmount.toFixed(2)}€</span></div>
-                            {quote.include_tva ? (
-                                <div className="text-gray-600 dark:text-gray-300">TVA (20%): <span className="font-medium">{totalTVA.toFixed(2)}€</span></div>
-                            ) : (
-                                <div className="text-xs text-gray-400 dark:text-gray-500 italic">TVA non applicable, art. 293 B du CGI</div>
+                            {vatGroups.map(({ rate, tax }) => (
+                                <div key={rate} className="text-gray-600 dark:text-gray-300">TVA ({formatTvaRate(rate)}): <span className="font-medium">{tax.toFixed(2)}€</span></div>
+                            ))}
+                            {mode !== 'standard' && (
+                                <div className="text-xs text-gray-400 dark:text-gray-500 italic">
+                                    {mode === 'reverse' ? 'Autoliquidation : TVA due par votre client' : 'TVA non applicable, art. 293 B du CGI'}
+                                </div>
                             )}
-                            <div className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{quote.include_tva ? 'Total TTC' : 'Total'}: {totalTTC.toFixed(2)}€</div>
+                            <div className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{mode === 'standard' ? 'Total TTC' : 'Total'}: {totalTTC.toFixed(2)}€</div>
                         </div>
                     </div>
                     <div className="flex justify-end gap-3">

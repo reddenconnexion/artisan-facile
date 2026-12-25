@@ -143,3 +143,11 @@ describe('platformTotalMismatch', () => {
         expect(platformTotalMismatch(810, null).mismatch).toBe(false);
     });
 });
+
+describe('autoliquidation', () => {
+    it('catégorie AE à 0 %', () => {
+        expect(vatTaxAttributes(20, true, true)).toMatchObject({ category: 'AE', percent: 0 });
+        // Sans TVA (franchise), l'autoliquidation n'a pas de sens.
+        expect(vatTaxAttributes(20, false, true).category).toBe('E');
+    });
+});

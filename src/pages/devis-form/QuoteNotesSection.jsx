@@ -64,6 +64,8 @@ const QuoteNotesSection = ({
                 const deposit = materialDepositAmounts({
                     items: formData.items,
                     include_tva: formData.include_tva,
+                    reverse_charge: formData.reverse_charge,
+                    is_external: formData.is_external,
                     total_ht: subtotal,
                     total_tva: tva,
                     total_ttc: total,

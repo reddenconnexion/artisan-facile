@@ -241,7 +241,7 @@ Deno.serve(async (req) => {
     // --- Document complet ---
     const { data: quote, error: quoteError } = await supabaseAdmin
       .from('quotes')
-      .select('id, quote_number, invoice_number, type, is_external, parent_id, user_id, client_id, transmission_status, transmission_service, transmission_ref, date, valid_until, items, include_tva, vat_on_debits, total_ht, total_tva, total_ttc, title')
+      .select('id, quote_number, invoice_number, type, is_external, parent_id, user_id, client_id, transmission_status, transmission_service, transmission_ref, date, valid_until, items, include_tva, reverse_charge, vat_on_debits, total_ht, total_tva, total_ttc, title')
       .eq('id', quote_id)
       .eq('user_id', user.id)
       .maybeSingle();

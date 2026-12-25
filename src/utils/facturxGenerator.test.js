@@ -60,3 +60,23 @@ describe('generateFacturXXML', () => {
         expect(tag(xml, 'GrandTotalAmount')).toEqual(['50.00']);
     });
 });
+
+describe('autoliquidation et n° de TVA du vendeur', () => {
+    const invoice = {
+        id: 'q9', invoice_number: 'F-9', date: '2026-12-25', include_tva: true, reverse_charge: true,
+        items: [{ description: 'Cloisons', quantity: 1, price: 1000, tva_rate: 20 }],
+    };
+    const client = { name: 'SARL Bati', siren: '000000001', tva_intracom: 'FR00000000001' };
+    const seller = { ...profile, vat_number: 'FR 18 000000002' };
+
+    it('catégorie AE à 0 %, motif légal, sans mention de franchise', () => {
+        const xml = generateFacturXXML(invoice, client, seller);
+        expect(tag(xml, 'CategoryCode').every((c) => c === 'AE')).toBe(true);
+        expect(xml).toContain('<ram:ExemptionReasonCode>VATEX-EU-AE</ram:ExemptionReasonCode>');
+        expect(xml).toContain('Autoliquidation');
+        expect(xml).not.toContain('293 B');
+        expect(tag(xml, 'GrandTotalAmount')).toEqual(['1000.00']);
+        expect(xml).toContain('<ram:ID schemeID="VA">FR18000000002</ram:ID>');
+        expect(xml).not.toContain('schemeID="FC"');
+    });
+});

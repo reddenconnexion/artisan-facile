@@ -12,10 +12,11 @@ import { splitQuoteOptionLines } from '../quoteOptionLines';
 import { capWorkObject } from '../workObject';
 import { amendmentIndexOf } from '../amendmentIndex';
 import { amendmentProjectTotals, amendmentCompletionBalance } from '../amendmentBilling';
-import { isVatFranchise, vatFranchiseTotal } from '../vatFranchise';
+import { vatFranchiseTotal } from '../vatFranchise';
+import { computeVat, distinctTvaRates, formatTvaRate, lineTvaRates, normalizeVatNumber, vatMode } from '../vat';
 import { formatAmount, formatDate } from '../format';
 import { PDF_I18N } from './i18n';
-import { buildRoundedLogoDataUrl } from './logo';
+import { buildRoundedLogoDataUrl, buildSizedLogo, logoSizeOf } from './logo';
 import { drawPaidWatermark, drawClosedWatermark } from './watermark';
 import { embedFacturX } from './facturx';
 import { drawTransferQr } from './transferQr';
@@ -112,14 +113,24 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
     const cardBg = [246, 247, 249];   // fonds de cartouches
 
     // ── En-tête épuré : identité à gauche, cartouche document à droite ──
-    // Logo discret (16 mm, coins arrondis) aligné sur le bloc identité.
+    // Logo aligné sur le bloc identité : discret par défaut (16 mm, coins
+    // arrondis), plus grand si l'artisan l'a choisi dans « Mon entreprise ».
     let leftX = 14;
     let cursorY = 19;
+    let logoBottom = 0;
     if (userProfile.logo_url) {
+        const logoSize = logoSizeOf(userProfile);
         try {
-            const roundedLogo = await buildRoundedLogoDataUrl(userProfile.logo_url);
-            doc.addImage(roundedLogo, 'PNG', 14, 13.5, 16, 16);
-            leftX = 34;
+            if (logoSize !== 'compact') {
+                const logo = await buildSizedLogo(userProfile.logo_url, logoSize);
+                doc.addImage(logo.dataUrl, 'PNG', 14, 13.5, logo.width, logo.height);
+                leftX = 14 + logo.width + 4;
+                logoBottom = 13.5 + logo.height;
+            } else {
+                const roundedLogo = await buildRoundedLogoDataUrl(userProfile.logo_url);
+                doc.addImage(roundedLogo, 'PNG', 14, 13.5, 16, 16);
+                leftX = 34;
+            }
         } catch {
             // Arrondi impossible (canvas indisponible) : on tente le logo brut
             try {
@@ -156,6 +167,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
     doc.setFont(undefined, 'normal');
     doc.setTextColor(...subtle);
     const emailToDisplay = userProfile.professional_email || userProfile.email;
+    const sellerVatNumber = normalizeVatNumber(userProfile.vat_number);
     const identityLines = [
         userProfile.full_name && userProfile.full_name !== companyName ? userProfile.full_name : null,
         [userProfile.address, `${userProfile.postal_code || ''} ${userProfile.city || ''}`.trim()].filter(Boolean).join(', ') || null,
@@ -167,6 +179,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
             userProfile.website || null,
             userProfile.siret ? `${L.siret} ${userProfile.siret}` : null,
         ].filter(Boolean).join('  —  ') || null,
+        sellerVatNumber ? `${L.vatNumber} ${sellerVatNumber}` : null,
     ].filter(Boolean);
     // Les lignes d'identité longent verticalement le cartouche document (dates à
     // droite, bord gauche ~148 mm). On borne à 145 mm et on enroule au lieu de
@@ -232,7 +245,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
     }
 
     // Double filet d'accent sous l'en-tête
-    const headerBottom = Math.max(cursorY - 1, docY, 34);
+    const headerBottom = Math.max(cursorY - 1, docY, 34, logoBottom + 2);
     doc.setDrawColor(...accent);
     doc.setLineWidth(0.8);
     doc.line(14, headerBottom, 196, headerBottom);
@@ -476,6 +489,17 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
     const materials = allItems.filter(i => i.type === 'material');
     const tableColumn = [L.colDescription, L.colQty, L.colUnitPrice, L.colTotal];
 
+    // Ventilation de la TVA. Un document importé garde ses totaux saisis à la
+    // main. La colonne « TVA » n'apparaît que si plusieurs taux se côtoient :
+    // le client doit alors savoir lequel s'applique à chaque ligne.
+    const vatRegime = vatMode(devis);
+    const vatGroups = devis.is_external ? [] : computeVat(devis, allItems).groups;
+    const showVatColumn = vatRegime === 'standard' && distinctTvaRates(allItems).length > 1;
+    const rateLabel = (rate) => formatTvaRate(rate, lang);
+    const vatCell = (item) => lineTvaRates(item).map(rateLabel).join(' / ');
+    // Insère la TVA avant le total, dans l'en-tête comme dans les lignes.
+    const withVatColumn = (cells, cell) => (showVatColumn ? [...cells.slice(0, -1), cell, cells.at(-1)] : cells);
+
     const fmtMoney = formatAmount;
     // Montant d'une ligne (cf. materialDeposit.js : gère aussi les postes
     // fusionnés line_total du mode « poste global »).
@@ -492,12 +516,20 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         theme: 'grid',
         styles: { fontSize: 9, overflow: 'linebreak', cellWidth: 'wrap', cellPadding: 2.2, lineColor: hairline, lineWidth: 0.15, textColor: ink },
         alternateRowStyles: { fillColor: [249, 249, 249] },
-        columnStyles: {
-            0: { cellWidth: 'auto' },
-            1: { cellWidth: 16, halign: 'right' },
-            2: { cellWidth: 26, halign: 'right' },
-            3: { cellWidth: 26, halign: 'right' },
-        },
+        columnStyles: showVatColumn
+            ? {
+                0: { cellWidth: 'auto' },
+                1: { cellWidth: 16, halign: 'right' },
+                2: { cellWidth: 26, halign: 'right' },
+                3: { cellWidth: 16, halign: 'right' },
+                4: { cellWidth: 26, halign: 'right' },
+            }
+            : {
+                0: { cellWidth: 'auto' },
+                1: { cellWidth: 16, halign: 'right' },
+                2: { cellWidth: 26, halign: 'right' },
+                3: { cellWidth: 26, halign: 'right' },
+            },
         margin: { left: 14, right: 14 },
         tableWidth: 'auto',
         // Une ligne ne se coupe pas entre deux pages : coupée, sa fin passait
@@ -553,12 +585,12 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
             const desc = trLine(item.description || '');
             return item.option_accepted ? `${L.optionAcceptedPrefix} ${desc}` : desc;
         };
-        const itemRow = (item) => [
+        const itemRow = (item) => withVatColumn([
             itemLabel(item),
             item.quantity,
             unitPriceCell(item),
             lineTotalCell(item)
-        ];
+        ], vatCell(item));
         // Ligne fourniture en présentation groupée : désignation complète +
         // montant de la ligne, sans aucun quantitatif (ni quantité, ni prix
         // unitaire). C'est la désignation qui décrit le contenu — « Tableau
@@ -573,7 +605,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
             if ((parseFloat(item.quantity) || 0) > 1) desc = pluralizeFrenchHead(desc);
             return item.option_accepted ? `${L.optionAcceptedPrefix} ${desc}` : desc;
         };
-        const groupedMaterialRow = (item) => [groupedMaterialLabel(item), lineTotalCell(item)];
+        const groupedMaterialRow = (item) => withVatColumn([groupedMaterialLabel(item), lineTotalCell(item)], vatCell(item));
         // Présentation « poste global » : le libellé du poste + son total. Les
         // lignes vendues à l'unité (per_unit) gardent leur quantité en suffixe.
         const posteLabel = (item) => {
@@ -583,7 +615,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
             const qStr = Number.isInteger(q) ? String(q) : q.toLocaleString('fr-FR');
             return `${base} — ${qStr} ${item.unit || 'u'}`;
         };
-        const posteRow = (item) => [posteLabel(item), lineTotalCell(item)];
+        const posteRow = (item) => withVatColumn([posteLabel(item), lineTotalCell(item)], vatCell(item));
         // Parcourt tous les items dans l'ordre : émet les lignes du type demandé,
         // précédées du sous-titre de leur section personnalisée (une seule fois
         // par section et par tableau, même si la section mélange les types).
@@ -600,7 +632,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
                 if (currentSection && currentSection !== emittedSection) {
                     rows.push([{
                         content: currentSection,
-                        colSpan: colCount,
+                        colSpan: colCount + (showVatColumn ? 1 : 0),
                         styles: { fontStyle: 'bold', fillColor: accentTint, textColor: accent, halign: 'left', fontSize: 9 }
                     }]);
                     emittedSection = currentSection;
@@ -613,18 +645,24 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         // Colonnes réduites (Désignation + Total) partagées par « groupé » et
         // « poste global » : aucune quantité ni prix unitaire de fourniture.
         const twoColStyle = {
-            columnStyles: {
-                0: { cellWidth: 'auto' },
-                1: { cellWidth: 30, halign: 'right' },
-            },
+            columnStyles: showVatColumn
+                ? {
+                    0: { cellWidth: 'auto' },
+                    1: { cellWidth: 24, halign: 'right' },
+                    2: { cellWidth: 30, halign: 'right' },
+                }
+                : {
+                    0: { cellWidth: 'auto' },
+                    1: { cellWidth: 30, halign: 'right' },
+                },
         };
 
         if (services.length > 0) {
             // En « poste global », la main d'œuvre est réduite à une ligne par
             // section (libellé + total) ; sinon détail heures / taux / total.
-            const laborColumns = posteGlobalDisplay
+            const laborColumns = withVatColumn(posteGlobalDisplay
                 ? [L.colDescription, L.colTotal]
-                : [L.colDescription, `${L.colQty} (h)`, L.colUnitPrice, L.colTotal];
+                : [L.colDescription, `${L.colQty} (h)`, L.colUnitPrice, L.colTotal], L.vatShort);
             autoTable(doc, {
                 startY: currentTableY,
                 head: sectionHead(`${bothGroups ? 'A — ' : ''}${L.tableLaborHeader}`, accent, laborColumns),
@@ -641,7 +679,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
 
         if (materials.length > 0) {
             const twoColMaterial = groupedDisplay || posteGlobalDisplay;
-            const materialColumns = twoColMaterial ? [L.colDescription, L.colTotal] : tableColumn;
+            const materialColumns = withVatColumn(twoColMaterial ? [L.colDescription, L.colTotal] : tableColumn, L.vatShort);
             autoTable(doc, {
                 startY: currentTableY,
                 head: sectionHead(`${bothGroups ? 'B — ' : ''}${L.tableMaterialHeader}`, tableDark, materialColumns),
@@ -816,18 +854,28 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         if (showSubtotals) {
             totalsRows.push([L.subtotalLabor, fmtMoney(sumHT(laborItems))]);
             totalsRows.push([L.subtotalMaterial, fmtMoney(sumHT(materials))]);
-        } else if (devis.include_tva !== false) {
-            // Sans TVA, la ligne "Total HT" serait identique au TOTAL HT final
+        }
+        // Sans TVA, la ligne "Total HT" serait identique au TOTAL HT final
+        if (vatRegime === 'standard' && (!showSubtotals || vatGroups.length > 1)) {
             totalsRows.push([L.totalHT, fmtMoney(devis.total_ht)]);
         }
-        totalsRows.push(devis.include_tva !== false
-            ? [L.vat('20%'), fmtMoney(devis.total_tva)]
-            : [L.vatShort, L.vatNotApplicableShort]);
+        if (vatRegime === 'franchise') {
+            totalsRows.push([L.vatShort, L.vatNotApplicableShort]);
+        } else if (vatRegime === 'reverse') {
+            totalsRows.push([L.vatShort, L.vatReverseShort]);
+        } else if (vatGroups.length > 1) {
+            vatGroups.forEach(({ rate, base, tax }) => {
+                totalsRows.push([L.vatOnBase(rateLabel(rate), fmtMoney(base)), fmtMoney(tax)]);
+            });
+        } else {
+            const rate = vatGroups[0]?.rate;
+            totalsRows.push([rate == null && devis.is_external ? L.vatShort : L.vat(rateLabel(rate ?? 20)), fmtMoney(devis.total_tva)]);
+        }
         // En franchise de TVA, le total « HT » est la somme réellement due :
         // on le nomme donc pour ce qu'il est, et la phrase sous le bloc évite
         // au client de se demander s'il faut encore ajouter 20 %.
-        const franchise = isVatFranchise(devis)
-            ? vatFranchiseTotal({ isInvoice, isCreditNote, lang })
+        const franchise = vatRegime !== 'standard'
+            ? vatFranchiseTotal({ isInvoice, isCreditNote, lang, reverseCharge: vatRegime === 'reverse' })
             : null;
         const grandLabel = franchise ? franchise.label : L.totalTTC;
         const grandValue = fmtMoney(devis.total_ttc);
@@ -855,7 +903,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
             doc.setFont(undefined, 'normal');
             doc.setTextColor(...subtle);
             doc.text(label, totX, rowY + 2.5);
-            const isVatMention = value === L.vatNotApplicableShort;
+            const isVatMention = value === L.vatNotApplicableShort || value === L.vatReverseShort;
             doc.setFontSize(isVatMention ? 7.8 : 9.5);
             doc.setFont(undefined, isVatMention ? 'italic' : 'normal');
             doc.setTextColor(...(isVatMention ? subtle : ink));
@@ -914,6 +962,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         // qu'une mention « Non retenue » répétée sur chaque ligne, qui doublait
         // le texte barré et le poussait à la ligne.
         const optionsDeclined = offeredOptions.some(i => i.option_declined);
+        const showOptionRates = vatRegime === 'standard' && distinctTvaRates(devis.items).length > 1;
 
         const optionRows = [];
         const rowMeta = [];
@@ -929,7 +978,8 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
                 rowMeta.push(null);
                 emittedSection = sectionName;
             }
-            optionRows.push([trLine(item.description || ''), lineTotalCell(item)]);
+            const optionRate = showOptionRates ? ` ${L.vatIncludedOption(vatCell(item))}` : '';
+            optionRows.push([`${trLine(item.description || '')}${optionRate}`, lineTotalCell(item)]);
             rowMeta.push(item);
         }
 
@@ -1050,7 +1100,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         doc.setFontSize(10);
         doc.setFont(undefined, 'bold');
         doc.setTextColor(...ink);
-        doc.text(L.situationRecapTitle(devis.include_tva !== false), 14, currentY);
+        doc.text(L.situationRecapTitle(vatRegime === 'standard'), 14, currentY);
         currentY += 5.5;
 
         recapRows.forEach(([label, value, highlight]) => {
@@ -1551,6 +1601,23 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         legalTerms.splice(1, 0, L.legalTechnical);
     }
 
+    // Taux réduit : depuis 2025, la mention certifiée par le client sur le devis
+    // signé remplace l'attestation Cerfa. Les options retenues plus tard
+    // comptent aussi, d'où la lecture de toutes les lignes.
+    const reducedRates = vatRegime === 'standard' && !devis.is_external
+        ? distinctTvaRates(devis.items).filter(rate => rate === 10 || rate === 5.5)
+        : [];
+    if (reducedRates.length > 0 && !isInvoice && !isCreditNote) {
+        const certification = L.reducedVatCertification(reducedRates.map(rateLabel).join(', '));
+        legalTerms.push(reducedRates.includes(5.5) ? `${certification} ${L.reducedVatEnergy}` : certification);
+    }
+    // Un avenant n'a pas de bloc de totaux : sa TVA se lit ici.
+    if (isAmendment && vatRegime === 'standard' && vatGroups.some(g => g.rate !== 20)) {
+        legalTerms.unshift(L.vatDetail(vatGroups
+            .map(({ rate, base, tax }) => `${L.vatOnBase(rateLabel(rate), fmtMoney(base))} = ${fmtMoney(tax)}`)
+            .join(' ; ')));
+    }
+
     // Mention d'assurance (loi Pinel) : obligatoire sur devis ET factures
     // dès que l'assureur est renseigné dans le profil.
     if (userProfile.insurance_company) {
@@ -1606,8 +1673,11 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         userProfile.full_name && userProfile.full_name !== companyName ? userProfile.full_name : null,
         userProfile.city || null,
         userProfile.siret ? `${L.siret} ${userProfile.siret}` : null,
+        sellerVatNumber ? `${L.vatNumber} ${sellerVatNumber}` : null,
     ].filter(Boolean).join(' — ');
-    const vatMention = devis.include_tva === false ? ` — ${L.vatNotApplicable}` : '';
+    const vatMention = vatRegime === 'franchise'
+        ? ` — ${L.vatNotApplicable}`
+        : vatRegime === 'reverse' ? ` — ${L.vatReverseMention}` : '';
     for (let i = 1; i <= pageCount; i++) {
         doc.setPage(i);
         doc.setDrawColor(...accent);

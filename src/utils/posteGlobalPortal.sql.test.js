@@ -15,8 +15,9 @@ import { PGlite } from '@electric-sql/pglite';
 
 const ROOT = cwd();
 const MIG = path.join(ROOT, 'supabase/migrations/20260705120000_add_poste_global_display_mode.sql');
-// get_portal_data vit désormais dans la migration qui pose les listes blanches.
-const PORTAL_MIG = path.join(ROOT, 'supabase/migrations/20261112100000_portal_data_whitelist.sql');
+// get_portal_data vit désormais dans la migration de la TVA (n° de TVA et taille du logo
+// ajoutés aux listes blanches posées par 20261112100000).
+const PORTAL_MIG = path.join(ROOT, 'supabase/migrations/20261225100000_vat_rates_reverse_charge_logo_size.sql');
 const STRIP_MIG = path.join(ROOT, 'supabase/migrations/20260704120000_hide_internal_quote_item_fields.sql');
 
 function extractPureFunctions(sql) {
@@ -57,12 +58,12 @@ CREATE TABLE profiles (
   marketing_data jsonb, autopilot_settings jsonb, monthly_revenue_goal numeric,
   email_signature_html text, b2b_receiver_status text, b2b_receiver_error text,
   founder_since timestamptz, subscription_cancel_at timestamptz, subscription_trial_end timestamptz,
-  avatar_url text
+  avatar_url text, vat_number text, logo_size text
 );
 CREATE TABLE quotes (
   id bigint PRIMARY KEY, user_id uuid, client_id bigint, status text, type text,
   items jsonb, client_display_mode text, date timestamptz, title text, quote_number text,
-  total_ht numeric, total_tva numeric, total_ttc numeric, include_tva boolean, notes text,
+  total_ht numeric, total_tva numeric, total_ttc numeric, include_tva boolean, reverse_charge boolean, notes text,
   public_token uuid, follow_up_count integer, last_viewed_at timestamptz,
   creation_time_seconds integer, used_ai_generation boolean, transmission_ref text,
   urgency text, work_stage text, payment_method text
@@ -202,7 +203,7 @@ describe('get_portal_data — repli par-devis', () => {
 
 const ARTISAN_KEYS = [
   'company_name', 'full_name', 'logo_url', 'phone', 'professional_email', 'website',
-  'address', 'postal_code', 'city', 'siret', 'trade', 'brand_color',
+  'address', 'postal_code', 'city', 'siret', 'vat_number', 'logo_size', 'trade', 'brand_color',
   'iban', 'wero_phone',
   'google_review_url', 'facebook_review_url', 'pages_jaunes_review_url',
   'insurance_company', 'insurance_contract_number', 'insurance_company_address',

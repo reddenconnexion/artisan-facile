@@ -1,4 +1,5 @@
 import { supabase } from '../../utils/supabase';
+import { DEFAULT_TVA_RATE, mainTvaRate } from '../../utils/vat';
 
 // Agrandit un textarea à la hauteur de son contenu pour qu'une longue
 // description s'affiche en entier sans scroll interne. Plafonné pour ne pas
@@ -37,6 +38,8 @@ export const createInitialFormData = () => ({
     type: 'quote', // 'quote' or 'invoice'
     client_display_mode: 'detailed', // 'detailed' | 'grouped' (présentation PDF/lien public)
     include_tva: true,
+    reverse_charge: false, // autoliquidation (sous-traitance BTP), cf. utils/vat.js
+    default_tva_rate: DEFAULT_TVA_RATE, // taux donné aux nouvelles lignes
     original_pdf_url: null,
     is_external: false,
     manual_total_ht: 0,
@@ -85,6 +88,8 @@ export const quoteRowToFormData = (data) => ({
     include_tva: typeof data.include_tva === 'boolean'
         ? data.include_tva
         : (data.total_tva > 0 || (data.total_ht === 0 && data.total_tva === 0)),
+    reverse_charge: data.reverse_charge === true,
+    default_tva_rate: mainTvaRate(data.items, Number(data.default_tva_rate ?? DEFAULT_TVA_RATE)),
     original_pdf_url: data.original_pdf_url || null,
     is_external: data.is_external || false,
     manual_total_ht: data.is_external ? data.total_ht : 0,

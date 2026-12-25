@@ -54,6 +54,7 @@ import QuoteSupplyListModal from '../components/QuoteSupplyListModal';
 import QuoteSupplierListModal from '../components/QuoteSupplierListModal';
 import QuoteCsvPasteModal from '../components/QuoteCsvPasteModal';
 import { computeQuoteTotals } from '../utils/quoteTotals';
+import { DEFAULT_TVA_RATE, showsTvaPerLine, withDefaultTvaRate } from '../utils/vat';
 import { normalizeChantierType, chantierTypeOrDefault } from '../utils/timeTracking';
 import DepositNextStepCard from '../components/DepositNextStepCard';
 import AffaireLink from './devis-form/AffaireLink';
@@ -1180,6 +1181,17 @@ const DevisForm = () => {
         }));
     };
 
+    // Toute nouvelle ligne (bibliothèque, IA, dictée, collage…) prend le taux de
+    // TVA du document. À 20 %, rien à écrire : c'est le taux par défaut.
+    const defaultTvaRate = formData.default_tva_rate ?? DEFAULT_TVA_RATE;
+    useEffect(() => {
+        if (defaultTvaRate === DEFAULT_TVA_RATE) return;
+        setFormData(prev => {
+            const items = withDefaultTvaRate(prev.items, defaultTvaRate);
+            return items === prev.items ? prev : { ...prev, items };
+        });
+    }, [formData.items, defaultTvaRate]);
+
     const calculateTotal = () => computeQuoteTotals(formData);
 
     // Données du formulaire telles que le PDF doit les voir : le formulaire ne
@@ -1338,6 +1350,8 @@ const DevisForm = () => {
             total_tva: tva,
             total_ttc: total,
             include_tva: formData.include_tva,
+            reverse_charge: formData.reverse_charge === true,
+            default_tva_rate: formData.default_tva_rate ?? DEFAULT_TVA_RATE,
             notes: formData.notes,
             status: formData.status,
             urgency: formData.urgency || 'normal',
@@ -2415,14 +2429,13 @@ const DevisForm = () => {
             {affaireLink}
 
             {depositNextStep && (() => {
-                const toTTC = (ht) => (depositNextStep.root.include_tva ? ht * 1.2 : ht);
                 return (
                     <DepositNextStepCard
                         variant={depositNextStep.variant}
                         rootId={depositNextStep.root.id}
                         rootRef={depositNextStep.root.quote_number || depositNextStep.root.id}
-                        amountTTC={toTTC(depositNextStep.remainingHT)}
-                        alreadyIssuedTTC={toTTC(depositNextStep.alreadyIssuedHT)}
+                        amountTTC={depositNextStep.remainingTTC}
+                        alreadyIssuedTTC={depositNextStep.alreadyIssuedTTC}
                         previousLabels={depositNextStep.previous.map(d => d.invoice_number || `n°${d.id}`)}
                         amendmentLabels={depositNextStep.amendmentShare.labels}
                         onGenerate={handleCreateMaterialDeposit}
@@ -2646,6 +2659,7 @@ const DevisForm = () => {
                             Prix U. HT
                             <Info className="w-3 h-3 text-gray-300 flex-shrink-0" />
                         </div>
+                        {showsTvaPerLine(formData) && <div className="w-24 pl-2">TVA</div>}
                         <div className="w-28 text-right">Total HT</div>
                         <div className="w-16"></div>
                     </div>
@@ -2792,6 +2806,7 @@ const DevisForm = () => {
                 <QuoteTotalsPanel
                     dismissHelp={dismissHelp}
                     dismissedHelps={dismissedHelps}
+                    client={clients.find(c => c.id?.toString() === formData.client_id?.toString())}
                     formData={formData}
                     isLocked={isLocked}
                     navigate={navigate}
@@ -2802,6 +2817,7 @@ const DevisForm = () => {
                     subtotal={subtotal}
                     total={total}
                     tva={tva}
+                    userProfile={userProfile}
                 />
 
                 {/* Signature Display */}

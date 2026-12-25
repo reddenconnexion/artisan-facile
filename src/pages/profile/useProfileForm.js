@@ -3,6 +3,7 @@ import { supabase } from '../../utils/supabase';
 import { toast } from 'sonner';
 import { validateFileForUpload, UPLOAD_PRESETS } from '../../utils/uploadValidation';
 import { checkSiret, normalizeSiret } from '../../utils/siret';
+import { isValidVatNumber, normalizeVatNumber } from '../../utils/vat';
 
 // État du formulaire entreprise (formData) partagé par les sections de
 // l'onglet « entreprise » et par les paramètres avancés (IA, zones).
@@ -21,6 +22,8 @@ export const useProfileForm = ({ user, invalidateProfile }) => {
         postal_code: '',
 
         siret: '',
+        vat_number: '',
+        logo_size: 'compact',
         insurance_company: '',
         insurance_contract_number: '',
         insurance_company_address: '',
@@ -55,6 +58,8 @@ export const useProfileForm = ({ user, invalidateProfile }) => {
             postal_code: data.postal_code || '',
 
             siret: data.siret || '',
+            vat_number: data.vat_number || '',
+            logo_size: data.logo_size || 'compact',
             insurance_company: data.insurance_company || '',
             insurance_contract_number: data.insurance_contract_number || '',
             insurance_company_address: data.insurance_company_address || '',
@@ -141,6 +146,11 @@ export const useProfileForm = ({ user, invalidateProfile }) => {
             document.querySelector('input[name="siret"]')?.focus();
             return;
         }
+        if (!isValidVatNumber(formData.vat_number)) {
+            toast.error('N° de TVA invalide : FR suivi de 11 caractères, par exemple FR12345678901.');
+            document.querySelector('input[name="vat_number"]')?.focus();
+            return;
+        }
         try {
             setLoading(true);
             // Préférences actuelles (ligne brute) : le formulaire ne connaît
@@ -169,6 +179,8 @@ export const useProfileForm = ({ user, invalidateProfile }) => {
                     // Chiffres seuls : des espaces seraient rejetés dans le
                     // XML Factur-X (schemeID 0009).
                     siret: normalizeSiret(formData.siret),
+                    vat_number: normalizeVatNumber(formData.vat_number) || null,
+                    logo_size: formData.logo_size || 'compact',
                     insurance_company: formData.insurance_company,
                     insurance_contract_number: formData.insurance_contract_number,
                     insurance_company_address: formData.insurance_company_address,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '../utils/supabase';
 import { nextAmendmentIndex, amendmentLabel, isAmendmentRow } from '../utils/amendmentIndex';
+import { DEFAULT_TVA_RATE } from '../utils/vat';
 import { amendmentParentContext } from '../utils/amendmentBilling';
 
 /**
@@ -103,6 +104,8 @@ export const useAvenantLogic = ({
                 amendment_details: { amendment_index: amendmentIndex },
                 notes: `${label} au devis n°${rootRef} (${rootTitle})\n\nCet avenant vient compléter le devis initial.`,
                 include_tva: formData.include_tva,
+                reverse_charge: formData.reverse_charge === true,
+                default_tva_rate: formData.default_tva_rate ?? DEFAULT_TVA_RATE,
                 total_ht: 0,
                 total_tva: 0,
                 total_ttc: 0

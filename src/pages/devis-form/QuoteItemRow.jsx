@@ -3,6 +3,7 @@ import { Plus, Trash2, Calculator, Layers, Eye, Star, ArrowUp, ArrowDown, MoreHo
 import { isPerUnit } from '../../utils/clientView';
 import LineInternalDetail from '../../components/LineInternalDetail';
 import { lineComponents } from '../../utils/quoteInternalDetail';
+import { TVA_RATES, formatTvaRate, lineTvaRate, showsTvaPerLine } from '../../utils/vat';
 import LineMenuItem from './LineMenuItem';
 import QuoteSuggestions from './QuoteSuggestions';
 import { autoGrow } from './quoteHelpers';
@@ -38,6 +39,8 @@ const QuoteItemRow = ({
     updateItem,
     userProfile,
 }) => {
+    const showTvaRate = showsTvaPerLine(formData);
+    const tvaRate = lineTvaRate(item);
     const isFocused = focusedInput === `item-${item.id}` && !isLocked;
     // Un titre qui a déjà ses lignes n'est plus à remplir.
     const nextItem = formData.items[index + 1];
@@ -249,7 +252,7 @@ const QuoteItemRow = ({
                     </div>
                 )}
             </div>
-            <div className="flex gap-2 w-full lg:w-auto">
+            <div className={`flex gap-2 w-full lg:w-auto ${showTvaRate ? 'flex-wrap lg:flex-nowrap' : ''}`}>
                 <div className="w-20 relative">
                     <input
                         type="number"
@@ -272,6 +275,19 @@ const QuoteItemRow = ({
                         disabled={isLocked}
                     />
                 </div>
+                {showTvaRate && (
+                    <select
+                        aria-label="Taux de TVA de la ligne"
+                        className="w-24 px-2 py-2 border border-gray-300 rounded-lg text-sm bg-white dark:bg-gray-800 dark:border-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-100 disabled:text-gray-500"
+                        value={String(tvaRate)}
+                        onChange={(e) => updateItem(item.id, 'tva_rate', Number(e.target.value))}
+                        disabled={isLocked}
+                    >
+                        {(TVA_RATES.includes(tvaRate) ? TVA_RATES : [...TVA_RATES, tvaRate]).map(rate => (
+                            <option key={rate} value={String(rate)}>{formatTvaRate(rate)}</option>
+                        ))}
+                    </select>
+                )}
                 <div className="w-28 py-2 text-right font-medium text-gray-900 dark:text-white">
                     {((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)).toFixed(2)} €
                 </div>

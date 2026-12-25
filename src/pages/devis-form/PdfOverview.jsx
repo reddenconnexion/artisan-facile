@@ -106,7 +106,7 @@ const PdfOverview = ({
                                 <div className="rounded-lg bg-white px-4 py-3 flex items-center justify-between gap-3 text-gray-900">
                                     <p className="min-w-0 text-sm font-medium leading-snug line-clamp-2">{formData.title || docRef}</p>
                                     <p className="shrink-0 text-right">
-                                        <span className="block text-[11px] uppercase tracking-wide text-gray-500">{formData.include_tva ? 'Total TTC' : 'Total'}</span>
+                                        <span className="block text-[11px] uppercase tracking-wide text-gray-500">{formData.include_tva && !formData.reverse_charge ? 'Total TTC' : 'Total'}</span>
                                         <span className="block text-lg font-bold whitespace-nowrap">
                                             {computeQuoteTotals(formData).total.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
                                         </span>

@@ -1,10 +1,12 @@
 import { effectiveLineCost } from './quoteInternalDetail';
+import { computeVat } from './vat';
 
 // Totaux d'un devis/facture en cours d'édition (extrait tel quel de DevisForm).
 // - Devis externe : montants saisis à la main.
 // - Sinon : les sections et les lignes optionnelles (is_optional) ne font PAS
 //   partie du total ferme, comme le devis public, le PDF et la RPC
 //   select_quote_options.
+// - TVA : taux de chaque ligne, 0 en franchise ou autoliquidation (cf. vat.js).
 // totalCost = coût matière (prix d'achat ou chiffrage interne).
 export const computeQuoteTotals = (formData) => {
     if (formData.is_external) {
@@ -16,9 +18,7 @@ export const computeQuoteTotals = (formData) => {
         };
     }
     const lineItems = formData.items.filter(item => item.type !== 'section' && !item.is_optional);
-    const subtotal = lineItems.reduce((sum, item) => sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)), 0);
     const totalCost = lineItems.reduce((sum, item) => sum + effectiveLineCost(item), 0);
-    const tva = formData.include_tva ? subtotal * 0.20 : 0;
-    const total = subtotal + tva;
+    const { ht: subtotal, tva, ttc: total } = computeVat({ ...formData, include_tva: !!formData.include_tva });
     return { subtotal, tva, total, totalCost };
 };

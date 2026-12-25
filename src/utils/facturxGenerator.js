@@ -23,7 +23,10 @@ import {
   siretToSiren,
   LEGAL_PAYMENT_NOTES,
   VAT_EXEMPTION_REASON,
+  REVERSE_CHARGE_REASON,
+  isReverseCharge,
 } from '../../supabase/functions/_shared/superpdp.ts';
+import { isValidVatNumber, normalizeVatNumber } from './vat';
 
 const escapeXml = (unsafe) => {
   if (unsafe == null) return '';
@@ -94,14 +97,20 @@ const buildLineItems = (lines) => lines.map((l, i) => `
       </ram:SpecifiedLineTradeSettlement>
     </ram:IncludedSupplyChainTradeLineItem>`).join('');
 
+// Franchise (E) et autoliquidation (AE) : motif obligatoire, TVA à zéro.
+const EXEMPTIONS = {
+  E: { reason: VAT_EXEMPTION_REASON, code: 'VATEX-FR-FRANCHISE' },
+  AE: { reason: REVERSE_CHARGE_REASON, code: 'VATEX-EU-AE' },
+};
+
 const buildTaxBreakdown = (groups) => groups.map((g) => `
       <ram:ApplicableTradeTax>
         <ram:CalculatedAmount>${formatAmount(g.tax)}</ram:CalculatedAmount>
-        <ram:TypeCode>VAT</ram:TypeCode>${g.category === 'E' ? `
-        <ram:ExemptionReason>${escapeXml(VAT_EXEMPTION_REASON)}</ram:ExemptionReason>` : ''}
+        <ram:TypeCode>VAT</ram:TypeCode>${EXEMPTIONS[g.category] ? `
+        <ram:ExemptionReason>${escapeXml(EXEMPTIONS[g.category].reason)}</ram:ExemptionReason>` : ''}
         <ram:BasisAmount>${formatAmount(g.base)}</ram:BasisAmount>
-        <ram:CategoryCode>${g.category}</ram:CategoryCode>${g.category === 'E' ? `
-        <ram:ExemptionReasonCode>VATEX-FR-FRANCHISE</ram:ExemptionReasonCode>` : ''}
+        <ram:CategoryCode>${g.category}</ram:CategoryCode>${EXEMPTIONS[g.category] ? `
+        <ram:ExemptionReasonCode>${EXEMPTIONS[g.category].code}</ram:ExemptionReasonCode>` : ''}
         <ram:RateApplicablePercent>${g.rate}</ram:RateApplicablePercent>
       </ram:ApplicableTradeTax>`).join('');
 
@@ -130,6 +139,7 @@ export const generateFacturXXML = (devis, client, userProfile, options = {}) => 
       : issueDate; // payable à réception, comme l'indique le PDF
   const currency = 'EUR';
   const includeTva = devis.include_tva !== false;
+  const reverseCharge = isReverseCharge(devis);
 
   // Montants recalculés ligne par ligne : la ventilation de TVA et les totaux
   // sont ainsi toujours cohérents entre eux (règles BR-CO du validateur).
@@ -140,6 +150,11 @@ export const generateFacturXXML = (devis, client, userProfile, options = {}) => 
 
   const rule = transmissionRule(client);
   const sellerSiren = siretToSiren(userProfile.siret);
+  // N° de TVA du vendeur (BT-31), à défaut son SIREN (BT-32).
+  const sellerVat = normalizeVatNumber(userProfile.vat_number);
+  const sellerTaxId = sellerVat && isValidVatNumber(sellerVat)
+    ? `<ram:ID schemeID="VA">${sellerVat}</ram:ID>`
+    : `<ram:ID schemeID="FC">${sellerSiren}</ram:ID>`;
   const buyerSiren = siretToSiren(client.siren);
   const buyerEmail = String(client.email ?? '').trim();
   const buyerIsPro = rule === 'B2B';
@@ -147,7 +162,8 @@ export const generateFacturXXML = (devis, client, userProfile, options = {}) => 
   const notes = [
     rule === 'B2C' ? note('B2C', 'BAR') : '',
     !includeTva ? note(VAT_EXEMPTION_REASON, 'AAI') : '',
-    includeTva && devis.vat_on_debits ? note("Option pour le paiement de la TVA d'après les débits", 'AAI') : '',
+    reverseCharge ? note(REVERSE_CHARGE_REASON, 'AAI') : '',
+    includeTva && !reverseCharge && devis.vat_on_debits ? note("Option pour le paiement de la TVA d'après les débits", 'AAI') : '',
     ...LEGAL_PAYMENT_NOTES.map((n) => note(n.note, n.subject_code)),
   ].join('');
 
@@ -222,7 +238,7 @@ ${buildLineItems(lines)}
           <ram:URIID schemeID="0225">${sellerSiren}</ram:URIID>
         </ram:URIUniversalCommunication>
         <ram:SpecifiedTaxRegistration>
-          <ram:ID schemeID="FC">${sellerSiren}</ram:ID>
+          ${sellerTaxId}
         </ram:SpecifiedTaxRegistration>` : ''}
       </ram:SellerTradeParty>
 

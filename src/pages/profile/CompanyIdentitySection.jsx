@@ -5,9 +5,12 @@ import { TRADE_CONFIG } from '../../constants/trades';
 import B2BReceiverStatus from './B2BReceiverStatus';
 import { isCompleteSiret, lookupSiret } from '../../utils/sireneLookup';
 import { trackEvent } from '../../utils/analytics';
+import { isValidVatNumber, vatNumberFromSiret } from '../../utils/vat';
 
 const CompanyIdentitySection = ({ formData, setFormData, handleChange, siretCheck, b2bReceiverStatus, b2bReceiverError, registerB2BReceiver }) => {
     const [lookingUp, setLookingUp] = useState(false);
+    const vatValid = isValidVatNumber(formData.vat_number);
+    const suggestedVat = siretCheck.level === 'ok' ? vatNumberFromSiret(formData.siret) : '';
     const canLookup = isCompleteSiret(formData.siret) && siretCheck.level !== 'error' && !!setFormData;
 
     // Préremplissage depuis l'annuaire des entreprises : raison sociale,
@@ -132,6 +135,36 @@ const CompanyIdentitySection = ({ formData, setFormData, handleChange, siretChec
                     />
                 </div>
                 <div>
+                    <label htmlFor="vat_number" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        N° de TVA intracommunautaire
+                    </label>
+                    <input
+                        type="text"
+                        id="vat_number"
+                        name="vat_number"
+                        value={formData.vat_number}
+                        onChange={handleChange}
+                        placeholder="FR12345678901"
+                        autoComplete="off"
+                        aria-invalid={!vatValid}
+                        className={`block w-full px-3 py-2 border bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500 ${vatValid ? 'border-gray-300 dark:border-gray-600' : 'border-red-400'}`}
+                    />
+                    {!formData.vat_number && suggestedVat && formData.artisan_status !== 'micro_entreprise' && (
+                        <button
+                            type="button"
+                            onClick={() => setFormData(prev => ({ ...prev, vat_number: suggestedVat }))}
+                            className="mt-2 px-3 py-1.5 text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 rounded-lg"
+                        >
+                            Utiliser {suggestedVat} (calculé depuis le SIRET)
+                        </button>
+                    )}
+                    <p className={`mt-1 text-xs ${vatValid ? 'text-gray-500 dark:text-gray-400' : 'text-red-600 dark:text-red-400'}`}>
+                        {vatValid
+                            ? 'Affiché sur vos devis et factures. Laissez vide si vous êtes en franchise de TVA.'
+                            : 'FR suivi de 11 caractères, par exemple FR12345678901.'}
+                    </p>
+                </div>
+                <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Métier principal</label>
                     <select
                         name="trade"
@@ -161,7 +194,7 @@ const CompanyIdentitySection = ({ formData, setFormData, handleChange, siretChec
                         <option value="sasu">SASU</option>
                         <option value="sarl">SARL</option>
                     </select>
-                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Utilisé pour le calcul des charges URSSAF</p>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Utilisé pour le calcul des charges URSSAF. En micro-entreprise, vos nouveaux devis sont proposés sans TVA.</p>
                 </div>
                 <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type d'activité principale</label>

@@ -15,6 +15,7 @@ import path from 'node:path';
 import { cwd } from 'node:process';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
+import { computeVat } from './vat';
 
 const ROOT = cwd();
 const MIG = path.join(ROOT, 'supabase/migrations/20260705120000_add_poste_global_display_mode.sql');
@@ -22,6 +23,9 @@ const STRIP_MIG = path.join(ROOT, 'supabase/migrations/20260704120000_hide_inter
 // Redéfinition de build_poste_global_items avec le défaut « à l'unité » conditionné
 // à la section (une section technique — tableau… — fusionne ses composants).
 const SECTION_AWARE_MIG = path.join(ROOT, 'supabase/migrations/20260705140000_poste_global_section_aware_per_unit.sql');
+
+// Dernière version : ventilation HT par taux de TVA.
+const VAT_MIG = path.join(ROOT, 'supabase/migrations/20261225100000_vat_rates_reverse_charge_logo_size.sql');
 
 // Champs qui ne doivent JAMAIS transiter vers le client (internes) ni exposer un
 // quantitatif de composant fusionné.
@@ -48,6 +52,11 @@ function extractStrip(sql) {
   return block.slice(0, block.indexOf('$$;') + 3);
 }
 
+function extractBuildPosteGlobal(sql) {
+  const block = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.build_poste_global_items'));
+  return block.slice(0, block.indexOf('$$;') + 3);
+}
+
 let db;
 
 beforeAll(async () => {
@@ -56,6 +65,7 @@ beforeAll(async () => {
   await db.exec(extractPureFunctions(readFileSync(MIG, 'utf8')));
   // Applique la redéfinition section-aware par-dessus (CREATE OR REPLACE).
   await db.exec(readFileSync(SECTION_AWARE_MIG, 'utf8'));
+  await db.exec(extractBuildPosteGlobal(readFileSync(VAT_MIG, 'utf8')));
 });
 
 afterAll(async () => {
@@ -239,6 +249,36 @@ describe('défaut « à l\'unité » conditionné à la section', () => {
       { ...uItem, display_per_unit: true },
     ]);
     expect(out.some((i) => i.per_unit && i.description === 'Disjoncteur 16A')).toBe(true);
+  });
+});
+
+describe('taux de TVA par ligne', () => {
+  const items = [
+    { id: 1, type: 'section', description: 'Cuisine' },
+    { id: 2, type: 'service', description: 'Pose', quantity: 3, price: 45.5, tva_rate: 10 },
+    { id: 3, type: 'service', description: 'Isolation', quantity: 1, price: 200, tva_rate: 5.5 },
+    { id: 4, type: 'material', description: 'Placo', quantity: 7, price: 12.35, unit: 'm²', tva_rate: 10 },
+    { id: 5, type: 'material', description: 'Spot', quantity: 4, price: 18, unit: 'u', tva_rate: 10 },
+    { id: 6, type: 'material', description: 'Cloison en plus', quantity: 1, price: 90, unit: 'm²', tva_rate: 10, is_optional: true },
+  ];
+
+  it('le client retrouve la même TVA qu’avec le détail des lignes', async () => {
+    const out = await buildPosteGlobal(items);
+    const doc = { include_tva: true };
+    const { groups, ttc } = computeVat(doc, out);
+    const detail = computeVat(doc, items);
+    expect(groups.map((g) => [g.rate, g.tax])).toEqual(detail.groups.map((g) => [g.rate, g.tax]));
+    expect(ttc).toBeCloseTo(detail.ttc, 1);
+    expect(out.find((i) => i.description === 'Spot').tva_rate).toBe(10);
+    expect(out.find((i) => i.is_optional).tva_rate).toBe(10);
+  });
+
+  it('rien n’est ajouté quand tout est à 20 %', async () => {
+    const at20 = items.map((i) => ({ ...i, tva_rate: 20 }));
+    const without = items.map((i) => ({ ...i, tva_rate: undefined }));
+    const out = await buildPosteGlobal(at20);
+    expect(JSON.stringify(out)).not.toMatch(/vat_bases|tva_rate/);
+    expect(out).toEqual(await buildPosteGlobal(without));
   });
 });
 
