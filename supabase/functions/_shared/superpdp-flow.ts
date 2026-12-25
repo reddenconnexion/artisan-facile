@@ -15,7 +15,7 @@ type Row = Record<string, unknown>;
 
 export const SERVICE = 'superpdp';
 
-export const QUOTE_FIELDS = 'id, quote_number, invoice_number, type, is_external, parent_id, user_id, client_id, status, title, date, valid_until, items, include_tva, vat_on_debits, total_ht, total_tva, total_ttc, paid_at, payment_reported_at, transmission_status, transmission_service, transmission_ref, transmission_rule';
+export const QUOTE_FIELDS = 'id, quote_number, invoice_number, type, is_external, parent_id, user_id, client_id, status, title, date, valid_until, items, include_tva, reverse_charge, vat_on_debits, total_ht, total_tva, total_ttc, paid_at, payment_reported_at, transmission_status, transmission_service, transmission_ref, transmission_rule';
 
 /**
  * SUPER PDP facture chaque envoi et chaque entreprise connectée à Artisan
@@ -62,7 +62,7 @@ export async function transmitQuote(admin: Admin, cfg: SuperPdpConfig, conn: Con
   if (!elig.eligible) return { success: false, error: elig.message ?? undefined, reason: elig.reason ?? undefined };
 
   const { data: profile } = await admin.from('profiles')
-    .select('siret, company_name, full_name, address, city, postal_code, iban').eq('id', quote.user_id).maybeSingle();
+    .select('siret, company_name, full_name, address, city, postal_code, iban, vat_number').eq('id', quote.user_id).maybeSingle();
   if (!/^\d{9}$/.test(siretToSiren(profile?.siret))) {
     return { success: false, error: 'Renseignez votre SIRET dans Mon entreprise pour pouvoir transmettre.', reason: 'no_seller_siret' };
   }

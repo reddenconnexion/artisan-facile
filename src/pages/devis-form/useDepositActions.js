@@ -3,9 +3,13 @@ import { quoteDraftKey } from '../../utils/localData';
 import { toast } from 'sonner';
 import { supabase } from '../../utils/supabase';
 import { depositsNetOfCreditNotes } from '../../utils/creditNote';
-import { amendmentsTotalTTC, materialDepositInvoices, materialDepositStatus } from '../../utils/materialDeposit';
+import { amendmentsTotalTTC, materialDepositInvoices, materialDepositStatus, netDepositBases, signedAmendments } from '../../utils/materialDeposit';
+import { computeVat, docVatBases, hasNoVat, linesFromVatBases, mergeVatBases, scaleVatBases } from '../../utils/vat';
 import { formatDate } from '../../utils/format';
 import { useDepositPrompt } from '../../hooks/useDepositPrompt';
+
+// Sans TVA (franchise, autoliquidation), un montant « TTC » serait trompeur.
+const taxLabel = (doc) => (hasNoVat(doc) ? '' : ' TTC');
 
 /**
  * Documents liés au devis racine du chantier : facture d'acompte, acompte
@@ -41,7 +45,7 @@ export const useDepositActions = ({
         // avenants cherchés ici sont bien les enfants du devis courant.)
         const { data: linkedDocs, error: linkedError } = await supabase
             .from('quotes')
-            .select('id, type, status, total_ttc')
+            .select('id, type, status, items, include_tva, reverse_charge, is_external, total_ht, total_tva, total_ttc')
             .eq('parent_id', parseInt(id, 10))
             .neq('status', 'cancelled');
 
@@ -57,8 +61,8 @@ export const useDepositActions = ({
         // pourcentage qu'il saisit, surtout quand elle dépasse le montant du
         // devis qu'il a sous les yeux.
         const baseLabel = amendmentsTTC !== 0
-            ? `Base : ${projectTotal.toFixed(2)} € TTC (devis ${total.toFixed(2)} € + avenants signés ${amendmentsTTC.toFixed(2)} €).`
-            : `Base : ${projectTotal.toFixed(2)} € TTC.`;
+            ? `Base : ${projectTotal.toFixed(2)} €${taxLabel(formData)} (devis ${total.toFixed(2)} € + avenants signés ${amendmentsTTC.toFixed(2)} €).`
+            : `Base : ${projectTotal.toFixed(2)} €${taxLabel(formData)}.`;
 
         // Une seule fenêtre : pourcentage + type d'acompte, montant affiché.
         const choice = await askDeposit({ baseLabel, base: projectTotal });
@@ -67,28 +71,24 @@ export const useDepositActions = ({
 
         try {
             setLoading(true);
-            const depositAmount = (projectTotal * percentage) / 100;
-
-            const depositItem = {
-                id: Date.now(),
+            // Une ligne par taux de TVA : la TVA de l'acompte est celle des
+            // travaux qu'il avance.
+            const projectBases = mergeVatBases(
+                docVatBases(formData),
+                ...signedAmendments(linkedDocs).map(amd => docVatBases({
+                    ...amd,
+                    include_tva: formData.include_tva,
+                    reverse_charge: formData.reverse_charge,
+                })),
+            );
+            const depositItems = linesFromVatBases(scaleVatBases(projectBases, percentage / 100), {
                 // Le client reconnaît son devis à son NUMÉRO, pas à l'identifiant
                 // interne de la base.
                 description: `Acompte de ${percentage}% sur devis n°${formData.quote_number || id} - ${formData.title}${amendmentsTTC !== 0 ? ' (avenants signés inclus)' : ''} `,
-                quantity: 1,
-                unit: 'forfait',
-                price: depositAmount,
                 buying_price: 0,
                 type: isForMaterial ? 'material' : 'service'
-            };
-
-            if (formData.include_tva) {
-                depositItem.price = depositAmount / 1.2;
-            } else {
-                depositItem.price = depositAmount;
-            }
-
-            const depHT = depositItem.price;
-            const depTVA = formData.include_tva ? (depositAmount - depHT) : 0;
+            });
+            const { ht: depHT, tva: depTVA, ttc: depositAmount } = computeVat(formData, depositItems);
 
             const depositData = {
                 user_id: user.id,
@@ -98,8 +98,9 @@ export const useDepositActions = ({
                 date: new Date().toISOString().split('T')[0],
                 status: 'billed',
                 type: 'invoice',
-                items: [depositItem],
+                items: depositItems,
                 include_tva: formData.include_tva,
+                reverse_charge: formData.reverse_charge === true,
                 total_ht: depHT,
                 total_tva: depTVA,
                 total_ttc: depositAmount,
@@ -107,11 +108,11 @@ export const useDepositActions = ({
                 notes: `Facture d'acompte générée le ${formatDate(new Date())}
 
 RÉCAPITULATIF :
-• Montant total du devis : ${total.toFixed(2)} € TTC${amendmentsTTC !== 0 ? `
-• Avenants signés : ${amendmentsTTC.toFixed(2)} € TTC
-• Total du chantier : ${projectTotal.toFixed(2)} € TTC` : ''}
-• Montant de cet acompte : ${depositAmount.toFixed(2)} € TTC
-• Reste à payer sur le chantier : ${(projectTotal - depositAmount).toFixed(2)} € TTC
+• Montant total du devis : ${total.toFixed(2)} €${taxLabel(formData)}${amendmentsTTC !== 0 ? `
+• Avenants signés : ${amendmentsTTC.toFixed(2)} €${taxLabel(formData)}
+• Total du chantier : ${projectTotal.toFixed(2)} €${taxLabel(formData)}` : ''}
+• Montant de cet acompte : ${depositAmount.toFixed(2)} €${taxLabel(formData)}
+• Reste à payer sur le chantier : ${(projectTotal - depositAmount).toFixed(2)} €${taxLabel(formData)}
 
 Conditions de règlement : Paiement à réception de facture.`
             };
@@ -147,7 +148,7 @@ Conditions de règlement : Paiement à réception de facture.`
     const loadMaterialDepositStatus = async (rootId) => {
         const { data: root, error: rootError } = await supabase
             .from('quotes')
-            .select('id, quote_number, title, client_id, client_name, include_tva, items, total_ttc, has_material_deposit, status')
+            .select('id, quote_number, title, client_id, client_name, include_tva, reverse_charge, items, total_ttc, has_material_deposit, status')
             .eq('id', rootId)
             .single();
         if (rootError || !root) throw rootError || new Error('Devis racine introuvable');
@@ -189,7 +190,10 @@ Conditions de règlement : Paiement à réception de facture.`
             return;
         }
         const { root, linkedDocs, status } = loaded;
-        const { materialTotalHT, alreadyIssuedHT, remainingHT, previous, amendmentShare, isComplement } = status;
+        const {
+            materialTotalHT, materialTotalTTC, alreadyIssuedTTC, remainingHT, remainingBases,
+            previous, amendmentShare, isComplement,
+        } = status;
         const previousLabels = previous.map(d => d.invoice_number || `n°${d.id}`);
         const { totalHT: amendmentTotalHT, labels: amendmentLabels } = amendmentShare;
         const rootRef = root.quote_number || root.id;
@@ -203,9 +207,15 @@ Conditions de règlement : Paiement à réception de facture.`
             return;
         }
 
-        const toTTC = (ht) => (root.include_tva ? ht * 1.2 : ht);
-        const materialTotalTTC = toTTC(materialTotalHT);
-        const depositAmount = toTTC(remainingHT);
+        // Une ligne par taux de TVA présent dans les fournitures.
+        const depositItems = linesFromVatBases(remainingBases, {
+            // Le client reconnaît son devis à son NUMÉRO, pas à l'identifiant
+            // interne de la base.
+            description: `Acompte Matériel ${isComplement ? 'complémentaire' : '(100%)'} sur devis n°${rootRef} - ${root.title}${amendmentTotalHT > 0 ? ` (avenants inclus : ${amendmentLabels.join(', ')})` : ''}`,
+            buying_price: 0,
+            type: 'material'
+        });
+        const { ht: depositHT, tva: depositTVA, ttc: depositAmount } = computeVat(root, depositItems);
         const rootTotalTTC = parseFloat(root.total_ttc) || 0;
 
         // Une seule question, en clair : combien, pour quoi, et ce qui n'est
@@ -215,31 +225,17 @@ Conditions de règlement : Paiement à réception de facture.`
             ? `les fournitures ${amendmentLabels.length > 1 ? 'des' : "de l'"}${amendmentLabels.join(', ')}`
             : `100 % des fournitures du devis n°${rootRef}`;
         const notAgain = isComplement
-            ? `\n\nLe matériel déjà réglé (${toTTC(alreadyIssuedHT).toFixed(2)} € TTC, ${previousLabels.join(', ')}) n'est pas refacturé.`
+            ? `\n\nLe matériel déjà réglé (${alreadyIssuedTTC.toFixed(2)} €${taxLabel(root)}, ${previousLabels.join(', ')}) n'est pas refacturé.`
             : '';
         const okMat = await confirm({
             title: isComplement ? 'Acompte matériel complémentaire' : 'Acompte matériel',
-            message: `Facturer au client un acompte matériel de ${depositAmount.toFixed(2)} € TTC pour ${what} ?${notAgain}`,
+            message: `Facturer au client un acompte matériel de ${depositAmount.toFixed(2)} €${taxLabel(root)} pour ${what} ?${notAgain}`,
             confirmLabel: 'Créer la facture'
         });
         if (!okMat) return;
 
         try {
             setLoading(true);
-
-            const depositItem = {
-                id: Date.now(),
-                // Le client reconnaît son devis à son NUMÉRO, pas à
-                // l'identifiant interne de la base.
-                description: `Acompte Matériel ${isComplement ? 'complémentaire' : '(100%)'} sur devis n°${rootRef} - ${root.title}${amendmentTotalHT > 0 ? ` (avenants inclus : ${amendmentLabels.join(', ')})` : ''}`,
-                quantity: 1,
-                unit: 'forfait',
-                price: root.include_tva ? depositAmount / 1.2 : depositAmount,
-                buying_price: 0,
-                type: 'material'
-            };
-            const depositHT = depositItem.price;
-            const depositTVA = root.include_tva ? (depositAmount - depositHT) : 0;
 
             const depositData = {
                 user_id: user.id,
@@ -249,21 +245,22 @@ Conditions de règlement : Paiement à réception de facture.`
                 date: new Date().toISOString().split('T')[0],
                 status: 'billed',
                 type: 'invoice',
-                items: [depositItem],
+                items: depositItems,
                 parent_id: root.id,
                 include_tva: root.include_tva,
+                reverse_charge: root.reverse_charge === true,
                 total_ht: depositHT,
                 total_tva: depositTVA,
                 total_ttc: depositAmount,
                 notes: `Facture d'acompte matériel générée le ${formatDate(new Date())}
 
 RÉCAPITULATIF :
-• Montant total du devis : ${rootTotalTTC.toFixed(2)} € TTC${amendmentTotalHT > 0 ? `
+• Montant total du devis : ${rootTotalTTC.toFixed(2)} €${taxLabel(root)}${amendmentTotalHT > 0 ? `
 • Fournitures d'avenants signés incluses : ${amendmentTotalHT.toFixed(2)} € HT (${amendmentLabels.join(', ')})` : ''}
-• Matériel total : ${materialTotalTTC.toFixed(2)} € TTC${isComplement ? `
-• Acompte matériel déjà facturé : ${toTTC(alreadyIssuedHT).toFixed(2)} € TTC (${previousLabels.join(', ')})` : ''}
-• Montant de cet acompte : ${depositAmount.toFixed(2)} € TTC
-• Reste à payer sur devis : ${(rootTotalTTC + amendmentsTotalTTC(linkedDocs) - toTTC(alreadyIssuedHT) - depositAmount).toFixed(2)} € TTC
+• Matériel total : ${materialTotalTTC.toFixed(2)} €${taxLabel(root)}${isComplement ? `
+• Acompte matériel déjà facturé : ${alreadyIssuedTTC.toFixed(2)} €${taxLabel(root)} (${previousLabels.join(', ')})` : ''}
+• Montant de cet acompte : ${depositAmount.toFixed(2)} €${taxLabel(root)}
+• Reste à payer sur devis : ${(rootTotalTTC + amendmentsTotalTTC(linkedDocs) - alreadyIssuedTTC - depositAmount).toFixed(2)} €${taxLabel(root)}
 
 Conditions de règlement : Paiement à réception de facture.`
             };
@@ -325,14 +322,7 @@ Conditions de règlement : Paiement à réception de facture.`
             setLoading(true);
 
             // Calculate totals from items
-            let total_ht = 0;
-            situationItems.forEach(i => total_ht += i.price);
-
-            // Re-calc TVA based on quote settings (or item specific if complex, but assuming global tva boolean for now)
-            // Ideally we check each item type/vat rate if we had that detail.
-            // For now, simple standard logic as per original code
-            let total_tva = formData.include_tva ? total_ht * 0.20 : 0;
-            let total_ttc = total_ht + total_tva;
+            const { ht: total_ht, tva: total_tva, ttc: total_ttc } = computeVat(formData, situationItems);
 
             // Contexte d'avancement mémorisé sur la facture (amendment_details.situation) :
             // le PDF (app, lien public, portail) peut ainsi afficher le récapitulatif
@@ -362,6 +352,7 @@ Conditions de règlement : Paiement à réception de facture.`
                 type: 'invoice',
                 items: situationItems,
                 include_tva: formData.include_tva,
+                reverse_charge: formData.reverse_charge === true,
                 total_ht: total_ht,
                 total_tva: total_tva,
                 total_ttc: total_ttc,
@@ -421,7 +412,7 @@ Conditions de règlement : Paiement à réception de facture.`
 
             const { data: linkedInvoices, error: fetchError } = await supabase
                 .from('quotes')
-                .select('id, title, date, total_ht, total_ttc, type, status, items, quote_number')
+                .select('id, title, date, total_ht, total_tva, total_ttc, type, status, items, quote_number, is_external')
                 .eq('parent_id', quoteId)
                 .neq('status', 'cancelled');
 
@@ -518,7 +509,9 @@ Conditions de règlement : Paiement à réception de facture.`
 
             // 3. Add deduction lines for each deposit/advance already paid
             let totalDeducted = 0;
-            const deductionItems = netDeposits.map(inv => {
+            // Une ligne par taux de TVA de l'acompte, pour que la TVA déduite soit
+            // exactement celle qui a déjà été facturée.
+            const deductionItems = netDeposits.flatMap(inv => {
                 // netHT : le montant encore dû sur cet acompte, avoirs déduits
                 // (cf. depositsNetOfCreditNotes). Le récap reflète le montant
                 // RÉELLEMENT déduit, toujours en valeur absolue — la ligne de
@@ -533,19 +526,15 @@ Conditions de règlement : Paiement à réception de facture.`
                 const materialSum = depositItems.filter(i => i.type === 'material').reduce((sum, i) => sum + Math.abs((parseFloat(i.price) || 0) * (parseFloat(i.quantity) || 0)), 0);
                 const serviceSum = depositItems.filter(i => i.type !== 'material').reduce((sum, i) => sum + Math.abs((parseFloat(i.price) || 0) * (parseFloat(i.quantity) || 0)), 0);
                 const deductionType = materialSum >= serviceSum ? 'material' : 'service';
-                return {
-                    id: Date.now() + Math.random(),
+                return linesFromVatBases(scaleVatBases(netDepositBases(inv, formData), -1), {
                     description: `Déduction ${inv.title || 'Acompte'} du ${inv.date ? formatDate(inv.date) : 'Date inconnue'}`,
-                    quantity: 1,
-                    unit: 'forfait',
-                    price: -Math.abs(amountHT),
                     buying_price: 0,
                     type: deductionType,
                     is_settlement_deduction: true
-                };
+                });
             });
 
-            const amendmentDeductionItems = paidAmendments.map(amd => {
+            const amendmentDeductionItems = paidAmendments.flatMap(amd => {
                 const amountHT = parseFloat(amd.total_ht) || 0;
                 totalDeducted += Math.abs(amountHT);
                 const amdItems = Array.isArray(amd.items) ? amd.items : [];
@@ -553,24 +542,18 @@ Conditions de règlement : Paiement à réception de facture.`
                 const serviceSum = amdItems.filter(i => i.type !== 'material').reduce((sum, i) => sum + Math.abs((parseFloat(i.price) || 0) * (parseFloat(i.quantity) || 0)), 0);
                 const deductionType = materialSum >= serviceSum ? 'material' : 'service';
                 const label = amd.quote_number ? `Avenant n°${amd.quote_number}` : (amd.title || 'Avenant');
-                return {
-                    id: Date.now() + Math.random(),
+                return linesFromVatBases(scaleVatBases(netDepositBases({ ...amd, netHT: Math.abs(amountHT) }, formData), -1), {
                     description: `Déduction ${label} déjà payé`,
-                    quantity: 1,
-                    unit: 'forfait',
-                    price: -Math.abs(amountHT),
                     buying_price: 0,
                     type: deductionType,
                     is_settlement_deduction: true
-                };
+                });
             });
 
             finalItems = [...finalItems, ...deductionItems, ...amendmentDeductionItems];
 
             // 4. Calculate totals
-            const subtotal = finalItems.reduce((sum, item) => sum + (item.quantity * item.price), 0);
-            const tva = formData.include_tva ? subtotal * 0.20 : 0;
-            const total = subtotal + tva;
+            const { ht: subtotal, tva, ttc: total } = computeVat(formData, finalItems);
 
             // Create Invoice Data
             const clientName = (clients && clients.length > 0)
@@ -597,6 +580,7 @@ Conditions de règlement : Paiement à réception de facture.`
                 type: 'invoice',
                 items: finalItems,
                 include_tva: formData.include_tva,
+                reverse_charge: formData.reverse_charge === true,
                 total_ht: subtotal,
                 total_tva: tva,
                 total_ttc: total,

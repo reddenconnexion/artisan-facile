@@ -70,6 +70,7 @@ export function deductibleParentLines(parentQuote, amendmentItems = []) {
             description: item.description || '',
             type: item.type || 'service',
             unit: item.unit || 'unité',
+            ...(item.tva_rate != null ? { tva_rate: item.tva_rate } : {}),
             quantity,
             price,
             amountHT: round2(quantity * price),
@@ -149,6 +150,8 @@ export function buildDeductionItems(parentQuote, selections = [], { existingItem
             // retrait ne doit pas le compter une seconde fois dans la marge.
             buying_price: 0,
             type: line.type,
+            // La TVA retirée est celle qui avait été chiffrée.
+            ...(line.tva_rate != null ? { tva_rate: line.tva_rate } : {}),
             deducted_from_item_id: line.id,
         });
     });

@@ -146,3 +146,36 @@ describe('depositsNetOfCreditNotes', () => {
         expect(source).not.toHaveProperty('netHT');
     });
 });
+
+describe('buildCreditNotePayload — taux de TVA', () => {
+    const mixed = {
+        ...invoice,
+        total_ht: 1000, total_tva: 80, total_ttc: 1080,
+        items: [
+            { id: 1, type: 'service', description: 'Pose', quantity: 1, price: 600, tva_rate: 10 },
+            { id: 2, type: 'material', description: 'Fenêtre', quantity: 1, price: 400, tva_rate: 5 },
+            { id: 3, type: 'material', description: 'Option', quantity: 1, price: 999, is_optional: true },
+        ],
+    };
+
+    it('avoir total : même TVA que la facture, options non facturées exclues', () => {
+        const payload = buildCreditNotePayload(mixed, { mode: 'total' });
+        expect(payload.total_ht).toBe(-1000);
+        expect(payload.total_tva).toBe(-80);
+        expect(payload.total_ttc).toBe(-1080);
+        expect(payload.items.map(i => i.tva_rate)).toEqual([10, 5]);
+    });
+
+    it('avoir partiel : réparti entre les taux, au montant TTC demandé', () => {
+        const payload = buildCreditNotePayload(mixed, { mode: 'partial', amountTTC: 108 });
+        expect(payload.items.map(i => i.price)).toEqual([-60, -40]);
+        expect(payload.total_ttc).toBe(-108);
+    });
+
+    it('autoliquidation : ni TVA, ni perte du régime', () => {
+        const payload = buildCreditNotePayload({ ...invoice, reverse_charge: true }, { mode: 'partial', amountTTC: 120 });
+        expect(payload.reverse_charge).toBe(true);
+        expect(payload.total_tva).toBe(0);
+        expect(payload.total_ttc).toBe(-120);
+    });
+});

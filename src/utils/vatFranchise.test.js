@@ -49,4 +49,13 @@ describe('franchise en base de TVA (art. 293 B du CGI)', () => {
             }
         }
     });
+
+    it("en autoliquidation, dit que la TVA est due par le client et jamais « 293 B »", () => {
+        const { label, note } = vatFranchiseTotal({ isInvoice: true, reverseCharge: true });
+        expect(label).toBe('NET À PAYER');
+        expect(note).toContain('Autoliquidation');
+        expect(note).toContain('283-2 nonies');
+        expect(note).not.toContain('293 B');
+        expect(vatFranchiseTotal({ reverseCharge: true, lang: 'en' }).note).toContain('Reverse charge');
+    });
 });

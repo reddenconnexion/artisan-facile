@@ -8,6 +8,7 @@
 
 import { effectiveLineCost } from './quoteInternalDetail';
 import { formatCurrency, formatDate } from './format';
+import { distinctTvaRates, formatTvaRate } from './vat';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_LISTED = 8;
@@ -100,13 +101,18 @@ export const buildQuoteCopilotFacts = (formData, { subtotal = 0, total = 0 } = {
     const fd = formData || {};
     const items = fd.items || [];
     const isInvoice = fd.type === 'invoice';
+    const rates = distinctTvaRates(items);
     const facts = [
         isInvoice ? 'Type : Facture' : 'Type : Devis',
         fd.title && `Titre : ${fd.title}`,
         fd.client_name && `Client : ${fd.client_name}`,
         `Statut : ${fd.status || 'brouillon'}`,
         `Total HT : ${formatCurrency(subtotal)} (hors lignes optionnelles)`,
-        fd.include_tva ? `TVA 20 % incluse — Total TTC : ${formatCurrency(total)}` : 'Sans TVA : le total HT est le montant à payer',
+        !fd.include_tva
+            ? 'Sans TVA : le total HT est le montant à payer'
+            : fd.reverse_charge
+                ? 'Autoliquidation (sous-traitance BTP) : TVA due par le client, le total HT est le montant à payer'
+                : `TVA ${(rates.length > 0 ? rates : [20]).map(r => formatTvaRate(r)).join(' et ')} incluse — Total TTC : ${formatCurrency(total)}`,
         fd.valid_until && `Valable jusqu'au : ${formatDate(fd.valid_until)}`,
     ];
 

@@ -43,15 +43,25 @@ const LABELS = {
     },
 };
 
+// Autoliquidation (sous-traitance BTP) : même présentation, autre motif. La
+// mention « Autoliquidation » est obligatoire sur la facture du sous-traitant.
+const REVERSE_NOTES = {
+    fr: "Montant net à payer — Autoliquidation : TVA due par le preneur, art. 283-2 nonies du CGI. Aucune TVA ne s'ajoute à ce montant.",
+    en: 'Final amount payable — Reverse charge: VAT due by the customer, art. 283-2 nonies of the French Tax Code. No VAT is added to this amount.',
+};
+
 /** Vrai quand le document est établi en franchise de TVA. */
 export const isVatFranchise = (devis) => devis?.include_tva === false;
 
 /**
- * Libellé du total et phrase explicative pour un document en franchise.
+ * Libellé du total et phrase explicative pour un document sans TVA (franchise,
+ * ou autoliquidation avec `reverseCharge`).
  * Un avoir prime sur une facture : il ne se « règle » pas.
  */
-export const vatFranchiseTotal = ({ isInvoice = false, isCreditNote = false, lang = 'fr' } = {}) => {
+export const vatFranchiseTotal = ({ isInvoice = false, isCreditNote = false, lang = 'fr', reverseCharge = false } = {}) => {
     const dict = LABELS[lang] || LABELS.fr;
     const kind = isCreditNote ? 'creditNote' : (isInvoice ? 'invoice' : 'quote');
-    return dict[kind];
+    return reverseCharge
+        ? { label: dict[kind].label, note: REVERSE_NOTES[lang] || REVERSE_NOTES.fr }
+        : dict[kind];
 };

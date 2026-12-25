@@ -4,6 +4,7 @@ import { supabase } from '../../utils/supabase';
 import { clientGreetingName } from '../../utils/clientGreeting';
 import { generateInterventionReportPDF } from '../../utils/pdfGenerator';
 import { formatDate } from '../../utils/format';
+import { computeVat } from '../../utils/vat';
 import { blobToBase64 } from '../../utils/mediaConverters';
 import { buildReportEmailSubject, buildReportEmailBody, REPORT_ATTACHMENT_MAX_BYTES } from '../../utils/reportEmail';
 import { forfaitInvoiceItems, splitReportLines } from '../../utils/reportForfaits';
@@ -382,9 +383,7 @@ export const useReportInvoice = ({
             // Les micro-entrepreneurs (auto-entrepreneurs) sont en franchise de TVA
             const isAutoEntrepreneur = userProfile?.artisan_status === 'micro_entreprise';
             const includeTva = !isAutoEntrepreneur;
-            const totalHT = items.reduce((s, i) => s + i.quantity * i.price, 0);
-            const totalTVA = includeTva ? totalHT * 0.2 : 0;
-            const totalTTC = totalHT + totalTVA;
+            const { ht: totalHT, tva: totalTVA, ttc: totalTTC } = computeVat({ include_tva: includeTva }, items);
 
             // --- 3. Créer la facture dans Supabase ---
             const invoiceToken = crypto.randomUUID();

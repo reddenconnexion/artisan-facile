@@ -249,7 +249,6 @@ const Affaire = () => {
     const amendmentsStepId = isInvoiceRoot ? 'emission' : 'chantier';
     const amendments = children.filter(d => d.type === 'amendment');
     const clientName = quote.clients?.name || quote.client_name || 'Client';
-    const toTTC = (ht) => (depositNextStep?.root?.include_tva ? ht * 1.2 : ht);
 
     const renderDocs = (docs) => (docs && docs.length > 0 ? (
         <ul className="mt-2 space-y-1">
@@ -373,8 +372,8 @@ const Affaire = () => {
                     variant="root"
                     rootId={depositNextStep.root.id}
                     rootRef={depositNextStep.root.quote_number || depositNextStep.root.id}
-                    amountTTC={toTTC(depositNextStep.remainingHT)}
-                    alreadyIssuedTTC={toTTC(depositNextStep.alreadyIssuedHT)}
+                    amountTTC={depositNextStep.remainingTTC}
+                    alreadyIssuedTTC={depositNextStep.alreadyIssuedTTC}
                     previousLabels={depositNextStep.previous.map(d => d.invoice_number || `n°${d.id}`)}
                     amendmentLabels={depositNextStep.amendmentShare.labels}
                     onGenerate={handleCreateMaterialDeposit}

@@ -24,9 +24,8 @@
 // 825,00 + 1 356,91 affichés sous un total de 2 536,91, soit 355 € d'options
 // alors pré-cochées).
 
-// Montant d'une ligne : même helper que le PDF et l'acompte matériel (gère les
-// postes fusionnés du mode « poste global », qui portent un line_total).
-import { quoteLineAmount } from './materialDeposit';
+// Mêmes totaux que l'éditeur : taux de chaque ligne, postes fusionnés compris.
+import { computeVat } from './vat';
 
 /**
  * Une option est retenue si son id est coché. Sélection pas encore initialisée
@@ -95,19 +94,15 @@ export function quoteWithSelectedOptions(quote, selectedIds) {
     // foi (même exception que la RPC). On ne touche qu'aux lignes.
     if (quote.is_external) return { ...quote, items };
 
-    const includeTva = quote.include_tva !== false;
     // Total ferme : ni les titres de section, ni les options laissées de côté
     // (mêmes filtres que les sous-totaux du PDF et que l'acompte matériel).
-    const totalHT = items
-        .filter(item => item.type !== 'section' && !item.is_optional)
-        .reduce((sum, item) => sum + quoteLineAmount(item), 0);
-    const totalTVA = includeTva ? totalHT * 0.20 : 0;
+    const { ht, tva, ttc } = computeVat(quote, items);
 
     return {
         ...quote,
         items,
-        total_ht: totalHT,
-        total_tva: totalTVA,
-        total_ttc: totalHT + totalTVA,
+        total_ht: ht,
+        total_tva: tva,
+        total_ttc: ttc,
     };
 }

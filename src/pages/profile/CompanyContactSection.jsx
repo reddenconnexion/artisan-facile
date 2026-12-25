@@ -128,6 +128,22 @@ const CompanyContactSection = ({ formData, setFormData, handleChange, handleLogo
                             Supprimer le logo
                         </button>
                     )}
+                    {formData.logo_url && (
+                        <div className="mt-3">
+                            <label htmlFor="logo_size" className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Taille sur les devis et factures</label>
+                            <select
+                                id="logo_size"
+                                name="logo_size"
+                                value={formData.logo_size}
+                                onChange={handleChange}
+                                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-sm"
+                            >
+                                <option value="compact">Petit</option>
+                                <option value="medium">Moyen</option>
+                                <option value="large">Grand</option>
+                            </select>
+                        </div>
+                    )}
                     <input
                         type="hidden"
                         name="logo_url"

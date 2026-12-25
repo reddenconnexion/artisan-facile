@@ -1,4 +1,5 @@
 import { depositsNetOfCreditNotes } from './creditNote';
+import { basesHT, basesTTC, computeVat, docVatBases, mergeVatBases, scaleVatBases } from './vat';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -26,16 +27,15 @@ export function materialDepositAmounts(devis) {
     const firmMaterials = items.filter(i => i.type === 'material' && !i.is_optional);
     if (firmMaterials.length === 0) return null;
 
-    const materialHT = firmMaterials.reduce((sum, i) => sum + quoteLineAmount(i), 0);
-
-    // Taux de TVA effectif déduit des totaux, pour suivre les ajustements
-    // manuels ou un taux différent de 20 %.
-    let vatRate = 0.20;
-    if (devis.total_ht > 0 && devis.total_tva >= 0) {
-        vatRate = devis.total_tva / devis.total_ht;
+    // Document importé : TVA saisie à la main, on suit son taux effectif. Sinon
+    // chaque fourniture porte son propre taux.
+    let materialTTC;
+    if (devis.is_external && devis.include_tva !== false && devis.total_ht > 0) {
+        const materialHT = firmMaterials.reduce((sum, i) => sum + quoteLineAmount(i), 0);
+        materialTTC = materialHT * (1 + (Number(devis.total_tva) || 0) / devis.total_ht);
+    } else {
+        materialTTC = computeVat(devis, firmMaterials).ttc;
     }
-
-    const materialTTC = devis.include_tva !== false ? materialHT * (1 + vatRate) : materialHT;
     const balanceTTC = Math.max((Number(devis.total_ttc) || 0) - materialTTC, 0);
     return { materialTTC, balanceTTC };
 }
@@ -163,6 +163,27 @@ export function materialDepositComplement(materialTotalHT, linkedDocs, creditNot
 }
 
 /**
+ * Bases par taux d'un acompte facturé, avoirs déduits (netHT). Un acompte sans
+ * lignes lisibles est réputé au taux du devis.
+ *
+ * @param {object} deposit Retour de `depositsNetOfCreditNotes`.
+ * @param {object} rootQuote Le devis : régime de TVA du chantier.
+ */
+export function netDepositBases(deposit, rootQuote) {
+    const doc = {
+        ...deposit,
+        include_tva: rootQuote?.include_tva,
+        reverse_charge: rootQuote?.reverse_charge,
+    };
+    const bases = docVatBases(doc);
+    const gross = basesHT(bases);
+    if (Math.abs(gross) < 0.005) {
+        return docVatBases({ ...doc, is_external: false }, [{ quantity: 1, price: deposit.netHT }]);
+    }
+    return scaleVatBases(bases, deposit.netHT / gross);
+}
+
+/**
  * Photographie complète de l'acompte matériel d'un chantier, depuis son devis
  * racine : fournitures fermes (devis + avenants signés), acomptes déjà émis,
  * reliquat à facturer et part venant des avenants. C'est ce que l'écran
@@ -180,7 +201,23 @@ export function materialDepositStatus(rootQuote, linkedDocs, creditNotes = []) {
     ));
     const complement = materialDepositComplement(materialTotalHT, linkedDocs, creditNotes);
     const amendmentShare = depositAmendmentShare(materialItems);
+
+    // Ventilation par taux de TVA. Le reste à facturer se calcule taux par
+    // taux ; si un acompte antérieur a été établi à un autre taux, on répartit
+    // le reste au prorata des fournitures.
+    const materialBases = docVatBases({ ...rootQuote, is_external: false }, materialItems);
+    const issuedBases = mergeVatBases(...depositsNetOfCreditNotes(materialDepositInvoices(linkedDocs), creditNotes)
+        .map((d) => netDepositBases(d, rootQuote)));
+    const perRate = mergeVatBases(materialBases, scaleVatBases(issuedBases, -1));
+    const remainingBases = perRate.every((g) => g.base > 0) && Math.abs(basesHT(perRate) - complement.remainingHT) < 0.02
+        ? perRate
+        : scaleVatBases(materialBases, materialTotalHT > 0 ? complement.remainingHT / materialTotalHT : 0);
+
     return {
+        remainingBases,
+        materialTotalTTC: basesTTC(materialBases),
+        alreadyIssuedTTC: basesTTC(issuedBases),
+        remainingTTC: basesTTC(remainingBases),
         materialItems,
         materialTotalHT,
         ...complement,

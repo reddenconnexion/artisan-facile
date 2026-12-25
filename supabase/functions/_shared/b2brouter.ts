@@ -212,6 +212,8 @@ export const vatCategory = (rate: number, includeTva: boolean): string => {
 };
 
 export const VAT_EXEMPTION_REASON = 'TVA non applicable, art. 293 B du CGI';
+/** Sous-traitance BTP : TVA due par le preneur. */
+export const REVERSE_CHARGE_REASON = 'Autoliquidation, art. 283-2 nonies du CGI';
 
 /**
  * Taxe d'une ligne pour B2BRouter. En franchise (art. 293 B), la catégorie
@@ -219,7 +221,10 @@ export const VAT_EXEMPTION_REASON = 'TVA non applicable, art. 293 B du CGI';
  * appliqué sa TVA par défaut (20 %) au document d'avril — 972 € au lieu
  * de 810 €.
  */
-export function vatTaxAttributes(rate: number, includeTva: boolean): Record<string, unknown> {
+export function vatTaxAttributes(rate: number, includeTva: boolean, reverseCharge = false): Record<string, unknown> {
+  if (includeTva && reverseCharge) {
+    return { name: 'TVA', category: 'AE', percent: 0, comment: REVERSE_CHARGE_REASON };
+  }
   const category = vatCategory(rate, includeTva);
   const tax: Record<string, unknown> = { name: 'TVA', category, percent: includeTva ? rate : 0 };
   if (category === 'E') tax.comment = VAT_EXEMPTION_REASON;
@@ -257,6 +262,7 @@ export function buildIssuedDocumentBody(
   const sign = (n: number) => (isCreditNote ? Math.abs(n) : n);
 
   const includeTva = quote.include_tva !== false;
+  const reverseCharge = includeTva && quote.reverse_charge === true;
   const items = (Array.isArray(quote.items) ? quote.items : []) as Record<string, unknown>[];
   // Les lignes de section (titres) n'ont pas de montant.
   const billable = items.filter((it) => it.type !== 'section');
@@ -273,7 +279,7 @@ export function buildIssuedDocumentBody(
           quantity: sign(Number(item.quantity) || 1),
           unit: 1,
           price: sign(Number(item.price) || 0),
-          taxes_attributes: [vatTaxAttributes(rate, includeTva)],
+          taxes_attributes: [vatTaxAttributes(rate, includeTva, reverseCharge)],
         };
       })
     : [{
@@ -281,7 +287,7 @@ export function buildIssuedDocumentBody(
         quantity: 1,
         unit: 1,
         price: sign(Number(quote.total_ht) || 0),
-        taxes_attributes: [vatTaxAttributes(includeTva ? 20 : 0, includeTva)],
+        taxes_attributes: [vatTaxAttributes(includeTva ? 20 : 0, includeTva, reverseCharge)],
       }];
 
   const contact: Record<string, unknown> = {
@@ -315,7 +321,8 @@ export function buildIssuedDocumentBody(
     notes.push(`Avoir sur facture ${opts.parentInvoiceNumber}`);
   }
   if (!includeTva) notes.push('TVA non applicable, art. 293 B du CGI');
-  if (quote.vat_on_debits && includeTva) notes.push("Option pour le paiement de la TVA d'après les débits");
+  if (reverseCharge) notes.push(REVERSE_CHARGE_REASON);
+  if (quote.vat_on_debits && includeTva && !reverseCharge) notes.push("Option pour le paiement de la TVA d'après les débits");
   if (notes.length) invoice.extra_info = notes.join(' — ');
 
   // Pas d'envoi automatique : le total recalculé par la plateforme est

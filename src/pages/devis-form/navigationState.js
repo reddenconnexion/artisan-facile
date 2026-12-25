@@ -1,5 +1,6 @@
 import { toast } from 'sonner';
 import { supabase } from '../../utils/supabase';
+import { DEFAULT_TVA_RATE, lineTvaRate } from '../../utils/vat';
 
 /**
  * État de navigation reçu à l'ouverture du formulaire (client présélectionné,
@@ -113,7 +114,7 @@ export const applyNavigationState = async (state, loadedClients, { setFormData, 
     if (mergeIds?.length >= 2) {
         const { data: quotesToMerge } = await supabase
             .from('quotes')
-            .select('id, title, quote_number, client_id, items, include_tva')
+            .select('id, title, quote_number, client_id, items, include_tva, reverse_charge, default_tva_rate')
             .in('id', mergeIds)
             .order('created_at');
 
@@ -135,7 +136,11 @@ export const applyNavigationState = async (state, loadedClients, { setFormData, 
                 });
                 // Items du devis avec de nouveaux IDs pour éviter les conflits
                 (q.items || []).forEach((item, ii) => {
-                    mergedItems.push({ ...item, id: now + qi * 10000 + ii + 1 });
+                    mergedItems.push({
+                        ...item,
+                        id: now + qi * 10000 + ii + 1,
+                        ...(item.type !== 'section' ? { tva_rate: lineTvaRate(item) } : {}),
+                    });
                 });
             });
 
@@ -143,6 +148,8 @@ export const applyNavigationState = async (state, loadedClients, { setFormData, 
                 ...prev,
                 client_id: firstQuote.client_id?.toString() || '',
                 include_tva: firstQuote.include_tva ?? true,
+                reverse_charge: firstQuote.reverse_charge === true,
+                default_tva_rate: Number(firstQuote.default_tva_rate ?? DEFAULT_TVA_RATE),
                 items: mergedItems,
                 title: quotesToMerge.map(q => q.title || `Devis #${q.quote_number || q.id}`).join(' + '),
             }));
