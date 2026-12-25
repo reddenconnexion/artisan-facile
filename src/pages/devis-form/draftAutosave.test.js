@@ -26,7 +26,7 @@ describe('hasDraftContent', () => {
 });
 
 describe('canAutoSaveDraft', () => {
-    it('enregistre un nouveau brouillon de devis avec client et contenu', () => {
+    it('enregistre un nouveau brouillon de devis dès qu’il a un contenu', () => {
         expect(canAutoSaveDraft({ ...base, formData: draft() })).toBe(true);
     });
 
@@ -34,8 +34,14 @@ describe('canAutoSaveDraft', () => {
         expect(canAutoSaveDraft({ ...base, isEditing: true, formData: draft() })).toBe(true);
     });
 
-    it('attend le client : le devis en base en a besoin', () => {
-        expect(canAutoSaveDraft({ ...base, formData: draft({ client_id: null }) })).toBe(false);
+    it('n’attend pas le client : des lignes saisies sans client ne doivent pas se perdre', () => {
+        expect(canAutoSaveDraft({ ...base, formData: draft({ client_id: '' }) })).toBe(true);
+        expect(canAutoSaveDraft({ ...base, isEditing: true, formData: draft({ client_id: '' }) })).toBe(true);
+    });
+
+    it('mais pas un formulaire vide, ni un devis sans client passé à « envoyé »', () => {
+        expect(canAutoSaveDraft({ ...base, formData: draft({ client_id: '', items: [] }) })).toBe(false);
+        expect(canAutoSaveDraft({ ...base, formData: draft({ client_id: '', status: 'sent' }) })).toBe(false);
     });
 
     it('ne touche ni aux factures, ni aux avenants, ni aux devis envoyés ou signés', () => {

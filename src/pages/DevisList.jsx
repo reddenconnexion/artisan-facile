@@ -4,7 +4,7 @@ import { affaireRootId } from '../utils/affaireJourney';
 import { supabase } from '../utils/supabase';
 import { exportToCSV } from '../utils/csvExport';
 import { buildLineItemRows, LINE_ITEM_COLUMNS, STATUS_LABELS } from '../utils/quoteLineExport';
-import { documentRef } from '../utils/documentNumber';
+import { documentRef, missingClientLabel } from '../utils/documentNumber';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuotes, useInvalidateCache } from '../hooks/useDataCache';
 import { idsBilledByChildren, invoiceReminderStatus } from '../utils/unpaidInvoices';
@@ -755,12 +755,14 @@ const DevisList = () => {
                                         <td className="px-6 py-4 text-sm">
                                             <button
                                                 onClick={(e) => {
+                                                    // Sans fiche client, le clic ouvre le devis (ligne du tableau).
+                                                    if (!devis.client_id) return;
                                                     e.stopPropagation();
-                                                    if (devis.client_id) navigate(`/app/clients/${devis.client_id}`);
+                                                    navigate(`/app/clients/${devis.client_id}`);
                                                 }}
                                                 className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline font-medium block"
                                             >
-                                                {devis.client_name || 'Client inconnu'}
+                                                {devis.client_name || missingClientLabel(devis)}
                                             </button>
                                             {devis.title && (
                                                 <span className="text-xs text-gray-400 dark:text-gray-500 truncate block max-w-[220px]">{devis.title}</span>
@@ -882,7 +884,7 @@ const DevisList = () => {
                                                     ? (devis.invoice_number || `Avoir #${devis.quote_number || devis.id}`)
                                                     : `${devis.type === 'amendment' ? 'Avenant' : 'Devis'} #${devis.quote_number || devis.id}`}
                                         </span>
-                                        <h3 className="font-bold text-gray-900 dark:text-white mt-2 truncate">{devis.client_name || 'Client inconnu'}</h3>
+                                        <h3 className="font-bold text-gray-900 dark:text-white mt-2 truncate">{devis.client_name || missingClientLabel(devis)}</h3>
                                         {devis.title && (
                                             <p className="text-xs text-gray-400 dark:text-gray-500 truncate">{devis.title}</p>
                                         )}

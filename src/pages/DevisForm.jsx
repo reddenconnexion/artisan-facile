@@ -85,7 +85,7 @@ import { useCreditNote } from './devis-form/useCreditNote';
 import { useDepositActions } from './devis-form/useDepositActions';
 import { useQuoteEmail } from './devis-form/useQuoteEmail';
 import { useQuoteImport } from './devis-form/useQuoteImport';
-import { canAutoSaveDraft, proposedTitle } from './devis-form/draftAutosave';
+import { canAutoSaveDraft, hasDraftContent, proposedTitle } from './devis-form/draftAutosave';
 import { useServerDraftAutosave } from './devis-form/useServerDraftAutosave';
 import { ensurePhotoFolder, renamePhotoFolder } from '../utils/photoFolders';
 
@@ -1334,8 +1334,9 @@ const DevisForm = () => {
         const client = clients.find(c => formData.client_id && c.id.toString() === formData.client_id.toString());
         return {
             user_id: user.id,
-            client_id: formData.client_id,
-            client_name: client ? client.name : 'Client inconnu',
+            // Brouillon sans client : '' n'est pas un identifiant valide en base.
+            client_id: formData.client_id || null,
+            client_name: client ? client.name : (formData.client_id ? 'Client inconnu' : null),
             title,
             work_object: formData.work_object || null,
             date: formData.date,
@@ -1385,7 +1386,7 @@ const DevisForm = () => {
     const syncPhotoFolder = async ({ title, client_id: clientId }, quoteId) => {
         const before = photoFolderRef.current;
         photoFolderRef.current = { title, clientId };
-        if (!quoteId || !before || String(before.clientId) !== String(clientId)) return;
+        if (!quoteId || !clientId || !before || String(before.clientId) !== String(clientId)) return;
         try {
             await renamePhotoFolder({ clientId, quoteId, from: before.title, to: title });
         } catch (err) {
@@ -1394,15 +1395,16 @@ const DevisForm = () => {
         }
     };
 
+    const canSaveDraft = !!user && dataLoaded && !loading && isOnline && canAutoSaveDraft({
+        formData,
+        isEditing,
+        initialStatus,
+        online: isOnline,
+        closed: isDocumentClosed,
+        duplicate: !!duplicateDraft,
+    });
     const draftAutosave = useServerDraftAutosave({
-        eligible: !!user && dataLoaded && !loading && isOnline && canAutoSaveDraft({
-            formData,
-            isEditing,
-            initialStatus,
-            online: isOnline,
-            closed: isDocumentClosed,
-            duplicate: !!duplicateDraft,
-        }),
+        eligible: canSaveDraft,
         formData,
         isEditing,
         id,
@@ -1414,7 +1416,10 @@ const DevisForm = () => {
             autoCreatedIdRef.current = row.id;
             formSavedRef.current = true; // enregistré : quitter n'est plus un abandon
             try { localStorage.removeItem(quoteDraftKey(user.id, 'new')); } catch { /* stockage indisponible */ }
-            trackEvent('devis_brouillon_auto', { items: (formLatestRef.current?.items || []).length });
+            trackEvent('devis_brouillon_auto', {
+                items: (formLatestRef.current?.items || []).length,
+                has_client: !!formLatestRef.current?.client_id,
+            });
             invalidateQuotes();
             if (!mounted) return;
             setFormData(prev => ({ ...prev, quote_number: row.quote_number ?? prev.quote_number }));
@@ -1428,15 +1433,33 @@ const DevisForm = () => {
         },
     });
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setLoading(true);
-
-        if (!formData.client_id) {
-            toast.error('Veuillez sélectionner un client');
-            setLoading(false);
+    // Sans client, seul un brouillon de devis s'enregistre : le client reste
+    // obligatoire pour tout document qui sort (envoi, signature, facture).
+    const saveWithoutClient = async () => {
+        if (canSaveDraft) {
+            const saved = await draftAutosave.saveNow();
+            if (saved) {
+                toast.success('Brouillon enregistré. Il restera à ajouter le client avant de l\'envoyer.');
+                return true;
+            }
+            persistDraftNow();
+            toast.error('Le brouillon n\'a pas pu être enregistré. Il est gardé sur ce téléphone.');
             return false;
         }
+        const isDraftQuote = (formData.type || 'quote') === 'quote' && formData.status === 'draft';
+        if (isDraftQuote && !isOnline && hasDraftContent(formData)) {
+            keepOfflineDraft();
+            return false;
+        }
+        toast.error('Veuillez sélectionner un client');
+        return false;
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        if (!formData.client_id) return saveWithoutClient();
+        setLoading(true);
 
         let quoteData = null;
         try {
@@ -2212,6 +2235,10 @@ const DevisForm = () => {
 
 
     const handleConvertToInvoice = async () => {
+        if (!formData.client_id) {
+            toast.error('Ajoutez d\'abord le client de ce devis');
+            return;
+        }
         const okConv = await confirm({
             title: 'Facturer ce devis',
             message: 'Le devis devient une facture finale : mêmes lignes, numéro légal attribué, puis la fenêtre d’envoi au client s’ouvre. À utiliser quand les travaux sont terminés. Pour un acompte ou une facturation par avancement, passez plutôt par « Acompte matériel » ou « Situation de travaux » dans le menu ⋮.',

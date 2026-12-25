@@ -152,6 +152,7 @@ const EditorToolbar = ({
                     <AutoSaveIndicator
                         lastSaved={(isOnline && serverSavedAt) || lastSaved}
                         saving={saving}
+                        localOnly={!isOnline || !serverSavedAt}
                         label={!isOnline
                             ? 'Hors-ligne · gardé sur le téléphone'
                             : serverSavedAt ? 'Brouillon enregistré' : 'Gardé sur ce téléphone'}

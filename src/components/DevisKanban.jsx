@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { missingClientLabel } from '../utils/documentNumber';
 import { Eye, EyeOff, PenTool } from 'lucide-react';
 import { UrgencyBadge } from './ui';
 import { formatCurrencyRounded, formatDate, normalizeSearch } from '../utils/format';
@@ -77,7 +78,7 @@ const KanbanCard = ({ devis, onClick }) => {
             }`}
         >
             <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 truncate">
-                {devis.client_name || '—'}
+                {devis.client_name || (devis.status === 'draft' ? missingClientLabel(devis) : '—')}
             </p>
             <p className="text-sm font-medium text-gray-900 dark:text-white truncate mt-0.5 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                 {devis.title || `Devis #${devis.quote_number || devis.id}`}

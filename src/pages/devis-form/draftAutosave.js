@@ -6,7 +6,11 @@
  * téléphone, téléchargé le PDF quatre fois… et n'a jamais appuyé sur
  * « Enregistrer ». Le devis n'existait que dans la mémoire du téléphone :
  * absent de sa liste, perdu pour lui. Désormais, dès qu'un brouillon a un
- * client et un contenu, il est enregistré tout seul.
+ * contenu, il est enregistré tout seul.
+ *
+ * Le client n'est pas exigé : le 19/12, un artisan a saisi des lignes pendant
+ * douze minutes sans choisir de client, et rien n'a été enregistré. Le client
+ * reste obligatoire pour envoyer, faire signer ou facturer.
  */
 
 /** Délai après la dernière modification avant l'enregistrement automatique. */
@@ -41,7 +45,6 @@ export const canAutoSaveDraft = ({ formData, isEditing, initialStatus, online, c
     if (isEditing && initialStatus !== 'draft') return false;
     if (!isEditing && duplicate) return false;
     if (formData.is_external) return false;
-    if (!formData.client_id) return false;
     return hasDraftContent(formData);
 };
 

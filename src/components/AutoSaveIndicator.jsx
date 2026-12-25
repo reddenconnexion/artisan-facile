@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Loader2 } from 'lucide-react';
+import { Check, Loader2, Smartphone } from 'lucide-react';
 
 const formatRelative = (date) => {
     const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
@@ -10,7 +10,12 @@ const formatRelative = (date) => {
     return `à ${date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-const AutoSaveIndicator = ({ lastSaved, saving = false, label = 'Brouillon sauvegardé' }) => {
+/**
+ * `localOnly` : gardé dans la mémoire du téléphone, pas encore dans la base.
+ * Sur petit écran le libellé complet est masqué : la distinction doit donc
+ * aussi se lire dans le texte court, sinon « Enregistré » ment.
+ */
+const AutoSaveIndicator = ({ lastSaved, saving = false, label = 'Brouillon sauvegardé', localOnly = false }) => {
     const [, setTick] = useState(0);
 
     useEffect(() => {
@@ -33,17 +38,19 @@ const AutoSaveIndicator = ({ lastSaved, saving = false, label = 'Brouillon sauve
 
     if (!lastSaved) return null;
 
+    const Icon = localOnly ? Smartphone : Check;
+
     return (
         <span
-            className="inline-flex items-center gap-1.5 text-xs text-emerald-600"
+            className={`inline-flex items-center gap-1.5 text-xs ${localOnly ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}
             title={`${label} à ${lastSaved.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`}
             aria-live="polite"
         >
-            <Check className="w-3.5 h-3.5" />
+            <Icon className="w-3.5 h-3.5 shrink-0" />
             {/* Sur téléphone, l'heure visible rassure : l'artisan n'a plus besoin
                 de générer un PDF « pour garder » son travail (rapport du 19 déc.,
                 un artisan mobile : 17 abandons, 4 PDF, 0 enregistrement). */}
-            <span className="min-[480px]:hidden">Enregistré {lastSaved.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
+            <span className="min-[480px]:hidden">{localOnly ? 'Sur ce téléphone' : 'Enregistré'} {lastSaved.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
             <span className="hidden min-[480px]:inline">{label} <span className="text-gray-400">{formatRelative(lastSaved)}</span></span>
         </span>
     );
