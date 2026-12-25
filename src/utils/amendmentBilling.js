@@ -88,6 +88,50 @@ export function amendmentAlreadyBilled(amendment, closingByParent) {
     return signedTime <= closingTime;
 }
 
+const DEPOSIT_TITLE_RE = /acompte/i;
+const AMENDMENTS_INCLUDED_RE = /avenants\s+(?:signés\s+)?inclus/i;
+
+/**
+ * La facturation d'un avenant signé est-elle déjà engagée par un acompte du
+ * devis parent, son solde devant suivre dans la facture de clôture ?
+ *
+ * Un devis disparaît de « à facturer » dès son premier acompte. L'avenant, lui,
+ * y restait pour son montant TOTAL alors que ses fournitures étaient déjà
+ * réglées : « Facturer » les aurait facturées une seconde fois.
+ *
+ * Les factures d'acompte annoncent les avenants qu'elles couvrent (cf.
+ * useDepositActions) : « (avenants inclus : Avenant n°280) » pour le matériel,
+ * « (avenants signés inclus) », sans liste, pour un acompte en pourcentage.
+ * Dans ce second cas, seul un acompte postérieur à la signature compte.
+ *
+ * Si une clôture existe déjà, aucune autre ne viendra solder l'avenant : il
+ * reste à facturer.
+ *
+ * @param {object} amendment       ligne `quotes` (type 'amendment')
+ * @param {Array}  parentInvoices  factures rattachées aux devis parents
+ * @param {Map}    closingByParent sortie de latestClosingByParent
+ * @returns {boolean}
+ */
+export function amendmentCoveredByDeposit(amendment, parentInvoices, closingByParent) {
+    if (!amendment || amendment.type !== 'amendment' || amendment.parent_id == null) return false;
+    if (closingByParent?.has(amendment.parent_id)) return false;
+    const signedTime = amendmentBillableTime(amendment);
+
+    return (parentInvoices || []).some((inv) => {
+        if (inv?.type !== 'invoice' || inv.parent_id !== amendment.parent_id) return false;
+        if (!ISSUED_INVOICE_STATUSES.includes(inv.status) || !DEPOSIT_TITLE_RE.test(inv.title || '')) return false;
+
+        return (Array.isArray(inv.items) ? inv.items : []).some((item) => {
+            const description = item?.description || '';
+            if (!AMENDMENTS_INCLUDED_RE.test(description)) return false;
+            const numbers = [...description.matchAll(/Avenant n°(\d+)/g)].map(m => m[1]);
+            if (numbers.length > 0) return numbers.includes(String(amendment.quote_number));
+            const invoiceTime = toMs(inv.created_at);
+            return signedTime !== null && invoiceTime !== null && invoiceTime >= signedTime;
+        });
+    });
+}
+
 /**
  * L'avenant est-il un complément à facturer APRÈS une clôture déjà émise ?
  *
