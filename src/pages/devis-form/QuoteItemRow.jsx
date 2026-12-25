@@ -4,6 +4,7 @@ import { isPerUnit } from '../../utils/clientView';
 import LineInternalDetail from '../../components/LineInternalDetail';
 import { lineComponents } from '../../utils/quoteInternalDetail';
 import { TVA_RATES, formatTvaRate, lineTvaRate, showsTvaPerLine } from '../../utils/vat';
+import { LINE_UNITS, normalizeUnit } from '../../utils/lineUnits';
 import LineMenuItem from './LineMenuItem';
 import QuoteSuggestions from './QuoteSuggestions';
 import { autoGrow } from './quoteHelpers';
@@ -41,6 +42,7 @@ const QuoteItemRow = ({
 }) => {
     const showTvaRate = showsTvaPerLine(formData);
     const tvaRate = lineTvaRate(item);
+    const unit = normalizeUnit(item.unit);
     const isFocused = focusedInput === `item-${item.id}` && !isLocked;
     // Un titre qui a déjà ses lignes n'est plus à remplir.
     const nextItem = formData.items[index + 1];
@@ -80,7 +82,7 @@ const QuoteItemRow = ({
                     onClick={() => applyLibraryItem(item.id, lib, { withDescription: true })}
                 >
                     <span className="font-medium text-gray-900 dark:text-white">{lib.description}</span>
-                    <span className="text-gray-500 dark:text-gray-400 ml-2 text-xs">{lib.price} €</span>
+                    <span className="text-gray-500 dark:text-gray-400 ml-2 text-xs">{lib.price} €{lib.unit ? ` / ${normalizeUnit(lib.unit)}` : ''}</span>
                 </button>
             ))}
         </div>
@@ -252,7 +254,7 @@ const QuoteItemRow = ({
                     </div>
                 )}
             </div>
-            <div className={`flex gap-2 w-full lg:w-auto ${showTvaRate ? 'flex-wrap lg:flex-nowrap' : ''}`}>
+            <div className="flex flex-wrap lg:flex-nowrap gap-2 w-full lg:w-auto">
                 <div className="w-20 relative">
                     <input
                         type="number"
@@ -264,6 +266,17 @@ const QuoteItemRow = ({
                         disabled={isLocked}
                     />
                 </div>
+                <select
+                    aria-label="Unité de la ligne"
+                    className="w-24 px-2 py-2 border border-gray-300 rounded-lg text-sm bg-white dark:bg-gray-800 dark:border-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-100 disabled:text-gray-500"
+                    value={unit}
+                    onChange={(e) => updateItem(item.id, 'unit', e.target.value)}
+                    disabled={isLocked}
+                >
+                    {!unit && <option value="">—</option>}
+                    {LINE_UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}
+                    {unit && !LINE_UNITS.some(u => u.value === unit) && <option value={unit}>{unit}</option>}
+                </select>
                 <div className="w-28">
                     <input
                         type="number"
@@ -288,7 +301,7 @@ const QuoteItemRow = ({
                         ))}
                     </select>
                 )}
-                <div className="w-28 py-2 text-right font-medium text-gray-900 dark:text-white">
+                <div className="w-28 ml-auto lg:ml-0 py-2 text-right font-medium text-gray-900 dark:text-white">
                     {((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)).toFixed(2)} €
                 </div>
                 {/* Indicateurs discrets : option, chiffrage interne renseigné */}

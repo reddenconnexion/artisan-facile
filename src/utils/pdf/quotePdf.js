@@ -8,6 +8,7 @@ import autoTable from 'jspdf-autotable';
 import { getTradeConfig } from '../../constants/trades';
 import { pluralizeFrenchHead } from '../frenchText';
 import { materialDepositAmounts, quoteLineAmount } from '../materialDeposit';
+import { keepsHoursColumn, quantityWithUnit } from '../lineUnits';
 import { splitQuoteOptionLines } from '../quoteOptionLines';
 import { capWorkObject } from '../workObject';
 import { amendmentIndexOf } from '../amendmentIndex';
@@ -519,14 +520,14 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         columnStyles: showVatColumn
             ? {
                 0: { cellWidth: 'auto' },
-                1: { cellWidth: 16, halign: 'right' },
+                1: { cellWidth: 22, halign: 'right' },
                 2: { cellWidth: 26, halign: 'right' },
                 3: { cellWidth: 16, halign: 'right' },
                 4: { cellWidth: 26, halign: 'right' },
             }
             : {
                 0: { cellWidth: 'auto' },
-                1: { cellWidth: 16, halign: 'right' },
+                1: { cellWidth: 22, halign: 'right' },
                 2: { cellWidth: 26, halign: 'right' },
                 3: { cellWidth: 26, halign: 'right' },
             },
@@ -574,6 +575,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         // sous-titres teintés à l'intérieur du groupe où se trouvent leurs lignes.
         const services = allItems.filter(i => i.type === 'service' || !i.type);
         const bothGroups = services.length > 0 && materials.length > 0;
+        const hoursColumn = keepsHoursColumn(devis, services);
 
         // Seules les options RETENUES parviennent jusqu'ici : elles sont dues,
         // donc comptées partout. Le libellé « (Option retenue) » garde lisible
@@ -587,7 +589,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
         };
         const itemRow = (item) => withVatColumn([
             itemLabel(item),
-            item.quantity,
+            hoursColumn ? item.quantity : quantityWithUnit(item, lang),
             unitPriceCell(item),
             lineTotalCell(item)
         ], vatCell(item));
@@ -662,7 +664,7 @@ export const generateDevisPDF = async (devis, client, userProfile, isInvoice = f
             // section (libellé + total) ; sinon détail heures / taux / total.
             const laborColumns = withVatColumn(posteGlobalDisplay
                 ? [L.colDescription, L.colTotal]
-                : [L.colDescription, `${L.colQty} (h)`, L.colUnitPrice, L.colTotal], L.vatShort);
+                : [L.colDescription, hoursColumn ? `${L.colQty} (h)` : L.colQty, L.colUnitPrice, L.colTotal], L.vatShort);
             autoTable(doc, {
                 startY: currentTableY,
                 head: sectionHead(`${bothGroups ? 'A — ' : ''}${L.tableLaborHeader}`, accent, laborColumns),
