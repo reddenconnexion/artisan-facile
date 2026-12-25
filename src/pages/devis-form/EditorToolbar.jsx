@@ -39,6 +39,7 @@ const EditorToolbar = ({
     loading,
     openCsvPasteModal,
     openPdfOverview,
+    phoneBarShown = false,
     renderDocumentActions,
     saving,
     setFormData,
@@ -171,12 +172,13 @@ const EditorToolbar = ({
                     </button>
                 )}
 
-                {/* Primary Actions */}
+                {/* Primary Actions. Sur téléphone, « Enregistrer » et « Envoyer »
+                    sont déjà dans la barre du bas (MobileActionBar) : pas de doublon. */}
                 <button
                     type="button"
                     onClick={() => handleSendQuoteEmail('fr')}
                     disabled={loading}
-                    className="flex items-center px-3 sm:px-4 py-2 text-white bg-ios rounded-lg hover:bg-ios-dark disabled:opacity-50 shadow-sm font-medium"
+                    className={`${phoneBarShown ? 'hidden sm:flex' : 'flex'} items-center px-3 sm:px-4 py-2 text-white bg-ios rounded-lg hover:bg-ios-dark disabled:opacity-50 shadow-sm font-medium`}
                     title="Envoyer par email (enregistre le devis si besoin)"
                 >
                     <Send className="w-4 h-4 sm:mr-2" />
@@ -198,7 +200,7 @@ const EditorToolbar = ({
                 <button
                     onClick={handleSubmit}
                     disabled={loading}
-                    className="flex items-center px-3 sm:px-4 py-2 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+                    className={`${phoneBarShown ? 'hidden sm:flex' : 'flex'} items-center px-3 sm:px-4 py-2 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50`}
                     title="Enregistrer sans envoyer"
                 >
                     <Save className="w-4 h-4 sm:mr-2" />
