@@ -4,6 +4,7 @@ import {
     amendmentBillableTime,
     latestClosingByParent,
     amendmentAlreadyBilled,
+    amendmentCoveredByDeposit,
     isPostClosingComplement,
     complementInvoiceTitle,
     amendmentProjectTotals,
@@ -268,5 +269,42 @@ describe('amendmentParentContext', () => {
 
     it('tolère une liste vide', () => {
         expect(amendmentParentContext(null, 1).previousAmendmentsTTC).toBe(0);
+    });
+});
+
+describe('amendmentCoveredByDeposit', () => {
+    const amendment = { id: 339, type: 'amendment', status: 'accepted', parent_id: 304, quote_number: 280, signed_at: '2026-11-23T21:24:41Z' };
+    const deposit = (over = {}, description = 'Acompte Matériel complémentaire sur devis n°253 - Éclairage (avenants inclus : Avenant n°280)') => ({
+        type: 'invoice', status: 'paid', parent_id: 304,
+        title: 'Facture Acompte Matériel complémentaire - Éclairage',
+        created_at: '2026-11-24T09:42:29Z',
+        items: [{ type: 'material', description }],
+        ...over,
+    });
+    const none = new Map();
+
+    it('masque un avenant dont les fournitures sont dans un acompte du devis', () => {
+        expect(amendmentCoveredByDeposit(amendment, [deposit()], none)).toBe(true);
+    });
+
+    it("laisse à facturer un avenant absent de l'acompte", () => {
+        expect(amendmentCoveredByDeposit(amendment, [deposit({}, 'Acompte Matériel (100%) sur devis n°253 - Éclairage')], none)).toBe(false);
+        expect(amendmentCoveredByDeposit({ ...amendment, quote_number: 28 }, [deposit()], none)).toBe(false);
+        expect(amendmentCoveredByDeposit(amendment, [], none)).toBe(false);
+    });
+
+    it('ignore un acompte annulé ou rattaché à un autre devis', () => {
+        expect(amendmentCoveredByDeposit(amendment, [deposit({ status: 'cancelled' })], none)).toBe(false);
+        expect(amendmentCoveredByDeposit(amendment, [deposit({ parent_id: 999 })], none)).toBe(false);
+    });
+
+    it('acompte en pourcentage : couvre les seuls avenants signés avant lui', () => {
+        const pct = (created_at) => deposit({ title: "Facture d'Acompte - Éclairage", created_at }, 'Acompte de 30% sur devis n°253 - Éclairage (avenants signés inclus) ');
+        expect(amendmentCoveredByDeposit(amendment, [pct('2026-11-24T00:00:00Z')], none)).toBe(true);
+        expect(amendmentCoveredByDeposit(amendment, [pct('2026-11-20T00:00:00Z')], none)).toBe(false);
+    });
+
+    it('reste à facturer si le devis est déjà clôturé : aucune clôture ne le soldera', () => {
+        expect(amendmentCoveredByDeposit(amendment, [deposit()], new Map([[304, Date.parse('2026-11-01')]]))).toBe(false);
     });
 });

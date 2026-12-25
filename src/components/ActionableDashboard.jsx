@@ -10,7 +10,7 @@ import { useInvalidateCache } from '../hooks/useDataCache';
 import { useTestMode } from '../context/TestModeContext';
 import { fr } from 'date-fns/locale';
 import { urgencyWeight } from '../utils/urgency';
-import { ISSUED_INVOICE_STATUSES, latestClosingByParent, amendmentAlreadyBilled, isPostClosingComplement, complementInvoiceTitle } from '../utils/amendmentBilling';
+import { ISSUED_INVOICE_STATUSES, latestClosingByParent, amendmentAlreadyBilled, amendmentCoveredByDeposit, isPostClosingComplement, complementInvoiceTitle } from '../utils/amendmentBilling';
 import { UrgencyBadge } from './ui';
 import { isUnpaidInvoice } from '../utils/unpaidInvoices';
 
@@ -95,16 +95,18 @@ const ActionableDashboard = ({ user }) => {
             )];
 
             let closingByParent = new Map();
+            let parentInvoices = [];
             if (amendmentParentIds.length > 0) {
-                const { data: closingInvoices } = await supabase
+                const { data: linkedInvoices } = await supabase
                     .from('quotes')
-                    .select('parent_id, title, status, type, created_at')
+                    .select('parent_id, title, status, type, created_at, items')
                     .eq('user_id', user.id)
                     .in('parent_id', amendmentParentIds)
                     .eq('type', 'invoice')
                     .in('status', ISSUED_INVOICE_STATUSES);
 
-                closingByParent = latestClosingByParent(closingInvoices);
+                parentInvoices = linkedInvoices || [];
+                closingByParent = latestClosingByParent(parentInvoices);
             }
 
             // Filter out quotes that already have at least one invoice generated (deposit or final)
@@ -118,7 +120,10 @@ const ActionableDashboard = ({ user }) => {
                     (q.type === 'quote' || q.type === 'amendment') &&
                     (!q.invoices || q.invoices.length === 0) &&
                     !isTestQuote(q) &&
-                    !amendmentAlreadyBilled(q, closingByParent)
+                    !amendmentAlreadyBilled(q, closingByParent) &&
+                    // Fournitures déjà facturées en acompte : le solde de l'avenant
+                    // suivra dans la clôture du chantier, comme celui du devis.
+                    !amendmentCoveredByDeposit(q, parentInvoices, closingByParent)
                 )
                 // Un avenant qui subsiste ici malgré une clôture existante est un
                 // complément signé après coup : on le marque pour guider l'artisan
