@@ -1,4 +1,5 @@
 import { ArrowLeft, Save, Send } from 'lucide-react';
+import { normalizeUnit } from '../../utils/lineUnits';
 import QuoteSuggestions from './QuoteSuggestions';
 
 /**
@@ -58,7 +59,7 @@ export const FullScreenItemEditor = ({
                                         className="flex-shrink-0 bg-white dark:bg-gray-900 border border-blue-200 rounded-lg px-4 py-2 text-left shadow-sm min-w-[200px]"
                                     >
                                         <div className="font-medium text-blue-900 truncate">{lib.description}</div>
-                                        <div className="text-blue-500 text-xs">{lib.price} €</div>
+                                        <div className="text-blue-500 text-xs">{lib.price} €{lib.unit ? ` / ${normalizeUnit(lib.unit)}` : ''}</div>
                                     </button>
                                 ))}
                             </div>

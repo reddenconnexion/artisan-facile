@@ -84,6 +84,7 @@ import QuoteTotalsPanel from './devis-form/QuoteTotalsPanel';
 import QuoteVersionsPanel from './devis-form/QuoteVersionsPanel';
 import { DISMISSED_HELPS_KEY, readDismissedHelps } from './devis-form/dismissedHelps';
 import { applyNavigationState } from './devis-form/navigationState';
+import { defaultLineUnit, normalizeUnit } from '../utils/lineUnits';
 import { createInitialFormData, documentValidUntil, FOLLOW_UP_RESET, followUpResetOnInvoicing, isBlankItem, quoteRowToFormData, updateClientCRMStatus } from './devis-form/quoteHelpers';
 import { formatReservesBlock, proItemsToFormItems } from '../utils/quoteMethod';
 import { useCreditNote } from './devis-form/useCreditNote';
@@ -383,7 +384,7 @@ const DevisForm = () => {
                         id: Date.now(),
                         description: data.description,
                         quantity: data.quantity || 1,
-                        unit: data.unit || tradeConfig.defaultUnit,
+                        unit: normalizeUnit(data.unit) || defaultLineUnit(data.type, tradeConfig.defaultUnit),
                         price: data.price || 0,
                         buying_price: 0,
                         type: data.type || 'service'
@@ -889,6 +890,15 @@ const DevisForm = () => {
             if (!isEditing && aiPrefs.artisan_status === 'micro_entreprise') {
                 setFormData(prev => ({ ...prev, include_tva: false }));
             }
+            // La première ligne est posée avant de connaître le métier.
+            if (!isEditing) {
+                const unit = getTradeConfig(data.trade || 'general').defaultUnit;
+                setFormData(prev => ({
+                    ...prev,
+                    items: prev.items.map(item => (item.type !== 'section' && !item.unit && isBlankItem(item)
+                        ? { ...item, unit: defaultLineUnit(item.type, unit) } : item)),
+                }));
+            }
         }
     };
 
@@ -1055,7 +1065,7 @@ const DevisForm = () => {
     const addItem = (type = 'service') => {
         setFormData(prev => ({
             ...prev,
-            items: [...prev.items, { id: Date.now(), description: '', quantity: 1, unit: tradeConfig.defaultUnit, price: 0, buying_price: 0, type }]
+            items: [...prev.items, { id: Date.now(), description: '', quantity: 1, unit: defaultLineUnit(type, tradeConfig.defaultUnit), price: 0, buying_price: 0, type }]
         }));
     };
 
@@ -1121,8 +1131,8 @@ const DevisForm = () => {
     };
 
     // Applique un article de la Bibliothèque de Prix à une ligne : le prix de
-    // vente, le prix d'achat (BPU) et le type suivent ensemble — la marge du
-    // devis est juste sans ressaisie du coût fournisseur.
+    // vente, l'unité, le prix d'achat (BPU) et le type suivent ensemble — la
+    // marge du devis est juste sans ressaisie du coût fournisseur.
     const applyLibraryItem = (itemId, lib, { withDescription = false } = {}) => {
         setFormData(prev => ({
             ...prev,
@@ -1132,6 +1142,7 @@ const DevisForm = () => {
                         ...item,
                         ...(withDescription ? { description: lib.description } : {}),
                         price: lib.price,
+                        ...(lib.unit ? { unit: normalizeUnit(lib.unit) } : {}),
                         buying_price: parseFloat(lib.buying_price) || 0,
                         ...(lib.type ? { type: lib.type } : {})
                     }
@@ -2703,6 +2714,7 @@ const DevisForm = () => {
                     <div className="hidden lg:flex gap-4 items-end mb-2 pb-2 border-b border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-400 uppercase tracking-wider select-none">
                         <div className="flex-1 pl-1">Désignation</div>
                         <div className="w-20 text-right">Qté</div>
+                        <div className="w-24 pl-2">Unité</div>
                         <div
                             className="w-28 text-right cursor-help flex items-center justify-end gap-1"
                             title="Prix Unitaire Hors Taxes — la TVA est calculée automatiquement en bas du devis"

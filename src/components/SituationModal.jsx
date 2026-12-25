@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, Check } from 'lucide-react';
 import { computeVat, formatTvaRate, vatMode } from '../utils/vat';
+import { quantityWithUnit } from '../utils/lineUnits';
 
 const SituationModal = ({ isOpen, onClose, quote, onSave }) => {
     const [title, setTitle] = useState("Situation de travaux n°1");
@@ -187,7 +188,7 @@ const SituationModal = ({ isOpen, onClose, quote, onSave }) => {
                                                 )}
                                             </div>
                                             <div className="text-xs text-gray-500 dark:text-gray-400">
-                                                Qté: {item.quantity} | PU: {item.price}€
+                                                Qté: {quantityWithUnit(item)} | PU: {item.price}€
                                                 {isMaterialDepositPaid && <span className="ml-1 text-xs text-gray-400 dark:text-gray-500 italic">(Saisir % négatif pour remboursement)</span>}
                                             </div>
                                         </td>
