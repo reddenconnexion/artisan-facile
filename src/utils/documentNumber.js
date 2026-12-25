@@ -28,3 +28,11 @@ export function documentRef(doc) {
             : (doc.type === 'amendment' ? 'AVT' : 'DEV'));
     return `${prefix} #${doc.quote_number ?? doc.id ?? ''}`;
 }
+
+/**
+ * Ce qu'on affiche quand un document n'a pas de nom de client. Un brouillon
+ * s'enregistre avant que le client soit choisi : on le dit comme une chose à
+ * faire, pas comme une erreur.
+ */
+export const missingClientLabel = (doc) =>
+    (doc?.status === 'draft' ? 'Client à ajouter' : 'Client inconnu');

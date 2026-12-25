@@ -34,6 +34,14 @@ const EditorActionsMenu = ({
     suspensionBlockMessage,
     togglingSuspension,
 }) => {
+    // Un brouillon s'enregistre sans client, mais ne se partage ni ne se signe
+    // sans lui.
+    const clientMissing = () => {
+        if (formData.client_id) return false;
+        toast.error("Ajoutez d'abord le client de ce devis");
+        return true;
+    };
+
     return (
         <>
             {/* ─── Partage & Signature ─── */}
@@ -51,6 +59,7 @@ const EditorActionsMenu = ({
                 <button
                     onClick={async () => {
                         setShowActionsMenu(false);
+                        if (clientMissing()) return;
                         // Copier prolonge la validité du lien : sur un document
                         // suspendu, ce serait rouvrir la signature à l'insu de
                         // l'artisan qui vient de la fermer.
@@ -114,7 +123,7 @@ const EditorActionsMenu = ({
 
             {id && !signature && formData.status !== 'accepted' && formData.type !== 'invoice' && !isCreditNote && (
                 <button
-                    onClick={() => { setShowSignatureModal(true); setShowActionsMenu(false); }}
+                    onClick={() => { setShowActionsMenu(false); if (!clientMissing()) setShowSignatureModal(true); }}
                     className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
                 >
                     <PenTool className="w-4 h-4 mr-3 text-purple-600" />

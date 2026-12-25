@@ -71,7 +71,12 @@ import ExternalDocumentPanel from './devis-form/ExternalDocumentPanel';
 import ImportDropZone from './devis-form/ImportDropZone';
 import ItemsToolbar from './devis-form/ItemsToolbar';
 import PdfOverview from './devis-form/PdfOverview';
+import QuoteDepositFields from './devis-form/QuoteDepositFields';
 import QuoteHeaderFields from './devis-form/QuoteHeaderFields';
+import QuoteMoreOptions from './devis-form/QuoteMoreOptions';
+import { ChantierTypeField, InterventionAddressFields, QuoteDateFields, SignatureVatOptions, WorkObjectField } from './devis-form/QuoteSecondaryFields';
+import QuoteStatusField from './devis-form/QuoteStatusField';
+import { isCompactQuoteForm, quoteOptionsSummary, readMoreOptionsOpen, saveMoreOptionsOpen } from './devis-form/quoteOptions';
 import QuickClientModal from '../components/QuickClientModal';
 import QuoteItemRow from './devis-form/QuoteItemRow';
 import QuoteNotesSection from './devis-form/QuoteNotesSection';
@@ -85,7 +90,7 @@ import { useCreditNote } from './devis-form/useCreditNote';
 import { useDepositActions } from './devis-form/useDepositActions';
 import { useQuoteEmail } from './devis-form/useQuoteEmail';
 import { useQuoteImport } from './devis-form/useQuoteImport';
-import { canAutoSaveDraft, proposedTitle } from './devis-form/draftAutosave';
+import { canAutoSaveDraft, hasDraftContent, proposedTitle } from './devis-form/draftAutosave';
 import { useServerDraftAutosave } from './devis-form/useServerDraftAutosave';
 import { ensurePhotoFolder, renamePhotoFolder } from '../utils/photoFolders';
 
@@ -190,6 +195,7 @@ const DevisForm = () => {
     const [focusedInput, setFocusedInput] = useState(null);
     const [fullScreenEditItem, setFullScreenEditItem] = useState(null);
     const [showAdvancedQuoteOptions, setShowAdvancedQuoteOptions] = useState(false);
+    const [moreOptionsOpen, setMoreOptionsOpen] = useState(readMoreOptionsOpen);
     const [showGroupedModeHelp, setShowGroupedModeHelp] = useState(false);
     const [showItemTypesHelp, setShowItemTypesHelp] = useState(false);
     const [showCsvFormatHelp, setShowCsvFormatHelp] = useState(false);
@@ -631,8 +637,12 @@ const DevisForm = () => {
         [formData.items]
     );
     const canHaveWorkObject = !isAmendmentDoc && !isCreditNote;
+    // Devis en brouillon : formulaire allégé (client, titre, lignes, total), le
+    // reste dans « Plus d'options ». L'objet n'y remonte dans l'en-tête qu'à
+    // partir de deux lots, jamais au fil de sa saisie : le champ sauterait.
+    const compactForm = isCompactQuoteForm(formData, initialStatus);
     const showWorkObject = canHaveWorkObject
-        && (workObjectOpen || !!formData.work_object || sectionCount >= 2);
+        && (sectionCount >= 2 || (!compactForm && (workObjectOpen || !!formData.work_object)));
 
     // Derived: client currently selected in the form (used in JSX and handlers)
     const selectedClient = clients.find(c => formData.client_id && c.id.toString() === formData.client_id.toString()) || null;
@@ -1334,8 +1344,9 @@ const DevisForm = () => {
         const client = clients.find(c => formData.client_id && c.id.toString() === formData.client_id.toString());
         return {
             user_id: user.id,
-            client_id: formData.client_id,
-            client_name: client ? client.name : 'Client inconnu',
+            // Brouillon sans client : '' n'est pas un identifiant valide en base.
+            client_id: formData.client_id || null,
+            client_name: client ? client.name : (formData.client_id ? 'Client inconnu' : null),
             title,
             work_object: formData.work_object || null,
             date: formData.date,
@@ -1385,7 +1396,7 @@ const DevisForm = () => {
     const syncPhotoFolder = async ({ title, client_id: clientId }, quoteId) => {
         const before = photoFolderRef.current;
         photoFolderRef.current = { title, clientId };
-        if (!quoteId || !before || String(before.clientId) !== String(clientId)) return;
+        if (!quoteId || !clientId || !before || String(before.clientId) !== String(clientId)) return;
         try {
             await renamePhotoFolder({ clientId, quoteId, from: before.title, to: title });
         } catch (err) {
@@ -1394,15 +1405,16 @@ const DevisForm = () => {
         }
     };
 
+    const canSaveDraft = !!user && dataLoaded && !loading && isOnline && canAutoSaveDraft({
+        formData,
+        isEditing,
+        initialStatus,
+        online: isOnline,
+        closed: isDocumentClosed,
+        duplicate: !!duplicateDraft,
+    });
     const draftAutosave = useServerDraftAutosave({
-        eligible: !!user && dataLoaded && !loading && isOnline && canAutoSaveDraft({
-            formData,
-            isEditing,
-            initialStatus,
-            online: isOnline,
-            closed: isDocumentClosed,
-            duplicate: !!duplicateDraft,
-        }),
+        eligible: canSaveDraft,
         formData,
         isEditing,
         id,
@@ -1414,7 +1426,10 @@ const DevisForm = () => {
             autoCreatedIdRef.current = row.id;
             formSavedRef.current = true; // enregistré : quitter n'est plus un abandon
             try { localStorage.removeItem(quoteDraftKey(user.id, 'new')); } catch { /* stockage indisponible */ }
-            trackEvent('devis_brouillon_auto', { items: (formLatestRef.current?.items || []).length });
+            trackEvent('devis_brouillon_auto', {
+                items: (formLatestRef.current?.items || []).length,
+                has_client: !!formLatestRef.current?.client_id,
+            });
             invalidateQuotes();
             if (!mounted) return;
             setFormData(prev => ({ ...prev, quote_number: row.quote_number ?? prev.quote_number }));
@@ -1428,15 +1443,33 @@ const DevisForm = () => {
         },
     });
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setLoading(true);
-
-        if (!formData.client_id) {
-            toast.error('Veuillez sélectionner un client');
-            setLoading(false);
+    // Sans client, seul un brouillon de devis s'enregistre : le client reste
+    // obligatoire pour tout document qui sort (envoi, signature, facture).
+    const saveWithoutClient = async () => {
+        if (canSaveDraft) {
+            const saved = await draftAutosave.saveNow();
+            if (saved) {
+                toast.success('Brouillon enregistré. Il restera à ajouter le client avant de l\'envoyer.');
+                return true;
+            }
+            persistDraftNow();
+            toast.error('Le brouillon n\'a pas pu être enregistré. Il est gardé sur ce téléphone.');
             return false;
         }
+        const isDraftQuote = (formData.type || 'quote') === 'quote' && formData.status === 'draft';
+        if (isDraftQuote && !isOnline && hasDraftContent(formData)) {
+            keepOfflineDraft();
+            return false;
+        }
+        toast.error('Veuillez sélectionner un client');
+        return false;
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        if (!formData.client_id) return saveWithoutClient();
+        setLoading(true);
 
         let quoteData = null;
         try {
@@ -2212,6 +2245,10 @@ const DevisForm = () => {
 
 
     const handleConvertToInvoice = async () => {
+        if (!formData.client_id) {
+            toast.error('Ajoutez d\'abord le client de ce devis');
+            return;
+        }
         const okConv = await confirm({
             title: 'Facturer ce devis',
             message: 'Le devis devient une facture finale : mêmes lignes, numéro légal attribué, puis la fenêtre d’envoi au client s’ouvre. À utiliser quand les travaux sont terminés. Pour un acompte ou une facturation par avancement, passez plutôt par « Acompte matériel » ou « Situation de travaux » dans le menu ⋮.',
@@ -2272,6 +2309,17 @@ const DevisForm = () => {
     const isLocked = ['accepted', 'billed', 'paid', 'cancelled'].includes(formData.status)
         || (formData.status === 'sent' && !revisionUnlocked);
 
+    // Barre « Enregistrer / Envoyer » du téléphone : reste pour un devis envoyé
+    // (ré-envoi et changement de statut restent possibles).
+    const phoneBarShown = !isLocked || formData.status === 'sent';
+
+    const toggleMoreOptions = () => {
+        const open = !moreOptionsOpen;
+        setMoreOptionsOpen(open);
+        saveMoreOptionsOpen(open);
+        if (open) trackEvent('devis_plus_options_ouvert', { nouveau: !isEditing });
+    };
+
     // Étapes de la barre de progression mobile (DevisProgress)
     const progressSteps = [
         { id: 'client', label: 'Client', done: !!formData.client_id, targetId: 'devis-step-client' },
@@ -2283,7 +2331,7 @@ const DevisForm = () => {
                 i.type !== 'section' && (i.description || '').trim() && (parseFloat(i.price) || 0) > 0),
             targetId: 'devis-step-lines',
         },
-        { id: 'send', label: 'Envoi', done: !!formData.status && formData.status !== 'draft', targetId: 'devis-step-top' },
+        { id: 'send', label: 'Envoi', done: !!formData.status && formData.status !== 'draft', targetId: 'devis-step-total' },
     ];
 
     if (isEditing && !dataLoaded) {
@@ -2522,6 +2570,7 @@ const DevisForm = () => {
                 serverSavedAt={draftAutosave.savedAt}
                 loading={loading}
                 openCsvPasteModal={openCsvPasteModal}
+                phoneBarShown={phoneBarShown}
                 renderDocumentActions={renderDocumentActions}
                 saving={saving}
                 setFormData={setFormData}
@@ -2570,14 +2619,16 @@ const DevisForm = () => {
                 <DevisProgress steps={progressSteps} />
             )}
 
-            {/* Projet reporté par le client : relances suspendues jusqu'à une date */}
-            {id && id !== 'new' && formData.type !== 'invoice' && ['draft', 'sent'].includes(formData.status) && (
+            {/* Projet reporté par le client : relances suspendues jusqu'à une date.
+                Seulement une fois envoyé : un brouillon n'est jamais relancé. */}
+            {id && id !== 'new' && formData.type !== 'invoice' && formData.status === 'sent' && (
                 <FollowUpPostpone quote={{ id }} />
             )}
 
-            <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-8 space-y-8">
+            <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 sm:p-8 space-y-8">
                 {/* En-tête Devis */}
                 <QuoteHeaderFields
+                    compact={compactForm}
                     canHaveWorkObject={canHaveWorkObject}
                     clients={clients}
                     clientsLoaded={clientsLoaded}
@@ -2636,7 +2687,7 @@ const DevisForm = () => {
                     </h3>
                     {/* Présentation client : le devis reste détaillé ici (commandes,
                         chantiers) ; « Groupée » ne change que le PDF et le lien public. */}
-                    {!formData.is_external && (
+                    {!formData.is_external && !compactForm && (
                         <ClientDisplayModeBar
                             dismissHelp={dismissHelp}
                             dismissedHelps={dismissedHelps}
@@ -2803,22 +2854,25 @@ const DevisForm = () => {
                 )}
 
                 {/* Totaux */}
-                <QuoteTotalsPanel
-                    dismissHelp={dismissHelp}
-                    dismissedHelps={dismissedHelps}
-                    client={clients.find(c => c.id?.toString() === formData.client_id?.toString())}
-                    formData={formData}
-                    isLocked={isLocked}
-                    navigate={navigate}
-                    quoteMargins={quoteMargins}
-                    setFormData={setFormData}
-                    setShowMaterialDepositHelp={setShowMaterialDepositHelp}
-                    showMaterialDepositHelp={showMaterialDepositHelp}
-                    subtotal={subtotal}
-                    total={total}
-                    tva={tva}
-                    userProfile={userProfile}
-                />
+                <div id="devis-step-total">
+                    <QuoteTotalsPanel
+                        compact={compactForm}
+                        dismissHelp={dismissHelp}
+                        dismissedHelps={dismissedHelps}
+                        client={clients.find(c => c.id?.toString() === formData.client_id?.toString())}
+                        formData={formData}
+                        isLocked={isLocked}
+                        navigate={navigate}
+                        quoteMargins={quoteMargins}
+                        setFormData={setFormData}
+                        setShowMaterialDepositHelp={setShowMaterialDepositHelp}
+                        showMaterialDepositHelp={showMaterialDepositHelp}
+                        subtotal={subtotal}
+                        total={total}
+                        tva={tva}
+                        userProfile={userProfile}
+                    />
+                </div>
 
                 {/* Signature Display */}
                 {signature && (
@@ -2834,16 +2888,107 @@ const DevisForm = () => {
                 )}
 
                 {/* Notes */}
-                <QuoteNotesSection
-                    formData={formData}
-                    isLocked={isLocked}
-                    setFormData={setFormData}
-                    setShowSmartVoice={setShowSmartVoice}
-                    setVoiceContext={setVoiceContext}
-                    subtotal={subtotal}
-                    total={total}
-                    tva={tva}
-                />
+                {!compactForm && (
+                    <QuoteNotesSection
+                        formData={formData}
+                        isLocked={isLocked}
+                        setFormData={setFormData}
+                        setShowSmartVoice={setShowSmartVoice}
+                        setVoiceContext={setVoiceContext}
+                        subtotal={subtotal}
+                        total={total}
+                        tva={tva}
+                    />
+                )}
+
+                {compactForm && (
+                    <QuoteMoreOptions
+                        onToggle={toggleMoreOptions}
+                        open={moreOptionsOpen}
+                        summary={quoteOptionsSummary({
+                            formData, diffAddress, subtotal, tva, total, today: format(new Date(), 'yyyy-MM-dd'),
+                        })}
+                    >
+                        <QuoteDateFields
+                            formData={formData}
+                            isCreditNote={false}
+                            isLocked={isLocked}
+                            setFormData={setFormData}
+                        />
+                        <div>
+                            <QuoteDepositFields
+                                alignEnd={false}
+                                dismissHelp={dismissHelp}
+                                dismissedHelps={dismissedHelps}
+                                formData={formData}
+                                isLocked={isLocked}
+                                setFormData={setFormData}
+                                setShowMaterialDepositHelp={setShowMaterialDepositHelp}
+                                showMaterialDepositHelp={showMaterialDepositHelp}
+                            />
+                        </div>
+                        <div className="md:col-span-2">
+                            <QuoteNotesSection
+                                formData={formData}
+                                isLocked={isLocked}
+                                setFormData={setFormData}
+                                setShowSmartVoice={setShowSmartVoice}
+                                setVoiceContext={setVoiceContext}
+                                subtotal={subtotal}
+                                total={total}
+                                tva={tva}
+                            />
+                        </div>
+                        {!showWorkObject && (
+                            <div className="md:col-span-2">
+                                <WorkObjectField formData={formData} isLocked={isLocked} setFormData={setFormData} />
+                            </div>
+                        )}
+                        <div className="md:col-span-2">
+                            <InterventionAddressFields
+                                diffAddress={diffAddress}
+                                formData={formData}
+                                isLocked={isLocked}
+                                setDiffAddress={setDiffAddress}
+                                setFormData={setFormData}
+                            />
+                        </div>
+                        <div className="md:col-span-2 -mb-4">
+                            <ClientDisplayModeBar
+                                dismissHelp={dismissHelp}
+                                dismissedHelps={dismissedHelps}
+                                formData={formData}
+                                handleDownloadPDF={handleDownloadPDF}
+                                isLocked={isLocked}
+                                setFormData={setFormData}
+                                setShowGroupedModeHelp={setShowGroupedModeHelp}
+                                showGroupedModeHelp={showGroupedModeHelp}
+                            />
+                        </div>
+                        <ChantierTypeField formData={formData} setFormData={setFormData} />
+                        <SignatureVatOptions
+                            formData={formData}
+                            isLocked={isLocked}
+                            otpTouchedRef={otpTouchedRef}
+                            setFormData={setFormData}
+                            total={total}
+                        />
+                        <QuoteStatusField
+                            followUpSteps={followUpSteps}
+                            formData={formData}
+                            handleMarkAsFollowedUp={handleMarkAsFollowedUp}
+                            id={id}
+                            isCreditNote={false}
+                            markingFollowUp={markingFollowUp}
+                            onMarkPaid={handleMarkPaid}
+                            setFormData={setFormData}
+                            setShowSpecialStatuses={setShowSpecialStatuses}
+                            setShowViewHistory={setShowViewHistory}
+                            showSpecialStatuses={showSpecialStatuses}
+                            viewCount={viewCount}
+                        />
+                    </QuoteMoreOptions>
+                )}
             </div>
 
             <SmartVoiceModal
@@ -2977,9 +3122,8 @@ const DevisForm = () => {
                 />
             )}
 
-            {/* Mobile sticky bottom bar — Send + Save (reste visible pour un devis
-                envoyé : ré-envoi et changement de statut restent possibles) */}
-            {(!isLocked || formData.status === 'sent') && (
+            {/* Mobile sticky bottom bar — Send + Save */}
+            {phoneBarShown && (
                 <MobileActionBar
                     handleSendQuoteEmail={handleSendQuoteEmail}
                     handleSubmit={handleSubmit}
