@@ -243,6 +243,7 @@ const Outils = lazyWithRetry(() => import('./pages/Outils'));
 const Ressources = lazyWithRetry(() => import('./pages/Ressources'));
 const EtiquettesTableau = lazyWithRetry(() => import('./pages/EtiquettesTableau'));
 const GuidePage = lazyWithRetry(() => import('./pages/GuidePage'));
+const UseCasesGuide = lazyWithRetry(() => import('./pages/UseCasesGuide'));
 const AssistantIaGuide = lazyWithRetry(() => import('./pages/AssistantIaGuide'));
 const TerrainMode = lazyWithRetry(() => import('./pages/TerrainMode'));
 const Procurement = lazyWithRetry(() => import('./pages/Procurement'));
@@ -351,6 +352,7 @@ function App() {
                 <Route path="ressources" element={<Ressources />} />
                 <Route path="etiquettes-tableau" element={<EtiquettesTableau />} />
                 <Route path="guide" element={<GuidePage />} />
+                <Route path="guide/cas-usage" element={<UseCasesGuide />} />
                 <Route path="guide/assistant-ia" element={<AssistantIaGuide />} />
                 <Route path="portal-messages" element={<PortalMessages />} />
                 <Route path="audit-log" element={<AuditLog />} />

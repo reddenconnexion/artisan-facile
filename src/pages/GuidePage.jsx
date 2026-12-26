@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MCP_GUIDE_PATH } from '../constants/mcp';
+import { USE_CASES_PATH } from '../content/useCases';
 import {
     BookOpen, Building2, Users, FileText, Send, BarChart3, Sparkles, Mic,
-    Smartphone, ChevronRight, ChevronDown, CheckCircle, Keyboard, Bell, Star, Zap, HelpCircle, Bot
+    Smartphone, ChevronRight, ChevronDown, CheckCircle, Keyboard, Bell, Star, Zap, HelpCircle, Bot, Lightbulb
 } from 'lucide-react';
 
 const Section = ({ icon: Icon, iconBg, title, id, children }) => {
@@ -83,6 +84,21 @@ const GuidePage = () => {
                     ))}
                 </div>
             </div>
+
+            {/* Les fonctions racontées par situations de chantier */}
+            <Link
+                to={USE_CASES_PATH}
+                className="flex items-center gap-3 bg-white dark:bg-gray-900 rounded-xl border border-amber-200 dark:border-amber-900 p-4 mb-4 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
+            >
+                <div className="w-10 h-10 bg-amber-500 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <Lightbulb className="w-5 h-5 text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-gray-900 dark:text-white">Que faire quand… ?</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">Visite, avenant, acompte, client qui ne paie pas : choisissez votre situation, suivez les trois étapes.</p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            </Link>
 
             {/* Nouveauté : connecteur assistant IA */}
             <Link
@@ -193,7 +209,7 @@ const GuidePage = () => {
                     <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
                         Chaque devis génère un lien sécurisé que votre client consulte sans créer de compte.
                     </p>
-                    <Step number="1" title='Cliquez sur "Envoyer par email"' detail="Dans le menu Actions → Partage & Signature" />
+                    <Step number="1" title='Cliquez sur "Envoyer"' detail="En haut du devis, ou en bas de l'écran sur téléphone" />
                     <Step number="2" title="Votre client reçoit un email avec le lien" detail="Vous pouvez aussi copier le lien et l'envoyer par SMS" />
                     <Step number="3" title="Il visualise le devis et peut poser des questions" detail="Via le bouton Contacter de la page publique" />
                     <Step number="4" title="Il signe électroniquement" detail="Au doigt sur mobile, ou à la souris sur desktop" />
@@ -358,7 +374,7 @@ const GuidePage = () => {
                         },
                         {
                             q: 'Comment passer un devis en facture ?',
-                            a: 'Depuis la page du devis (statut "Accepté"), cliquez sur "Convertir en facture" dans le menu Actions. La facture reprend toutes les lignes et informations.',
+                            a: 'Depuis la page du devis (statut "Accepté"), cliquez sur "Convertir en facture" dans le menu « ⋯ ». La facture reprend toutes les lignes et informations.',
                         },
                         {
                             q: 'Puis-je utiliser l\'appli sans connexion internet ?',
