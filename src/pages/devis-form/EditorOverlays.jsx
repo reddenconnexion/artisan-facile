@@ -10,6 +10,7 @@ export const FullScreenItemEditor = ({
     applySuggestedBlock,
     applySuggestedLine,
     item,
+    onOpenPriceList,
     priceLibrary,
     setFullScreenEditItem,
     suggestFor,
@@ -36,10 +37,23 @@ export const FullScreenItemEditor = ({
                 </button>
             </div>
 
-            {/* Suggestions Area (Sticky under header) */}
+            {/* Suggestions Area (Sticky under header). Champ vide : un accès à la
+                liste de prix rangée, plutôt que dix prix pris au hasard. */}
             {(() => {
+                const typed = (item.description || '').trim().toLowerCase();
+                if (!typed && onOpenPriceList) {
+                    return (
+                        <button
+                            type="button"
+                            onClick={onOpenPriceList}
+                            className="w-full min-h-[48px] px-4 py-3 text-left text-[15px] font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 border-b border-blue-100 dark:border-blue-900"
+                        >
+                            Choisir dans mes prix
+                        </button>
+                    );
+                }
                 const matches = priceLibrary.filter(lib =>
-                    lib.description.toLowerCase().includes((item.description || '').toLowerCase())
+                    (lib.description || '').toLowerCase().includes(typed)
                 ).slice(0, 10);
 
                 if (matches.length > 0 || hasSuggestions) {

@@ -150,6 +150,7 @@ const QuoteItemRow = ({
                     </select>
                     <div className="flex-1 relative">
                         <textarea
+                            data-line-field={`description-${item.id}`}
                             placeholder="Description"
                             rows={2}
                             className="w-full px-3 py-2 border border-gray-300 rounded-lg pr-8 resize-y text-sm dark:border-gray-700 bg-white dark:bg-gray-800 placeholder-gray-400 dark:placeholder-gray-500 text-gray-900 dark:text-gray-100"
@@ -280,6 +281,7 @@ const QuoteItemRow = ({
                 <div className="w-28">
                     <input
                         type="number"
+                        data-line-field={`price-${item.id}`}
                         placeholder="Prix U."
                         step="0.01"
                         className="block w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-ios focus:border-ios text-right dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500"
