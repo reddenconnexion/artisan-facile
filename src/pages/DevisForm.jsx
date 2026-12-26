@@ -33,7 +33,7 @@ import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { queueQuoteSave, QUOTES_SYNCED_EVENT } from '../utils/quoteOutbox';
 import { isOffline, isNetworkError, offlineSaveMessage } from '../utils/offlineSave';
 import DevisProgress from '../components/DevisProgress';
-import { useInvalidateCache, useQuotes } from '../hooks/useDataCache';
+import { useInvalidateCache, useQuoteHistory, useQuotes } from '../hooks/useDataCache';
 import { trackEvent } from '../utils/analytics';
 import LegalMentionsModal from '../components/LegalMentionsModal';
 import { registerWeakSignal, openFeedback } from '../utils/weakSignals';
@@ -77,6 +77,8 @@ import QuoteMoreOptions from './devis-form/QuoteMoreOptions';
 import { ChantierTypeField, InterventionAddressFields, QuoteDateFields, SignatureVatOptions, WorkObjectField } from './devis-form/QuoteSecondaryFields';
 import QuoteStatusField from './devis-form/QuoteStatusField';
 import { isCompactQuoteForm, quoteOptionsSummary, readMoreOptionsOpen, saveMoreOptionsOpen } from './devis-form/quoteOptions';
+import PriceListPicker from './devis-form/PriceListPicker';
+import { priceUsage, rankPriceList } from '../utils/quotePriceList';
 import QuickClientModal from '../components/QuickClientModal';
 import QuoteItemRow from './devis-form/QuoteItemRow';
 import QuoteNotesSection from './devis-form/QuoteNotesSection';
@@ -141,6 +143,8 @@ const DevisForm = () => {
     const [showSmartVoice, setShowSmartVoice] = useState(false); // New Smart Voice State
     const [voiceContext, setVoiceContext] = useState(null); // 'quote_item' or 'note'
     const [priceLibrary, setPriceLibrary] = useState([]);
+    // Liste de prix ouverte : 'service' | 'material' | null
+    const [pricePickerKind, setPricePickerKind] = useState(null);
     const [showActionsMenu, setShowActionsMenu] = useState(false);
     // Menu « Documents » de l'aperçu PDF (mêmes entrées que le menu « … » de l'éditeur)
     const [showOverviewDocsMenu, setShowOverviewDocsMenu] = useState(false);
@@ -1332,6 +1336,50 @@ const DevisForm = () => {
         quoteId: id,
         userProfile,
     });
+
+    // Bibliothèque rangée par usage réel (même historique que les suggestions).
+    const { data: quoteHistory } = useQuoteHistory(!formData.is_external);
+    const rankedPrices = React.useMemo(
+        () => rankPriceList(priceLibrary, priceUsage(quoteHistory?.quotes, { excludeId: id })),
+        [priceLibrary, quoteHistory, id]
+    );
+    // Sans aucun prix enregistré, la liste n'apporterait qu'un écran de plus :
+    // la ligne vide s'ajoute directement.
+    const openPricePicker = (kind) => {
+        if (rankedPrices.length === 0) { addItem(kind); return; }
+        trackEvent('liste_prix_ouverte', { type: kind, prix: rankedPrices.length, nouveau: !isEditing });
+        setPricePickerKind(kind);
+    };
+    const addPriceLines = (lines) => {
+        setPricePickerKind(null);
+        setFormData(prev => ({ ...prev, items: [...prev.items.filter(item => !isBlankItem(item)), ...lines] }));
+        trackEvent('liste_prix_ajout', { type: pricePickerKind, lignes: lines.length, nouveau: !isEditing });
+    };
+    // « Écrire une ligne libre » : reprend la ligne vide en fin de devis s'il y en
+    // a une, et y place le curseur (plein écran sur téléphone).
+    const addFreeLine = (kind, description, picked = []) => {
+        setPricePickerKind(null);
+        const last = formData.items[formData.items.length - 1];
+        const reuse = last && last.type !== 'section' && isBlankItem(last);
+        // Les articles déjà choisis ont reçu les identifiants qui suivent Date.now().
+        const lineId = reuse ? last.id : Date.now() + picked.length;
+        const line = {
+            ...(reuse ? last : { quantity: 1, price: 0, buying_price: 0 }),
+            id: lineId, description, type: kind, unit: defaultLineUnit(kind, tradeConfig.defaultUnit),
+        };
+        setFormData(prev => ({
+            ...prev,
+            items: [...prev.items.filter(item => item.id !== lineId && !(picked.length && isBlankItem(item))), ...picked, line],
+        }));
+        trackEvent('liste_prix_ligne_libre', { type: kind, depuis_recherche: !!description });
+        if (picked.length > 0) trackEvent('liste_prix_ajout', { type: kind, lignes: picked.length, nouveau: !isEditing });
+        if (window.innerWidth < 1024 && !description) {
+            setFullScreenEditItem(lineId);
+            return;
+        }
+        // Après la fermeture de la liste, qui rend le curseur à son bouton.
+        setTimeout(() => document.querySelector(`[data-line-field="${description ? 'price' : 'description'}-${lineId}"]`)?.focus(), 0);
+    };
 
     // Suggestion d'OTP à la signature : activée par défaut au-delà de 3000 €
     // pour un nouveau devis, tant que l'artisan n'a pas lui-même tranché (case
@@ -2760,7 +2808,7 @@ const DevisForm = () => {
                     </div>
 
                     <ItemsToolbar
-                        addItem={addItem}
+                        addItem={openPricePicker}
                         addSection={addSection}
                         dismissHelp={dismissHelp}
                         dismissedHelps={dismissedHelps}
@@ -2777,6 +2825,16 @@ const DevisForm = () => {
                         showItemTypesHelp={showItemTypesHelp}
                     />
                 </div>
+
+                {pricePickerKind && (
+                    <PriceListPicker
+                        prices={rankedPrices}
+                        initialKind={pricePickerKind}
+                        onAdd={addPriceLines}
+                        onFreeLine={addFreeLine}
+                        onClose={() => setPricePickerKind(null)}
+                    />
+                )}
 
                 <DevisAIModal
                     open={showAIModal}
@@ -3093,6 +3151,10 @@ const DevisForm = () => {
                                 applySuggestedBlock={applySuggestedBlock}
                                 applySuggestedLine={applySuggestedLine}
                                 item={item}
+                                onOpenPriceList={rankedPrices.length > 0 ? () => {
+                                    setFullScreenEditItem(null);
+                                    openPricePicker(item.type === 'material' ? 'material' : 'service');
+                                } : undefined}
                                 priceLibrary={priceLibrary}
                                 setFullScreenEditItem={setFullScreenEditItem}
                                 suggestFor={suggestFor}
