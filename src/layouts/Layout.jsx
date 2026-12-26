@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, FileText, Users, Calendar, LogOut, Menu, X, Save, Box, ClipboardList, FlaskConical, Inbox, Calculator, Crown, Zap, ChevronDown, ChevronRight, Plus, MessageSquare, MessageSquarePlus, Search, Sun, Moon, ShoppingCart, PanelLeftClose, PanelLeftOpen, Timer, Kanban, Truck, Bot, LayoutGrid } from 'lucide-react';
+import { LayoutDashboard, FileText, Users, Calendar, LogOut, Menu, X, Save, Box, ClipboardList, FlaskConical, Inbox, Calculator, Crown, Zap, ChevronDown, ChevronRight, Plus, MessageSquare, MessageSquarePlus, Search, Sun, Moon, ShoppingCart, PanelLeftClose, PanelLeftOpen, Timer, Kanban, Truck, Bot, LayoutGrid, Lightbulb } from 'lucide-react';
+import { USE_CASES_PATH } from '../content/useCases';
 import VoiceRecorderButton from '../components/VoiceRecorderButton';
 import QuickCreateMenu from '../components/QuickCreateMenu';
 import SearchPalette from '../components/SearchPalette';
@@ -793,6 +794,18 @@ const Layout = () => {
                     {unreadPortalMessages > 9 ? '9+' : unreadPortalMessages}
                   </span>
                 )}
+              </button>
+              <button
+                onClick={() => navigate(USE_CASES_PATH)}
+                className={`tap-target flex items-center justify-center p-2.5 rounded-xl transition-colors ${
+                  location.pathname === USE_CASES_PATH
+                    ? 'text-[#007AFF] bg-white dark:bg-white/10'
+                    : 'text-gray-500 dark:text-gray-400 hover:bg-white dark:hover:bg-white/10'
+                }`}
+                title="Que faire quand… ?"
+                aria-label="Que faire quand… ?"
+              >
+                <Lightbulb className="w-5 h-5" />
               </button>
               <NotificationCenter />
               <button
