@@ -370,7 +370,7 @@ const GuidePage = () => {
                         },
                         {
                             q: 'La signature électronique a-t-elle une valeur légale ?',
-                            a: 'La signature manuscrite numérisée (au doigt ou à la souris) est reconnue en France comme preuve de consentement. Pour les marchés importants, nous recommandons de conserver une capture horodatée.',
+                            a: 'La signature au doigt ou à la souris est une signature électronique simple : elle est admise comme preuve, mais c\'est au juge de l\'apprécier en cas de litige. Pour les marchés importants, cochez la vérification par email avant l\'envoi, puis téléchargez le certificat de signature depuis la fiche du devis signé.',
                         },
                         {
                             q: 'Comment passer un devis en facture ?',

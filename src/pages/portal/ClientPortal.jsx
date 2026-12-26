@@ -423,13 +423,14 @@ const ClientPortal = () => {
         }
     };
 
-    const handleSignQuote = async (signatureDataUrl, otpCode) => {
+    const handleSignQuote = async (signatureDataUrl, otpCode, bonPourAccord) => {
         if (!signingQuoteId) return;
         const { data: result, error } = await supabase.rpc('sign_quote_via_portal', {
             portal_token_input: token,
             quote_id_input:     signingQuoteId,
             signature_base64:   signatureDataUrl,
             otp_code:           otpCode || null,
+            mention:            bonPourAccord || null,
         });
         if (error || !result?.success) {
             toast.error(result?.error || error?.message || 'Erreur lors de la signature');

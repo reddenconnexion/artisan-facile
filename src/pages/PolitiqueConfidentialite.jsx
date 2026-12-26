@@ -67,6 +67,7 @@ const PolitiqueConfidentialite = () => {
                                 <ul className="list-disc list-inside text-sm space-y-1 ml-1">
                                     <li>Adresse IP (journaux d'accès, conservation 7 jours)</li>
                                     <li>Type de navigateur et système d'exploitation</li>
+                                    <li>Preuve de signature d'un devis : date, adresse IP, navigateur, e-mail vérifié et contenu signé</li>
                                     <li>Tokens de session (authentification)</li>
                                 </ul>
                             </div>
@@ -96,7 +97,7 @@ const PolitiqueConfidentialite = () => {
                             </div>
                             <div className="flex gap-3">
                                 <span className="font-semibold text-gray-900 min-w-[160px]">Intérêt légitime</span>
-                                <span>Données techniques (journaux de sécurité, amélioration du service)</span>
+                                <span>Données techniques (journaux de sécurité, amélioration du service), preuve de la signature des devis</span>
                             </div>
                             <div className="flex gap-3">
                                 <span className="font-semibold text-gray-900 min-w-[160px]">Obligation légale</span>
@@ -127,6 +128,10 @@ const PolitiqueConfidentialite = () => {
                                     <tr>
                                         <td className="p-3 border border-gray-200">Devis et factures</td>
                                         <td className="p-3 border border-gray-200">10 ans (obligation légale comptable)</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-3 border border-gray-200">Preuves de signature des devis</td>
+                                        <td className="p-3 border border-gray-200">Aussi longtemps que le devis signé</td>
                                     </tr>
                                     <tr className="bg-gray-50/50">
                                         <td className="p-3 border border-gray-200">Journaux d'accès techniques</td>
