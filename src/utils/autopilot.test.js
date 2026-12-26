@@ -113,6 +113,19 @@ describe('rappel des factures', () => {
     });
 });
 
+describe('acompte matériel dans le pilote', () => {
+    const deposit = invoice({ parent_id: 1, valid_until: null, title: 'Facture Acompte Matériel - Tableau' });
+    const bodyFor = (work_stage) => planAutopilotRun({
+        settings: { enabled: true }, profile, now: NOW,
+        docs: [quote({ status: 'accepted', work_stage }), deposit],
+    }).actions[0].body;
+
+    it('parle de la commande du matériel tant que le chantier n\'a pas commencé', () => {
+        expect(bodyFor('planned')).toContain('je commande le matériel');
+        expect(bodyFor('in_progress')).toContain('payable à réception');
+    });
+});
+
 describe('demande d\'avis', () => {
     const paid = (extra) => invoice({ status: 'paid', paid_at: '2026-11-07T15:00:00Z', ...extra });
     it('entre 2 et 30 jours après le paiement', () => {

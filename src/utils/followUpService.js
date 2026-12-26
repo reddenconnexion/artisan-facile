@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { clientGreetingName } from './clientGreeting';
 import { formatDate } from './format';
-import { idsBilledByChildren, invoiceReminderStatus } from './unpaidInvoices';
+import { idsBilledByChildren, invoiceReminderStatus, WORK_STARTED_STAGES } from './unpaidInvoices';
 import { REOPENED_AFTER_EXPIRY_STEP, reopenedAfterExpiryAt } from './quoteReopen';
 import { DEFAULT_FOLLOW_UP_STEPS } from './autopilot';
 
@@ -470,12 +470,13 @@ export const getOptimalSendWindow = (now = new Date()) => {
  * @returns {Promise<Array>} factures enrichies de `reminder` (cf. invoiceReminderStatus), les plus en retard d'abord
  */
 export const getUnpaidInvoiceReminders = async (userId) => {
-    const [{ data: invoices, error }, { data: schedules }, { data: childInvoices }] = await Promise.all([
+    const [{ data: invoices, error }, { data: schedules }, { data: childInvoices }, { data: startedQuotes }] = await Promise.all([
         supabase
             .from('quotes')
             .select(`
                 id, type, status, title, date, valid_until, total_ttc, invoice_number, quote_number,
                 client_id, follow_up_count, last_followup_at, relance_snoozed_until, archived_at,
+                parent_id, first_item_type:items->0->>type,
                 clients (name, email, phone, siren, tva_intracom, civility)
             `)
             .eq('user_id', userId)
@@ -489,6 +490,7 @@ export const getUnpaidInvoiceReminders = async (userId) => {
             .eq('user_id', userId)
             .eq('type', 'invoice')
             .not('parent_id', 'is', null),
+        supabase.from('quotes').select('id').eq('user_id', userId).in('work_stage', WORK_STARTED_STAGES),
     ]);
 
     if (error) {
@@ -498,10 +500,11 @@ export const getUnpaidInvoiceReminders = async (userId) => {
 
     const withSchedule = new Set((schedules || []).map(s => s.quote_id));
     const billedByChildren = idsBilledByChildren(childInvoices);
+    const startedIds = new Set((startedQuotes || []).map(q => q.id));
     const today = new Date();
     return (invoices || [])
         .filter(inv => !withSchedule.has(inv.id) && !billedByChildren.has(inv.id))
-        .map(inv => ({ ...inv, reminder: invoiceReminderStatus(inv, today) }))
+        .map(inv => ({ ...inv, work_started: startedIds.has(inv.parent_id), reminder: invoiceReminderStatus(inv, today) }))
         .filter(inv => inv.reminder)
         .sort((a, b) => b.reminder.daysOverdue - a.reminder.daysOverdue);
 };

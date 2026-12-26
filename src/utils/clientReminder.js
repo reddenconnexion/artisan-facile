@@ -5,7 +5,7 @@
 import { buildManualQuoteFollowUp } from './autopilot';
 import { formatDate } from './format';
 import { reopenedAfterExpiryAt } from './quoteReopen';
-import { buildInvoiceReminderEmail, invoiceDueDate, invoiceReference, invoiceReminderStatus } from './unpaidInvoices';
+import { buildInvoiceReminderEmail, invoiceDueDate, invoiceReference, invoiceReminderStatus, isPendingMaterialDeposit } from './unpaidInvoices';
 
 // Seule tournure du rappel aimable qui serait fausse avant l'échéance. Tout le
 // reste du message est identique à l'aperçu, à la demande de Denis.
@@ -52,7 +52,9 @@ export const buildClientReminder = (doc, { profile, steps = [], hasSchedule = fa
                 notice: [
                     doc.valid_until
                         ? `Cette facture n'est pas encore en retard : échéance le ${formatDate(invoiceDueDate(doc))}.`
-                        : "Cette facture vient d'être émise, payable à réception.",
+                        : isPendingMaterialDeposit(doc)
+                            ? "Cet acompte matériel vient d'être facturé, à régler avant la commande du matériel."
+                            : "Cette facture vient d'être émise, payable à réception.",
                     scheduleNotice,
                 ].filter(Boolean).join(' '),
                 // Ne compte pas dans la séquence des impayés : le premier
@@ -67,7 +69,7 @@ export const buildClientReminder = (doc, { profile, steps = [], hasSchedule = fa
             notice: [
                 doc.valid_until
                     ? `En retard de ${status.daysOverdue} jour${status.daysOverdue > 1 ? 's' : ''}.`
-                    : `Émise il y a ${status.daysOverdue} jour${status.daysOverdue > 1 ? 's' : ''}, payable à réception.`,
+                    : `Émise il y a ${status.daysOverdue} jour${status.daysOverdue > 1 ? 's' : ''}, ${isPendingMaterialDeposit(doc) ? 'à régler avant la commande du matériel' : 'payable à réception'}.`,
                 lastNotice,
                 scheduleNotice,
                 status.level === 2 ? 'Pour valoir preuve, envoyez aussi ce courrier en recommandé avec accusé de réception.' : null,

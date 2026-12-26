@@ -7,6 +7,7 @@ import { useTestMode } from '../context/TestModeContext';
 import { useUserProfile } from '../hooks/useDataCache';
 import { getFollowUpSettings, recordFollowUp } from '../utils/followUpService';
 import { buildClientReminder } from '../utils/clientReminder';
+import { WORK_STARTED_STAGES } from '../utils/unpaidInvoices';
 import { sendDocumentEmail, probablySentMessage } from '../utils/sendDocumentEmail';
 
 const FIELD = 'mt-1 w-full px-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white';
@@ -45,13 +46,14 @@ const ClientReminderModal = ({ docId, onClose, onSent }) => {
                 return;
             }
             const isInvoice = doc.type === 'invoice';
-            const [settings, installments] = await Promise.all([
+            const [settings, installments, parent] = await Promise.all([
                 isInvoice ? null : getFollowUpSettings(user.id),
                 isInvoice ? supabase.from('invoice_installments').select('id').eq('quote_id', doc.id).limit(1) : null,
+                isInvoice && doc.parent_id ? supabase.from('quotes').select('work_stage').eq('id', doc.parent_id).maybeSingle() : null,
             ]);
             if (cancelled) return;
             setTo(doc.clients?.email || '');
-            setSource({ doc, steps: settings?.steps || [], hasSchedule: Boolean(installments?.data?.length) });
+            setSource({ doc: { ...doc, work_started: WORK_STARTED_STAGES.includes(parent?.data?.work_stage) }, steps: settings?.steps || [], hasSchedule: Boolean(installments?.data?.length) });
         })();
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -12,11 +12,13 @@ const PLACEHOLDERS = [
     { tag: '{iban}', label: 'Votre IBAN' },
     { tag: '{indemnite}', label: 'Indemnité 40 € (clients pros)' },
     { tag: '{entreprise}', label: 'Votre entreprise' },
+    { tag: '{chantier}', label: 'Chantier (« votre chantier … »)' },
 ];
 
 // Facture d'exemple pour l'aperçu.
 const SAMPLE_INVOICE = { id: 1, invoice_number: 'FAC-2026-0042', date: '2026-10-01', total_ttc: 650, last_followup_at: '2026-11-03T09:00:00Z' };
-const SAMPLE_LEVEL = { amiable: 0, ferme: 1, mise_en_demeure: 2 };
+const SAMPLE_LEVEL = { amiable: 0, ferme: 1, mise_en_demeure: 2, acompte_materiel: 0, acompte_materiel_2: 1 };
+const SAMPLE_DEPOSIT = { ...SAMPLE_INVOICE, type: 'invoice', title: 'Facture Acompte Matériel - Tableau électrique' };
 
 /**
  * Les modèles des rappels de factures (aimable, ferme, mise en demeure) :
@@ -39,7 +41,7 @@ const InvoiceTemplatesEditor = ({ settings, save, profile }) => {
                             initial={{ subject: tpl.subject, body: tpl.body }}
                             placeholders={PLACEHOLDERS}
                             help="La ligne de votre IBAN n'est envoyée que s'il est renseigné. L'indemnité de 40 € n'apparaît que pour un client professionnel."
-                            renderPreview={({ subject, body }) => buildInvoiceReminderEmail(SAMPLE_INVOICE, {
+                            renderPreview={({ subject, body }) => buildInvoiceReminderEmail(key.startsWith('acompte') ? SAMPLE_DEPOSIT : SAMPLE_INVOICE, {
                                 level: SAMPLE_LEVEL[key], daysOverdue: 12, dueDate: new Date('2026-10-31T00:00:00'),
                             }, {
                                 client: { name: 'Mme DUPONT' },
