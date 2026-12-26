@@ -19,7 +19,7 @@
 
 import { clientGreetingName } from './clientGreeting.js';
 import { formatDate, formatPrice } from './format.js';
-import { idsBilledByChildren, invoiceReminderStatus, buildInvoiceReminderEmail, invoiceReference, isUnpaidInvoice } from './unpaidInvoices.js';
+import { idsBilledByChildren, invoiceReminderStatus, buildInvoiceReminderEmail, invoiceReference, isUnpaidInvoice, WORK_STARTED_STAGES } from './unpaidInvoices.js';
 import { renderTemplate } from './mailTemplate.js';
 
 export { renderTemplate };
@@ -729,6 +729,7 @@ export const planAutopilotRun = ({
 
     // L'argent dû d'abord, puis les devis, puis les avis, puis les anciens clients.
     if (cfg.invoices) {
+        const startedIds = new Set(list.filter((d) => WORK_STARTED_STAGES.includes(d.work_stage)).map((d) => d.id));
         for (const doc of list) {
             const due = dueInvoiceReminder(doc, billedIds, now);
             if (!due) continue;
@@ -740,7 +741,7 @@ export const planAutopilotRun = ({
             }
             const client = reachable(doc);
             if (!client) continue;
-            const { subject, body } = buildInvoiceReminderEmail(doc, due.status, { client, profile, settings: cfg });
+            const { subject, body } = buildInvoiceReminderEmail({ ...doc, work_started: startedIds.has(doc.parent_id) }, due.status, { client, profile, settings: cfg });
             push({ kind: 'invoice_reminder', key, quote_id: doc.id, client_id: doc.client_id, step: due.nextCount, to: client.email.trim(), subject, body, amount: Number(doc.total_ttc) || 0, label: due.status.label });
         }
     }

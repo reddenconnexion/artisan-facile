@@ -4,6 +4,7 @@ import {
     idsBilledByChildren,
     invoiceDueDate,
     invoiceReminderStatus,
+    isMaterialDepositInvoice,
     isUnpaidInvoice,
 } from './unpaidInvoices';
 
@@ -178,5 +179,37 @@ describe('buildInvoiceReminderEmail', () => {
         const { subject, body } = buildInvoiceReminderEmail(inv, invoiceReminderStatus(inv, TODAY), { client, profile: {} });
         expect(subject).toContain('facture n°17');
         expect(body).not.toContain('virement');
+    });
+});
+
+describe('acompte matériel', () => {
+    const deposit = (extra = {}) => invoice({
+        title: "Facture Acompte Matériel - Remise en état de l'installation", valid_until: null, total_ttc: 1487.33, ...extra,
+    });
+    const email = (inv, level = 0) => buildInvoiceReminderEmail(inv, { level, daysOverdue: 5, dueDate: new Date('2026-07-01') }, { client: { name: 'Mme DUPONT' }, profile: { iban: 'FR76 0000' } });
+
+    it('demande le règlement pour commander le matériel, sans « payable à réception »', () => {
+        for (const level of [0, 1]) {
+            const { subject, body } = email(deposit(), level);
+            expect(subject).toContain("votre chantier « Remise en état de l'installation »");
+            expect(body).toContain('acompte matériel de');
+            expect(body).toMatch(/command(e|er) le matériel/);
+            expect(body).toContain('FR76 0000');
+            expect(`${subject}${body}`).not.toMatch(/réception|échéance|retard|impayée|[{}]/);
+        }
+        expect(email(deposit(), 2).body).not.toContain('payable à réception');
+    });
+
+    it('reconnaît un acompte en pourcentage déclaré matériel, pas un acompte classique', () => {
+        const title = "Facture d'Acompte - Cuisine";
+        expect(isMaterialDepositInvoice(deposit({ title, first_item_type: 'material' }))).toBe(true);
+        expect(isMaterialDepositInvoice(deposit({ title, items: [{ type: 'material' }] }))).toBe(true);
+        expect(isMaterialDepositInvoice(deposit({ title, first_item_type: 'service' }))).toBe(false);
+        expect(isMaterialDepositInvoice(invoice({ title: 'Pose de prises', items: [{ type: 'material' }] }))).toBe(false);
+    });
+
+    it('chantier déjà commencé, ou facture ordinaire : texte habituel', () => {
+        expect(email(deposit({ work_started: true })).body).toContain('payable à réception');
+        expect(email(invoice({ title: 'Pose de prises', valid_until: null })).body).toContain('payable à réception');
     });
 });
