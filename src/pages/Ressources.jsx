@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { BookOpen, Mic, Zap, Tag, ChevronRight } from 'lucide-react';
+import { BookOpen, Mic, Zap, Tag, Lightbulb, ChevronRight } from 'lucide-react';
+import { USE_CASES_PATH } from '../content/useCases';
 
 const COLOR = {
     blue: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
@@ -44,6 +45,13 @@ const Ressources = () => {
             href: '/app/voice-memos',
             icon: Mic,
             color: 'rose',
+        },
+        {
+            name: 'Que faire quand… ?',
+            description: "Votre situation sur le chantier, et comment l'appli vous aide, en trois étapes.",
+            href: USE_CASES_PATH,
+            icon: Lightbulb,
+            color: 'emerald',
         },
     ];
 
