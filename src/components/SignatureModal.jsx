@@ -351,6 +351,9 @@ const SignatureModal = ({ isOpen, onClose, onSave, onRequestOtp, requiresOtp }) 
                                 </div>
                             </div>
                         </div>
+                        <p className="px-4 pt-3 text-xs text-gray-500 dark:text-gray-400">
+                            La date, l&apos;adresse IP et l&apos;appareil utilisés sont enregistrés avec la signature, comme preuve de l&apos;accord.
+                        </p>
                         <div className="p-4 border-t dark:border-gray-700 flex justify-between gap-4">
                             <button
                                 onClick={clear}

@@ -74,6 +74,7 @@ import PdfOverview from './devis-form/PdfOverview';
 import QuoteDepositFields from './devis-form/QuoteDepositFields';
 import QuoteHeaderFields from './devis-form/QuoteHeaderFields';
 import QuoteMoreOptions from './devis-form/QuoteMoreOptions';
+import SignatureCard from './devis-form/SignatureCard';
 import { ChantierTypeField, InterventionAddressFields, QuoteDateFields, SignatureVatOptions, WorkObjectField } from './devis-form/QuoteSecondaryFields';
 import QuoteStatusField from './devis-form/QuoteStatusField';
 import { isCompactQuoteForm, quoteOptionsSummary, readMoreOptionsOpen, saveMoreOptionsOpen } from './devis-form/quoteOptions';
@@ -2944,17 +2945,14 @@ const DevisForm = () => {
                     />
                 </div>
 
-                {/* Signature Display */}
+                {/* Signature du client et son certificat */}
                 {signature && (
-                    <div className="border-t border-gray-100 dark:border-gray-800 pt-6 mt-6">
-                        <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-2">Signature du client</h4>
-                        <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700 inline-block">
-                            <img src={signature} alt="Signature Client" className="h-24 object-contain" />
-                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-                                Signé le {formatDate(formData.signed_at || formData.updated_at || new Date())}
-                            </p>
-                        </div>
-                    </div>
+                    <SignatureCard
+                        quoteId={id}
+                        signature={signature}
+                        signedAt={formData.signed_at || formData.updated_at || new Date()}
+                        renderQuotePdf={(devis, client, artisan) => generateClientPDF(devis, client, artisan, false, 'blob')}
+                    />
                 )}
 
                 {/* Notes */}
